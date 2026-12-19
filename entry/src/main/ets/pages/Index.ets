@@ -60,78 +60,86 @@ struct Index {
 
       // Floating Completion / Status Toast Banner at Top
       if (this.bannerMessage.length > 0) {
-        Row({ space: 8 }) {
-          Column()
-            .width(8)
-            .height(8)
-            .borderRadius(4)
-            .backgroundColor($r('app.color.accent_focus'))
-          Text(this.bannerMessage)
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-            .maxLines(2)
+        Row() {
+          Row({ space: 8 }) {
+            Column()
+              .width(8)
+              .height(8)
+              .borderRadius(4)
+              .backgroundColor($r('app.color.accent_focus'))
+            Text(this.bannerMessage)
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+              .maxLines(2)
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+          .borderRadius(20)
+          .backgroundColor($r('app.color.surface_glass_bar'))
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .shadow({
+            radius: 18,
+            color: this.isDark ? '#55000000' : '#1F000000',
+            offsetX: 0,
+            offsetY: 6
+          })
         }
-        .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-        .borderRadius(20)
-        .backgroundColor($r('app.color.surface_glass_bar'))
-        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-        .border({ width: 0.5, color: $r('app.color.border_hairline') })
-        .shadow({
-          radius: 18,
-          color: this.isDark ? '#55000000' : '#1F000000',
-          offsetX: 0,
-          offsetY: 6
-        })
-        .position({ x: 20, y: this.topSafeVp + 6 })
-        .width('calc(100% - 40vp)')
+        .width('100%')
+        .padding({ left: 20, right: 20 })
+        .position({ x: 0, y: this.topSafeVp + 6 })
         .transition(TransitionEffect.OPACITY.animation({ duration: 220 }))
       }
 
       // HarmonyOS Native Floating Frosted-Glass Bottom Navigation Bar
       Row() {
-        ForEach(this.navItems, (item: NavTabItem) => {
-          Column({ space: 3 }) {
-            Image(item.icon)
-              .width(22)
-              .height(22)
-              .fillColor(this.currentIndex === item.index
-                ? $r('app.color.accent_focus')
-                : $r('app.color.text_tertiary'))
+        Row() {
+          ForEach(this.navItems, (item: NavTabItem) => {
+            Column({ space: 3 }) {
+              Image(item.icon)
+                .width(22)
+                .height(22)
+                .fillColor(this.currentIndex === item.index
+                  ? $r('app.color.accent_focus')
+                  : $r('app.color.text_tertiary'))
 
-            Text(item.label)
-              .fontSize(11)
-              .fontWeight(this.currentIndex === item.index ? FontWeight.Medium : FontWeight.Regular)
-              .fontColor(this.currentIndex === item.index
-                ? $r('app.color.accent_focus')
-                : $r('app.color.text_tertiary'))
-          }
-          .layoutWeight(1)
-          .height(52)
-          .justifyContent(FlexAlign.Center)
-          .borderRadius(22)
-          .backgroundColor(this.currentIndex === item.index
-            ? $r('app.color.accent_focus_soft')
-            : Color.Transparent)
-          .onClick(() => {
-            this.currentIndex = item.index;
-            AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, item.index);
-          })
-        }, (item: NavTabItem) => `nav_${item.index}`)
+              Text(item.label)
+                .fontSize(11)
+                .fontWeight(this.currentIndex === item.index ? FontWeight.Medium : FontWeight.Regular)
+                .fontColor(this.currentIndex === item.index
+                  ? $r('app.color.accent_focus')
+                  : $r('app.color.text_tertiary'))
+            }
+            .layoutWeight(1)
+            .height(52)
+            .justifyContent(FlexAlign.Center)
+            .borderRadius(22)
+            .backgroundColor(this.currentIndex === item.index
+              ? $r('app.color.accent_focus_soft')
+              : Color.Transparent)
+            .onClick(() => {
+              this.currentIndex = item.index;
+              AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, item.index);
+            })
+          }, (item: NavTabItem) => `nav_${item.index}`)
+        }
+        .width('100%')
+        .padding(6)
+        .borderRadius(30)
+        .backgroundColor($r('app.color.surface_glass_bar'))
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
+        .shadow({
+          radius: 26,
+          color: this.isDark ? '#66000000' : '#1A0F172A',
+          offsetX: 0,
+          offsetY: 8
+        })
       }
-      .width('calc(100% - 36vp)')
-      .padding(6)
-      .borderRadius(30)
-      .backgroundColor($r('app.color.surface_glass_bar'))
-      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-      .border({ width: 0.5, color: $r('app.color.border_hairline') })
-      .shadow({
-        radius: 26,
-        color: this.isDark ? '#66000000' : '#1A0F172A',
-        offsetX: 0,
-        offsetY: 8
-      })
-      .margin({ bottom: Math.max(14, this.bottomSafeVp + 4) })
+      .width('100%')
+      .padding({ left: 18, right: 18, bottom: Math.max(14, this.bottomSafeVp + 4) })
     }
     .width('100%')
     .height('100%')

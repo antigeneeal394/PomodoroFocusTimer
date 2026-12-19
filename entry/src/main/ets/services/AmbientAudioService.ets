@@ -51,48 +51,47 @@ export class AmbientAudioService {
     this.currentSoundId = soundId;
     this.currentRawFileName = option.rawFileName;
 
-    try {
-      if (!canIUse('SystemCapability.Multimedia.Media.AVPlayer')) {
-        return;
-      }
-      const player = await media.createAVPlayer();
-      this.ambientPlayer = player;
-      const fd = this.context.resourceManager.getRawFdSync(option.rawFileName);
+    if (canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core')) {
+      try {
+        const player = await media.createAVPlayer();
+        this.ambientPlayer = player;
+        const fd = this.context.resourceManager.getRawFdSync(option.rawFileName);
 
-      player.on('stateChange', async (state: string) => {
-        if (this.ambientPlayer !== player) {
-          return;
-        }
-        try {
-          if (state === 'initialized') {
-            await player.prepare();
-          } else if (state === 'prepared') {
-            player.loop = true;
-            player.setVolume(this.currentVolume);
-            await player.play();
-            this.isPlayingAmbient = true;
-          } else if (state === 'paused' || state === 'stopped' || state === 'released') {
-            this.isPlayingAmbient = false;
+        player.on('stateChange', async (state: string) => {
+          if (this.ambientPlayer !== player) {
+            return;
           }
-        } catch (stateErr) {
-          hilog.warn(DOMAIN, TAG, `ambient stateChange error: ${JSON.stringify(stateErr)}`);
-        }
-      });
+          try {
+            if (state === 'initialized') {
+              await player.prepare();
+            } else if (state === 'prepared') {
+              player.loop = true;
+              player.setVolume(this.currentVolume);
+              await player.play();
+              this.isPlayingAmbient = true;
+            } else if (state === 'paused' || state === 'stopped' || state === 'released') {
+              this.isPlayingAmbient = false;
+            }
+          } catch (stateErr) {
+            hilog.warn(DOMAIN, TAG, `ambient stateChange error: ${JSON.stringify(stateErr)}`);
+          }
+        });
 
-      player.on('error', (err: BusinessError) => {
-        hilog.error(DOMAIN, TAG, `ambient AVPlayer error: ${err.code} ${err.message}`);
+        player.on('error', (err: BusinessError) => {
+          hilog.error(DOMAIN, TAG, `ambient AVPlayer error: ${err.code} ${err.message}`);
+          this.isPlayingAmbient = false;
+        });
+
+        const avFileDescriptor: media.AVFileDescriptor = {
+          fd: fd.fd,
+          offset: fd.offset,
+          length: fd.length
+        };
+        player.fdSrc = avFileDescriptor;
+      } catch (err) {
+        hilog.warn(DOMAIN, TAG, `playAmbient unavailable: ${JSON.stringify(err)}`);
         this.isPlayingAmbient = false;
-      });
-
-      const avFileDescriptor: media.AVFileDescriptor = {
-        fd: fd.fd,
-        offset: fd.offset,
-        length: fd.length
-      };
-      player.fdSrc = avFileDescriptor;
-    } catch (err) {
-      hilog.warn(DOMAIN, TAG, `playAmbient unavailable: ${JSON.stringify(err)}`);
-      this.isPlayingAmbient = false;
+      }
     }
   }
 
@@ -148,45 +147,44 @@ export class AmbientAudioService {
       return;
     }
     await this.releaseChime();
-    try {
-      if (!canIUse('SystemCapability.Multimedia.Media.AVPlayer')) {
-        return;
-      }
-      const player = await media.createAVPlayer();
-      this.chimePlayer = player;
-      const fd = this.context.resourceManager.getRawFdSync('chime_complete.wav');
+    if (canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core')) {
+      try {
+        const player = await media.createAVPlayer();
+        this.chimePlayer = player;
+        const fd = this.context.resourceManager.getRawFdSync('chime_complete.wav');
 
-      player.on('stateChange', async (state: string) => {
-        if (this.chimePlayer !== player) {
-          return;
-        }
-        try {
-          if (state === 'initialized') {
-            await player.prepare();
-          } else if (state === 'prepared') {
-            player.loop = false;
-            player.setVolume(0.9);
-            await player.play();
-          } else if (state === 'completed') {
-            await this.releaseChime();
+        player.on('stateChange', async (state: string) => {
+          if (this.chimePlayer !== player) {
+            return;
           }
-        } catch (err) {
-          hilog.warn(DOMAIN, TAG, `chime state error: ${JSON.stringify(err)}`);
-        }
-      });
+          try {
+            if (state === 'initialized') {
+              await player.prepare();
+            } else if (state === 'prepared') {
+              player.loop = false;
+              player.setVolume(0.9);
+              await player.play();
+            } else if (state === 'completed') {
+              await this.releaseChime();
+            }
+          } catch (err) {
+            hilog.warn(DOMAIN, TAG, `chime state error: ${JSON.stringify(err)}`);
+          }
+        });
 
-      player.on('error', (err: BusinessError) => {
-        hilog.warn(DOMAIN, TAG, `chime error: ${err.code} ${err.message}`);
-      });
+        player.on('error', (err: BusinessError) => {
+          hilog.warn(DOMAIN, TAG, `chime error: ${err.code} ${err.message}`);
+        });
 
-      const avFileDescriptor: media.AVFileDescriptor = {
-        fd: fd.fd,
-        offset: fd.offset,
-        length: fd.length
-      };
-      player.fdSrc = avFileDescriptor;
-    } catch (err) {
-      hilog.warn(DOMAIN, TAG, `playCompletionChime unavailable: ${JSON.stringify(err)}`);
+        const avFileDescriptor: media.AVFileDescriptor = {
+          fd: fd.fd,
+          offset: fd.offset,
+          length: fd.length
+        };
+        player.fdSrc = avFileDescriptor;
+      } catch (err) {
+        hilog.warn(DOMAIN, TAG, `playCompletionChime unavailable: ${JSON.stringify(err)}`);
+      }
     }
   }
 

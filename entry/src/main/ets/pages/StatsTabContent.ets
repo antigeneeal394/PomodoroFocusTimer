@@ -36,6 +36,11 @@ export struct StatsTabContent {
     return _v >= 0 ? this.controller.getTotalPomodoros() : 0;
   }
 
+  private getTotalMinutesText(): string {
+    const _v = this.dataVersion;
+    return _v >= 0 ? formatMinutesReadable(this.controller.getTotalMinutes()) : '0 分钟';
+  }
+
   private getWeeklyStats(): DailyStat[] {
     const _v = this.dataVersion;
     return _v >= 0 ? this.controller.getWeeklyStats() : [];
@@ -93,26 +98,35 @@ export struct StatsTabContent {
         .width('100%')
         .padding({ top: this.topSafeVp + 8 })
 
-        // 2x2 Summary Metrics
-        Grid() {
-          GridItem() {
-            this.metricCard('今日专注时长', this.getTodayMinutesText(), '持续投入心流', '#E54D3C')
+        // 2x2 Summary Metrics (auto-sizing layout safe for all font scales)
+        Column({ space: 12 }) {
+          Row({ space: 12 }) {
+            Column() {
+              this.metricCard('今日专注时长', this.getTodayMinutesText(), '持续投入心流', '#E54D3C')
+            }
+            .layoutWeight(1)
+
+            Column() {
+              this.metricCard('今日番茄数', `${this.getTodayPomodoros()} 个`, '已完成专注轮次', '#1A9E86')
+            }
+            .layoutWeight(1)
           }
-          GridItem() {
-            this.metricCard('今日番茄数', `${this.getTodayPomodoros()} 个`, '已完成专注轮次', '#1A9E86')
+          .width('100%')
+
+          Row({ space: 12 }) {
+            Column() {
+              this.metricCard('连续专注天数', `${this.getStreakDays()} 天`, '保持每日专注节奏', '#EA580C')
+            }
+            .layoutWeight(1)
+
+            Column() {
+              this.metricCard('累计番茄数', `${this.getTotalPomodoros()} 个`, `共 ${this.getTotalMinutesText()}`, '#316CE6')
+            }
+            .layoutWeight(1)
           }
-          GridItem() {
-            this.metricCard('连续专注天数', `${this.getStreakDays()} 天`, '保持每日专注节奏', '#EA580C')
-          }
-          GridItem() {
-            this.metricCard('累计番茄数', `${this.getTotalPomodoros()} 个`, `共 ${formatMinutesReadable(this.controller.getTotalMinutes())}`, '#316CE6')
-          }
+          .width('100%')
         }
-        .columnsTemplate('1fr 1fr')
-        .columnsGap(12)
-        .rowsGap(12)
         .width('100%')
-        .height(216)
 
         // Weekly Interactive Trend Chart
         WeeklyBarChart({ stats: this.getWeeklyStats() })

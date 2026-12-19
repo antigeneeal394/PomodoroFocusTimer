@@ -44,7 +44,8 @@ export struct TaskEditorSheet {
   }
 
   build() {
-    Column({ space: 18 }) {
+    Scroll() {
+      Column({ space: 18 }) {
       Row() {
         Text(this.editingTask ? '编辑任务' : '新建专注任务')
           .fontSize(20)
@@ -199,8 +200,11 @@ export struct TaskEditorSheet {
         .onClick(() => {
           this.handleSave();
         })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 28 })
     }
     .width('100%')
-    .padding({ left: 20, right: 20, top: 12, bottom: 28 })
+    .scrollBar(BarState.Off)
   }
 }

@@ -112,44 +112,49 @@ export struct TasksTabContent {
           detents: [SheetSize.MEDIUM, SheetSize.LARGE],
           backgroundColor: $r('app.color.page_bg'),
           blurStyle: BlurStyle.Thick,
-          showClose: false
+          showClose: false,
+          onDisappear: () => {
+            this.editingTask = null;
+          }
         })
       }
       .width('100%')
       .padding({ top: this.topSafeVp + 8, left: 20, right: 20 })
 
       // Filter segmented capsule
-      Row({ space: 4 }) {
-        Button(`进行中 (${this.getActiveCount()})`)
-          .layoutWeight(1)
-          .height(36)
-          .fontSize(14)
-          .fontWeight(!this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
-          .fontColor(!this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-          .backgroundColor(!this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
-          .borderRadius(18)
-          .onClick(() => {
-            this.showCompleted = false;
-          })
+      Row() {
+        Row({ space: 4 }) {
+          Button(`进行中 (${this.getActiveCount()})`)
+            .layoutWeight(1)
+            .height(36)
+            .fontSize(14)
+            .fontWeight(!this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
+            .fontColor(!this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+            .backgroundColor(!this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
+            .borderRadius(18)
+            .onClick(() => {
+              this.showCompleted = false;
+            })
 
-        Button(`已完成 (${this.getCompletedCount()})`)
-          .layoutWeight(1)
-          .height(36)
-          .fontSize(14)
-          .fontWeight(this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
-          .fontColor(this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-          .backgroundColor(this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
-          .borderRadius(18)
-          .onClick(() => {
-            this.showCompleted = true;
-          })
+          Button(`已完成 (${this.getCompletedCount()})`)
+            .layoutWeight(1)
+            .height(36)
+            .fontSize(14)
+            .fontWeight(this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
+            .fontColor(this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+            .backgroundColor(this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
+            .borderRadius(18)
+            .onClick(() => {
+              this.showCompleted = true;
+            })
+        }
+        .width('100%')
+        .padding(4)
+        .borderRadius(22)
+        .backgroundColor($r('app.color.surface_pill'))
       }
       .width('100%')
-      .padding(4)
-      .borderRadius(22)
-      .backgroundColor($r('app.color.surface_pill'))
-      .margin({ left: 20, right: 20 })
-      .width('calc(100% - 40vp)')
+      .padding({ left: 20, right: 20 })
 
       // Task List
       if (this.getFilteredTasks().length === 0) {

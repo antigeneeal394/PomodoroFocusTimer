@@ -93,7 +93,7 @@ export struct WeeklyBarChart {
           .onClick(() => {
             this.selectedIndex = index;
           })
-        }, (item: DailyStat) => `${item.dateKey}_${item.totalMinutes}`)
+        }, (item: DailyStat, index: number) => `${item.dateKey}_${item.totalMinutes}_${this.selectedIndex === index}`)
       }
       .width('100%')
       .padding({ top: 4 })

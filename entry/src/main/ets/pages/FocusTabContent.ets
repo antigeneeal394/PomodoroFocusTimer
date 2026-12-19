@@ -69,6 +69,20 @@ export struct FocusTabContent {
     return _v >= 0 ? this.controller.getSettings().focusMinutes : 25;
   }
 
+  private getPhaseShadowColor(): string {
+    if (this.isDark) {
+      return '#4D000000';
+    }
+    const cur = this.getCurrentPhase();
+    if (cur === TimerPhase.SHORT_BREAK) {
+      return '#331A9E86';
+    }
+    if (cur === TimerPhase.LONG_BREAK) {
+      return '#33316CE6';
+    }
+    return '#33E54D3C';
+  }
+
   @Builder
   soundSheetBuilder() {
     SoundMixerSheet({
@@ -355,7 +369,7 @@ export struct FocusTabContent {
             })
             .shadow({
               radius: 22,
-              color: this.isDark ? '#4D000000' : '#33E54D3C',
+              color: this.getPhaseShadowColor(),
               offsetX: 0,
               offsetY: 8
             })

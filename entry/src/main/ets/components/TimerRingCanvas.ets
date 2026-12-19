@@ -74,7 +74,7 @@ export struct TimerRingCanvas {
 
     // 3. Active gradient progress arc
     const clampedProgress = Math.max(0, Math.min(1, this.progress));
-    if (clampedProgress > 0.002) {
+    if (clampedProgress > 0.0001) {
       const startAngle = -Math.PI / 2;
       const endAngle = startAngle + clampedProgress * Math.PI * 2;
 

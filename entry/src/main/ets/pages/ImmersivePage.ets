@@ -49,6 +49,18 @@ struct ImmersivePage {
   onPageShow(): void {
     this.setImmersiveSystemBars(true);
     this.scheduleAutoHideControls();
+    this.startBreathAnimation();
+  }
+
+  private startBreathAnimation(): void {
+    this.getUIContext().animateTo({
+      duration: 3400,
+      curve: Curve.EaseInOut,
+      iterations: -1,
+      playMode: PlayMode.Alternate
+    }, () => {
+      this.breathScale = 1.14;
+    });
   }
 
   onPageHide(): void {

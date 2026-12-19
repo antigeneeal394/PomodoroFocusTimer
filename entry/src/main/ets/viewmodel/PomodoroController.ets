@@ -3,7 +3,6 @@ import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   AmbientSoundId,
-  CATEGORY_LIST,
   CategoryStat,
   cloneSettings,
   createDefaultSettings,
@@ -13,17 +12,23 @@ import {
   formatDateKey,
   formatSeconds,
   formatTimeHM,
-  getDateOffset,
   getPhaseAccentHex,
   getPhaseLabel,
   getTodayDateKey,
-  getWeekdayShort,
   PersistedTimerState,
   TaskCategory,
   TimerPhase,
   TimerSettings,
   WidgetPayload
 } from '../model/PomodoroModels';
+import {
+  computeCategoryStats,
+  computeNextPhaseAfterFocus,
+  computeRemainingSeconds,
+  computeStreakDays,
+  computeTodaySummary,
+  computeWeeklyStats
+} from '../model/PomodoroAnalytics';
 import { StorageService } from '../services/StorageService';
 import { AmbientAudioService } from '../services/AmbientAudioService';
 import { HapticService } from '../services/HapticService';
@@ -210,6 +215,8 @@ export class PomodoroController {
       if (!this.isRunning) {
         this.startTimer();
       }
+    } else if (action === 'open_focus') {
+      AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, 0);
     } else if (action === 'toggle_timer') {
       AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, 0);
       this.toggleStartPause();
@@ -500,7 +507,7 @@ export class PomodoroController {
       return;
     }
     const diffMs = this.targetEndTimeMs - Date.now();
-    const nextRemaining = Math.max(0, Math.ceil(diffMs / 1000));
+    const nextRemaining = computeRemainingSeconds(this.targetEndTimeMs, Date.now());
     if (nextRemaining !== this.remainingSeconds) {
       this.remainingSeconds = nextRemaining;
       AppStorage.setOrCreate<number>(StoreKeys.REMAINING_SEC, this.remainingSeconds);
@@ -521,6 +528,7 @@ export class PomodoroController {
   private handlePhaseComplete(withFeedback: boolean): void {
     const finishedPhase = this.phase;
     const finishedMinutes = Math.max(1, Math.round(this.totalSeconds / 60));
+    const finishedAtMs = this.targetEndTimeMs > 0 ? Math.min(Date.now(), this.targetEndTimeMs) : Date.now();
 
     this.isRunning = false;
     this.targetEndTimeMs = 0;
@@ -541,16 +549,16 @@ export class PomodoroController {
     }
 
     if (finishedPhase === TimerPhase.FOCUS) {
-      // Save focus record
+      // Save focus record using exact completion timestamp
       const activeTask = this.getActiveTask();
       const record: FocusRecord = {
-        id: `rec_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        id: `rec_${finishedAtMs}_${Math.floor(Math.random() * 1000)}`,
         taskId: activeTask ? activeTask.id : '',
         taskTitle: activeTask ? activeTask.title : '自由专注',
         category: activeTask ? activeTask.category : TaskCategory.WORK,
         durationMinutes: finishedMinutes,
-        completedAt: Date.now(),
-        dateKey: getTodayDateKey()
+        completedAt: finishedAtMs,
+        dateKey: formatDateKey(new Date(finishedAtMs))
       };
       this.records.unshift(record);
       this.storage.saveRecords(this.records);
@@ -580,14 +588,12 @@ export class PomodoroController {
       }
 
       // Advance set cycle
-      this.completedCyclesInSet += 1;
-      const reachedLongBreak = this.completedCyclesInSet >= this.settings.longBreakInterval;
-      if (reachedLongBreak) {
-        this.completedCyclesInSet = 0;
-        this.phase = TimerPhase.LONG_BREAK;
+      const transition = computeNextPhaseAfterFocus(this.completedCyclesInSet, this.settings.longBreakInterval);
+      this.completedCyclesInSet = transition.nextCyclesInSet;
+      this.phase = transition.nextPhase;
+      if (transition.isLongBreak) {
         this.showBanner(`已完成一轮专注（+${finishedMinutes} 分钟），享受长休息吧`);
       } else {
-        this.phase = TimerPhase.SHORT_BREAK;
         this.showBanner(`番茄完成（+${finishedMinutes} 分钟），稍作短休息`);
       }
 
@@ -823,25 +829,11 @@ export class PomodoroController {
   // --- Analytics / Statistics ---
 
   getTodayPomodoros(): number {
-    const today = getTodayDateKey();
-    let count = 0;
-    for (let i = 0; i < this.records.length; i++) {
-      if (this.records[i].dateKey === today) {
-        count += 1;
-      }
-    }
-    return count;
+    return computeTodaySummary(this.records, getTodayDateKey()).pomodoros;
   }
 
   getTodayMinutes(): number {
-    const today = getTodayDateKey();
-    let total = 0;
-    for (let i = 0; i < this.records.length; i++) {
-      if (this.records[i].dateKey === today) {
-        total += this.records[i].durationMinutes;
-      }
-    }
-    return total;
+    return computeTodaySummary(this.records, getTodayDateKey()).minutes;
   }
 
   getTotalPomodoros(): number {
@@ -857,77 +849,15 @@ export class PomodoroController {
   }
 
   getCurrentStreakDays(): number {
-    const daySet: Set<string> = new Set();
-    for (let i = 0; i < this.records.length; i++) {
-      daySet.add(this.records[i].dateKey);
-    }
-    if (daySet.size === 0) {
-      return 0;
-    }
-    let streak = 0;
-    let offset = 0;
-    if (!daySet.has(formatDateKey(getDateOffset(0)))) {
-      offset = 1;
-    }
-    while (daySet.has(formatDateKey(getDateOffset(offset)))) {
-      streak += 1;
-      offset += 1;
-    }
-    return streak;
+    return computeStreakDays(this.records, new Date());
   }
 
   getWeeklyStats(): DailyStat[] {
-    const result: DailyStat[] = [];
-    const todayKey = getTodayDateKey();
-    for (let daysAgo = 6; daysAgo >= 0; daysAgo--) {
-      const date = getDateOffset(daysAgo);
-      const key = formatDateKey(date);
-      let mins = 0;
-      let count = 0;
-      for (let i = 0; i < this.records.length; i++) {
-        if (this.records[i].dateKey === key) {
-          mins += this.records[i].durationMinutes;
-          count += 1;
-        }
-      }
-      result.push({
-        dateKey: key,
-        weekdayLabel: daysAgo === 0 ? '今天' : getWeekdayShort(date),
-        shortDate: `${date.getMonth() + 1}/${date.getDate()}`,
-        totalMinutes: mins,
-        pomodoroCount: count,
-        isToday: key === todayKey
-      });
-    }
-    return result;
+    return computeWeeklyStats(this.records, new Date());
   }
 
   getCategoryStats(): CategoryStat[] {
-    const totalMins = this.getTotalMinutes();
-    const list: CategoryStat[] = [];
-    for (let c = 0; c < CATEGORY_LIST.length; c++) {
-      const meta = CATEGORY_LIST[c];
-      let mins = 0;
-      let count = 0;
-      for (let i = 0; i < this.records.length; i++) {
-        if (this.records[i].category === meta.id) {
-          mins += this.records[i].durationMinutes;
-          count += 1;
-        }
-      }
-      if (mins > 0) {
-        list.push({
-          category: meta.id,
-          label: meta.label,
-          color: meta.color,
-          totalMinutes: mins,
-          pomodoroCount: count,
-          ratio: totalMins > 0 ? mins / totalMins : 0
-        });
-      }
-    }
-    list.sort((a: CategoryStat, b: CategoryStat) => b.totalMinutes - a.totalMinutes);
-    return list;
+    return computeCategoryStats(this.records);
   }
 
   // --- Desktop Widget Sync ---

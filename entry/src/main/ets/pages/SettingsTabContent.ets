@@ -1,4 +1,5 @@
 import { cloneSettings, TimerSettings } from '../model/PomodoroModels';
+import { stepFocusMinutesValue } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
 @Component
@@ -144,12 +145,12 @@ export struct SettingsTabContent {
             `${this.currentSettings().focusMinutes} 分钟`,
             () => {
               this.patchSettings((d: TimerSettings) => {
-                d.focusMinutes = Math.max(1, d.focusMinutes - 5);
+                d.focusMinutes = stepFocusMinutesValue(d.focusMinutes, false);
               });
             },
             () => {
               this.patchSettings((d: TimerSettings) => {
-                d.focusMinutes = Math.min(90, d.focusMinutes + 5);
+                d.focusMinutes = stepFocusMinutesValue(d.focusMinutes, true);
               });
             },
             true
@@ -227,7 +228,9 @@ export struct SettingsTabContent {
             '专注或休息结束时播放钵音提示',
             this.currentSettings().soundEnabled,
             (val: boolean) => {
-              this.patchSettings((d: TimerSettings) => { d.soundEnabled = val; });
+              if (val !== this.controller.getSettings().soundEnabled) {
+                this.patchSettings((d: TimerSettings) => { d.soundEnabled = val; });
+              }
             },
             true
           )
@@ -237,7 +240,9 @@ export struct SettingsTabContent {
             '操作按钮与结束时刻提供清晰震动',
             this.currentSettings().vibrationEnabled,
             (val: boolean) => {
-              this.patchSettings((d: TimerSettings) => { d.vibrationEnabled = val; });
+              if (val !== this.controller.getSettings().vibrationEnabled) {
+                this.patchSettings((d: TimerSettings) => { d.vibrationEnabled = val; });
+              }
             },
             true
           )
@@ -247,7 +252,9 @@ export struct SettingsTabContent {
             '专注结束后自动启动倒计时休息',
             this.currentSettings().autoStartBreak,
             (val: boolean) => {
-              this.patchSettings((d: TimerSettings) => { d.autoStartBreak = val; });
+              if (val !== this.controller.getSettings().autoStartBreak) {
+                this.patchSettings((d: TimerSettings) => { d.autoStartBreak = val; });
+              }
             },
             true
           )
@@ -257,7 +264,9 @@ export struct SettingsTabContent {
             '休息结束后无缝进入下一番茄钟',
             this.currentSettings().autoStartFocus,
             (val: boolean) => {
-              this.patchSettings((d: TimerSettings) => { d.autoStartFocus = val; });
+              if (val !== this.controller.getSettings().autoStartFocus) {
+                this.patchSettings((d: TimerSettings) => { d.autoStartFocus = val; });
+              }
             },
             true
           )
@@ -267,7 +276,9 @@ export struct SettingsTabContent {
             '倒计时运行期间避免自动息屏',
             this.currentSettings().keepScreenOn,
             (val: boolean) => {
-              this.patchSettings((d: TimerSettings) => { d.keepScreenOn = val; });
+              if (val !== this.controller.getSettings().keepScreenOn) {
+                this.patchSettings((d: TimerSettings) => { d.keepScreenOn = val; });
+              }
             },
             true
           )
@@ -277,7 +288,9 @@ export struct SettingsTabContent {
             '暂停或结束专注时同步暂停背景环境音',
             this.currentSettings().pauseSoundWithTimer,
             (val: boolean) => {
-              this.patchSettings((d: TimerSettings) => { d.pauseSoundWithTimer = val; });
+              if (val !== this.controller.getSettings().pauseSoundWithTimer) {
+                this.patchSettings((d: TimerSettings) => { d.pauseSoundWithTimer = val; });
+              }
             },
             false
           )
@@ -303,7 +316,9 @@ export struct SettingsTabContent {
             `BackgroundTasksKit · ${this.reminderStatus}`,
             this.currentSettings().reminderEnabled,
             (val: boolean) => {
-              this.patchSettings((d: TimerSettings) => { d.reminderEnabled = val; });
+              if (val !== this.controller.getSettings().reminderEnabled) {
+                this.patchSettings((d: TimerSettings) => { d.reminderEnabled = val; });
+              }
             },
             true
           )
@@ -313,7 +328,9 @@ export struct SettingsTabContent {
             `LiveViewKit · ${this.liveViewStatus}`,
             this.currentSettings().liveViewEnabled,
             (val: boolean) => {
-              this.patchSettings((d: TimerSettings) => { d.liveViewEnabled = val; });
+              if (val !== this.controller.getSettings().liveViewEnabled) {
+                this.patchSettings((d: TimerSettings) => { d.liveViewEnabled = val; });
+              }
             },
             true
           )
