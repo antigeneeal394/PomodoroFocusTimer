@@ -166,12 +166,12 @@ export struct CategoryManagerSheet {
               Blank()
               if (this.editingId.length > 0) {
                 Button('取消编辑')
-                  .height(28)
+                  .height(32)
                   .fontSize(12)
                   .fontColor($r('app.color.text_secondary'))
                   .backgroundColor($r('app.color.surface_pill'))
-                  .borderRadius(14)
-                  .padding({ left: 10, right: 10 })
+                  .borderRadius(16)
+                  .padding({ left: 12, right: 12 })
                   .onClick(() => {
                     this.resetEditor();
                   })

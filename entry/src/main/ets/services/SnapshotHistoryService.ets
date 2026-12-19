@@ -10,7 +10,7 @@ import {
   FocusRecord,
   FocusTask,
   formatDateKey,
-  formatTimeHM,
+  formatTimeHMS,
   SnapshotEntryMeta,
   TimerSettings
 } from '../model/PomodoroModels';
@@ -142,7 +142,7 @@ export class SnapshotHistoryService {
     const now = new Date();
     const nowMs = now.getTime();
     const dateKey = formatDateKey(now);
-    const timeLabel = formatTimeHM(nowMs);
+    const timeLabel = formatTimeHMS(nowMs);
     const id = `snap_${nowMs}_${Math.floor(Math.random() * 1000)}`;
     const fileName = `${id}.json`;
 

@@ -63,6 +63,25 @@ export struct SnapshotHistorySheet {
     });
   }
 
+  private confirmDelete(snap: SnapshotEntryMeta): void {
+    this.getUIContext().showAlertDialog({
+      title: '删除历史快照',
+      message: `确定删除「${snap.dateKey} ${snap.timeLabel}」（${snap.trigger}）的本地快照吗？删除后将无法再回滚到该版本。`,
+      primaryButton: {
+        value: '取消',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: '#E03E3E',
+        action: () => {
+          this.controller.deleteSnapshot(snap.id);
+          this.showInlineFeedback(`已删除 ${snap.dateKey} ${snap.timeLabel} 快照`, false);
+        }
+      }
+    });
+  }
+
   build() {
     Column() {
       // Sticky Header
@@ -118,15 +137,20 @@ export struct SnapshotHistorySheet {
               ForEach(this.frequencies, (freq: AutoSnapshotFrequency) => {
                 Button(getAutoSnapshotFrequencyLabel(freq))
                   .layoutWeight(1)
-                  .height(34)
+                  .height(36)
                   .fontSize(13)
                   .fontWeight(this.currentFrequency() === freq ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.currentFrequency() === freq ? '#FFFFFF' : $r('app.color.text_secondary'))
                   .backgroundColor(this.currentFrequency() === freq ? '#1A9E86' : $r('app.color.surface_pill'))
-                  .borderRadius(17)
+                  .borderRadius(18)
                   .onClick(() => {
-                    this.controller.setAutoSnapshotFrequency(freq);
-                    this.showInlineFeedback(`已将自动快照频率设为「${getAutoSnapshotFrequencyLabel(freq)}」`, false);
+                    const createdNow = this.controller.setAutoSnapshotFrequency(freq);
+                    this.showInlineFeedback(
+                      createdNow
+                        ? `已设为「${getAutoSnapshotFrequencyLabel(freq)}」，并自动生成今日快照`
+                        : `已将自动快照频率设为「${getAutoSnapshotFrequencyLabel(freq)}」`,
+                      false
+                    );
                   })
               }, (freq: AutoSnapshotFrequency) => `${freq}_${this.currentFrequency() === freq}`)
             }
@@ -140,12 +164,12 @@ export struct SnapshotHistorySheet {
 
             Button('立即创建一份快照')
               .width('100%')
-              .height(42)
+              .height(44)
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
               .fontColor('#FFFFFF')
               .backgroundColor($r('app.color.accent_focus'))
-              .borderRadius(21)
+              .borderRadius(22)
               .onClick(() => {
                 const created = this.controller.createManualSnapshot();
                 this.showInlineFeedback(`已保存快照：${created.dateKey} ${created.timeLabel}（${created.taskCount} 任务 · ${created.recordCount} 记录）`, false);
@@ -226,27 +250,26 @@ export struct SnapshotHistorySheet {
                   Row({ space: 8 }) {
                     Button('回滚到此版本')
                       .layoutWeight(1)
-                      .height(34)
+                      .height(36)
                       .fontSize(12)
                       .fontWeight(FontWeight.Medium)
                       .fontColor($r('app.color.accent_focus'))
                       .backgroundColor($r('app.color.accent_focus_soft'))
-                      .borderRadius(17)
+                      .borderRadius(18)
                       .onClick(() => {
                         this.confirmRestore(snap);
                       })
 
                     Button('删除')
-                      .height(34)
+                      .height(36)
                       .fontSize(12)
                       .fontWeight(FontWeight.Medium)
                       .fontColor($r('app.color.danger'))
                       .backgroundColor('#1AE03E3E')
-                      .borderRadius(17)
-                      .padding({ left: 14, right: 14 })
+                      .borderRadius(18)
+                      .padding({ left: 16, right: 16 })
                       .onClick(() => {
-                        this.controller.deleteSnapshot(snap.id);
-                        this.showInlineFeedback(`已删除 ${snap.dateKey} ${snap.timeLabel} 快照`, false);
+                        this.confirmDelete(snap);
                       })
                   }
                   .width('100%')

@@ -547,12 +547,12 @@ export struct SettingsTabContent {
             .padding({ right: 12 })
 
             Button('去设置')
-              .height(32)
+              .height(34)
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
               .fontColor('#6366F1')
               .backgroundColor('#1F6366F1')
-              .borderRadius(16)
+              .borderRadius(17)
               .padding({ left: 14, right: 14 })
               .onClick(() => {
                 this.controller.openSystemDndSettings().then((ok: boolean) => {
@@ -643,11 +643,11 @@ export struct SettingsTabContent {
             .layoutWeight(1)
 
             Button('立即同步')
-              .height(32)
+              .height(34)
               .fontSize(12)
               .fontColor($r('app.color.accent_focus'))
               .backgroundColor($r('app.color.accent_focus_soft'))
-              .borderRadius(16)
+              .borderRadius(17)
               .padding({ left: 12, right: 12 })
               .onClick(() => {
                 this.controller.refreshSystemStatuses();
@@ -674,7 +674,7 @@ export struct SettingsTabContent {
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
             Blank()
-            Text('BackupExtensionAbility')
+            Text('鸿蒙原生备份')
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
               .fontColor('#1A9E86')

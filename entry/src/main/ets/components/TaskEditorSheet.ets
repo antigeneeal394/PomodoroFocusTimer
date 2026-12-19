@@ -267,9 +267,9 @@ export struct TaskEditorSheet {
                           .fillColor('#FFFFFF')
                       }
                     }
-                    .width(34)
-                    .height(34)
-                    .margin({ right: 4 })
+                    .width(38)
+                    .height(38)
+                    .margin({ right: 4, bottom: 4 })
                     .onClick(() => {
                       this.newCategoryColor = hex;
                     })

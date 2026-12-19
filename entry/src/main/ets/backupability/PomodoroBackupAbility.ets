@@ -4,7 +4,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BackupArchive,
   formatDateKey,
-  formatTimeHM
+  formatTimeHM,
+  SnapshotEntryMeta
 } from '../model/PomodoroModels';
 import {
   buildCleanBackupArchive,
@@ -192,6 +193,62 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     );
   }
 
+  private syncRestoredHistorySnapshots(storage: StorageService): void {
+    const targetHistoryDir = `${this.getPrimarySnapshotDir()}/history`;
+    this.ensureDirectory(targetHistoryDir);
+
+    const backupDir = this.context.backupDir;
+    if (backupDir && backupDir.length > 0) {
+      const candidateHistoryDirs: string[] = [
+        `${backupDir}/restore/data/storage/el2/base/haps/entry/files/${SNAPSHOT_DIR_NAME}/history`,
+        `${backupDir}/restore/${SNAPSHOT_DIR_NAME}/history`,
+        `${backupDir}/history`
+      ];
+      for (let i = 0; i < candidateHistoryDirs.length; i++) {
+        const srcDir = candidateHistoryDirs[i];
+        try {
+          if (fileIo.accessSync(srcDir)) {
+            const entries: string[] = fileIo.listFileSync(srcDir);
+            for (let j = 0; j < entries.length; j++) {
+              const name = entries[j];
+              if (!name.endsWith('.json')) {
+                continue;
+              }
+              const destFile = `${targetHistoryDir}/${name}`;
+              if (!fileIo.accessSync(destFile)) {
+                const raw = this.readSnapshotText(`${srcDir}/${name}`);
+                if (raw.length > 0) {
+                  this.writeSnapshotText(destFile, raw);
+                }
+              }
+            }
+          }
+        } catch (err) {
+          hilog.debug(DOMAIN, TAG, `sync history dir skipped for ${srcDir}: ${JSON.stringify(err)}`);
+        }
+      }
+    }
+
+    // Prune any orphaned snapshot index entries whose JSON file is missing on disk
+    const existingIndex: SnapshotEntryMeta[] = storage.loadSnapshotIndex();
+    if (existingIndex.length > 0) {
+      const validIndex: SnapshotEntryMeta[] = [];
+      for (let i = 0; i < existingIndex.length; i++) {
+        const meta = existingIndex[i];
+        try {
+          if (fileIo.accessSync(`${targetHistoryDir}/${meta.fileName}`)) {
+            validIndex.push(meta);
+          }
+        } catch (err) {
+          // Drop missing entry
+        }
+      }
+      if (validIndex.length !== existingIndex.length) {
+        storage.saveSnapshotIndex(validIndex);
+      }
+    }
+  }
+
   private async performRestore(bundleVersion: BundleVersion): Promise<void> {
     this.stageName = 'PomodoroRestore';
     this.progressPercent = 10;
@@ -241,6 +298,9 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
       storage.saveRecords(localRecords);
     }
     this.progressPercent = 80;
+
+    // Sync rolling local snapshot history files & prune missing index entries
+    this.syncRestoredHistorySnapshots(storage);
 
     // Sanitize device-specific state: clear old phone's desktop widget formIds & active timer timestamps
     storage.clearFormIds();

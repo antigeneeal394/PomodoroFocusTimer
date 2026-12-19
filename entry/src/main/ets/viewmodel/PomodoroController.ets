@@ -1640,16 +1640,17 @@ export class PomodoroController {
     return meta;
   }
 
-  setAutoSnapshotFrequency(freq: AutoSnapshotFrequency): void {
+  setAutoSnapshotFrequency(freq: AutoSnapshotFrequency): boolean {
     if (this.settings.autoSnapshotFrequency === freq) {
-      return;
+      return false;
     }
     const next = cloneSettings(this.settings);
     next.autoSnapshotFrequency = freq;
     this.updateSettings(next);
     if (freq !== AutoSnapshotFrequency.OFF) {
-      this.maybeCreateAutoSnapshot();
+      return this.maybeCreateAutoSnapshot();
     }
+    return false;
   }
 
   restoreFromSnapshot(snapshotId: string): boolean {
