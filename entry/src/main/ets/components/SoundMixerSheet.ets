@@ -1,63 +1,163 @@
-import { AMBIENT_SOUNDS, AmbientSoundId, AmbientSoundOption } from '../model/PomodoroModels';
+import {
+  AmbientSoundId,
+  AmbientSoundOption,
+  PLAYABLE_AMBIENT_SOUNDS,
+  SoundMixPreset
+} from '../model/PomodoroModels';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
 @Component
 export struct SoundMixerSheet {
-  @StorageProp(StoreKeys.SELECTED_SOUND) selectedSound: string = AmbientSoundId.NONE;
-  @StorageProp(StoreKeys.SOUND_VOLUME) soundVolume: number = 0.65;
+  @StorageProp(StoreKeys.SOUND_MIX_LABEL) soundMixLabel: string = '静音';
+  @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) activeCount: number = 0;
+  @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
+  @State presetNameInput: string = '';
   onClose?: () => void;
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
+  private trackVolume(soundId: AmbientSoundId): number {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getTrackVolume(soundId) : 0;
+  }
+
+  private allPresets(): SoundMixPreset[] {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getAllSoundPresets() : [];
+  }
+
+  private isPresetActive(preset: SoundMixPreset): boolean {
+    const current = this.controller.getSoundMixTracks();
+    if (current.length !== preset.tracks.length) {
+      return false;
+    }
+    for (let i = 0; i < preset.tracks.length; i++) {
+      const target = preset.tracks[i];
+      const vol = this.controller.getTrackVolume(target.soundId);
+      if (Math.abs(vol - target.volume) > 0.08) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   build() {
     Scroll() {
       Column({ space: 16 }) {
-      Row() {
-        Column({ space: 2 }) {
-          Text('白噪音氛围')
-            .fontSize(20)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary'))
-          Text('内置高保真无缝循环环境音，助你快速进入心流')
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
+        // Header
+        Row({ space: 8 }) {
+          Column({ space: 2 }) {
+            Text('白噪音混音台')
+              .fontSize(20)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Text(this.activeCount > 0 ? `当前混音（${this.activeCount} 音轨）：${this.soundMixLabel}` : '多音轨自由叠加，打造专属心流氛围')
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+
+          if (this.activeCount > 0) {
+            Button('静音')
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+              .backgroundColor($r('app.color.surface_pill'))
+              .height(34)
+              .padding({ left: 12, right: 12 })
+              .borderRadius(17)
+              .onClick(() => {
+                this.controller.muteAllAmbient();
+              })
+          }
+
+          Button('完成')
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.accent_focus'))
+            .backgroundColor($r('app.color.accent_focus_soft'))
+            .height(34)
+            .padding({ left: 14, right: 14 })
+            .borderRadius(17)
+            .onClick(() => {
+              if (this.onClose) {
+                this.onClose();
+              }
+            })
         }
-        .alignItems(HorizontalAlign.Start)
+        .width('100%')
 
-        Blank()
+        // Curated & Custom Presets
+        Column({ space: 8 }) {
+          Text('氛围配方')
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
 
-        Button('完成')
-          .fontSize(14)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.accent_focus'))
-          .backgroundColor($r('app.color.accent_focus_soft'))
-          .height(34)
-          .padding({ left: 16, right: 16 })
-          .borderRadius(17)
-          .onClick(() => {
-            if (this.onClose) {
-              this.onClose();
-            }
-          })
-      }
-      .width('100%')
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+            ForEach(this.allPresets(), (preset: SoundMixPreset) => {
+              Row({ space: 4 }) {
+                Text(preset.name)
+                  .fontSize(13)
+                  .fontWeight(this.isPresetActive(preset) ? FontWeight.Medium : FontWeight.Regular)
+                  .fontColor(this.isPresetActive(preset) ? '#FFFFFF' : $r('app.color.text_primary'))
+                  .padding({
+                    left: 12,
+                    right: preset.isCustom ? 4 : 12,
+                    top: 8,
+                    bottom: 8
+                  })
+                  .onClick(() => {
+                    this.controller.applySoundPreset(preset);
+                  })
 
-      Column({ space: 10 }) {
-        ForEach([0, 2, 4], (rowStart: number) => {
-          Row({ space: 10 }) {
-            ForEach(AMBIENT_SOUNDS.slice(rowStart, rowStart + 2), (item: AmbientSoundOption) => {
+                if (preset.isCustom) {
+                  Stack({ alignContent: Alignment.Center }) {
+                    Text('×')
+                      .fontSize(14)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.isPresetActive(preset) ? '#FFFFFF' : $r('app.color.text_tertiary'))
+                  }
+                  .width(34)
+                  .height(36)
+                  .onClick(() => {
+                    this.controller.deleteCustomPreset(preset.id);
+                  })
+                }
+              }
+              .height(36)
+              .borderRadius(18)
+              .backgroundColor(this.isPresetActive(preset) ? $r('app.color.accent_focus') : $r('app.color.surface_card_solid'))
+              .border({
+                width: 0.5,
+                color: this.isPresetActive(preset) ? $r('app.color.accent_focus') : $r('app.color.border_hairline')
+              })
+              .margin({ right: 8, bottom: 8 })
+            }, (preset: SoundMixPreset) => `${preset.id}_${this.dataVersion}`)
+          }
+          .width('100%')
+        }
+        .width('100%')
+
+        // Individual Playable Tracks with Independent Sliders
+        Column({ space: 10 }) {
+          ForEach(PLAYABLE_AMBIENT_SOUNDS, (item: AmbientSoundOption) => {
+            Column({ space: 6 }) {
               Row({ space: 12 }) {
                 Stack({ alignContent: Alignment.Center }) {
                   Column()
-                    .width(38)
-                    .height(38)
-                    .borderRadius(19)
-                    .backgroundColor(this.selectedSound === item.id ? item.accentColor : $r('app.color.surface_pill'))
+                    .width(40)
+                    .height(40)
+                    .borderRadius(20)
+                    .backgroundColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.surface_pill'))
 
-                  Image(item.id === AmbientSoundId.NONE ? $r('app.media.ic_sound_off') : $r('app.media.ic_sound'))
+                  Image(this.trackVolume(item.id) > 0.01 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
                     .width(18)
                     .height(18)
-                    .fillColor(this.selectedSound === item.id ? '#FFFFFF' : item.accentColor)
+                    .fillColor(this.trackVolume(item.id) > 0.01 ? '#FFFFFF' : item.accentColor)
                 }
 
                 Column({ space: 2 }) {
@@ -65,69 +165,102 @@ export struct SoundMixerSheet {
                     .fontSize(15)
                     .fontWeight(FontWeight.Medium)
                     .fontColor($r('app.color.text_primary'))
-                    .maxLines(1)
                   Text(item.subtitle)
-                    .fontSize(11)
+                    .fontSize(12)
                     .fontColor($r('app.color.text_secondary'))
-                    .maxLines(1)
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
-              }
-              .layoutWeight(1)
-              .padding({ left: 12, right: 12, top: 14, bottom: 14 })
-              .borderRadius(18)
-              .backgroundColor($r('app.color.surface_card_solid'))
-              .border({
-                width: this.selectedSound === item.id ? 1.5 : 0.5,
-                color: this.selectedSound === item.id ? item.accentColor : $r('app.color.border_hairline')
-              })
-              .onClick(() => {
-                this.controller.selectAmbientSound(item.id);
-              })
-            }, (item: AmbientSoundOption) => `${item.id}_${this.selectedSound === item.id}`)
-          }
-          .width('100%')
-        }, (rowStart: number) => `sound_row_${rowStart}_${this.selectedSound}`)
-      }
-      .width('100%')
 
-      // Volume slider card
-      Column({ space: 8 }) {
-        Row() {
-          Text('环境音音量')
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-          Blank()
-          Text(`${Math.round(this.soundVolume * 100)}%`)
-            .fontSize(13)
-            .fontColor($r('app.color.text_secondary'))
-            .fontFeature('"tnum" 1')
+                Text(this.trackVolume(item.id) > 0.01 ? `${Math.round(this.trackVolume(item.id) * 100)}%` : '关闭')
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.text_tertiary'))
+                  .fontFeature('"tnum" 1')
+              }
+              .width('100%')
+              .onClick(() => {
+                this.controller.toggleSoundTrack(item.id);
+              })
+
+              Slider({
+                value: Math.round(this.trackVolume(item.id) * 100),
+                min: 0,
+                max: 100,
+                step: 5,
+                style: SliderStyle.OutSet
+              })
+                .width('100%')
+                .blockColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.text_tertiary'))
+                .selectedColor(item.accentColor)
+                .trackColor($r('app.color.ring_track'))
+                .onChange((val: number, mode: SliderChangeMode) => {
+                  if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click || mode === SliderChangeMode.Moving) {
+                    const nextVol = val / 100;
+                    if (Math.abs(nextVol - this.controller.getTrackVolume(item.id)) >= 0.04) {
+                      this.controller.setSoundTrackVolume(item.id, nextVol);
+                    }
+                  }
+                })
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14, top: 12, bottom: 8 })
+            .borderRadius(18)
+            .backgroundColor($r('app.color.surface_card_solid'))
+            .border({
+              width: this.trackVolume(item.id) > 0.01 ? 1.2 : 0.5,
+              color: this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.border_hairline')
+            })
+          }, (item: AmbientSoundOption) => item.id)
         }
         .width('100%')
 
-        Slider({
-          value: Math.round(this.soundVolume * 100),
-          min: 5,
-          max: 100,
-          step: 5,
-          style: SliderStyle.OutSet
-        })
-          .blockColor($r('app.color.accent_focus'))
-          .selectedColor($r('app.color.accent_focus'))
-          .trackColor($r('app.color.ring_track'))
-          .enabled(this.selectedSound !== AmbientSoundId.NONE)
-          .onChange((val: number) => {
-            this.controller.setAmbientVolume(val / 100);
-          })
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 14, bottom: 10 })
-      .borderRadius(18)
-      .backgroundColor($r('app.color.surface_card_solid'))
-      .border({ width: 0.5, color: $r('app.color.border_hairline') })
-      .opacity(this.selectedSound === AmbientSoundId.NONE ? 0.55 : 1)
+        // Save Custom Mix Preset
+        if (this.activeCount > 0) {
+          Column({ space: 10 }) {
+            Text('保存当前混音为配方')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+
+            Row({ space: 8 }) {
+              TextInput({ placeholder: '例如：深夜编码、午后雨茶', text: this.presetNameInput })
+                .layoutWeight(1)
+                .height(42)
+                .fontSize(14)
+                .fontColor($r('app.color.text_primary'))
+                .placeholderColor($r('app.color.text_tertiary'))
+                .backgroundColor($r('app.color.surface_pill'))
+                .borderRadius(14)
+                .padding({ left: 12, right: 12 })
+                .onChange((val: string) => {
+                  this.presetNameInput = val;
+                })
+
+              Button('保存')
+                .height(42)
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#FFFFFF')
+                .backgroundColor(this.presetNameInput.trim().length > 0 ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
+                .borderRadius(14)
+                .padding({ left: 16, right: 16 })
+                .enabled(this.presetNameInput.trim().length > 0)
+                .onClick(() => {
+                  if (this.controller.saveCurrentMixAsPreset(this.presetNameInput)) {
+                    this.presetNameInput = '';
+                  }
+                })
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .padding(14)
+          .borderRadius(18)
+          .backgroundColor($r('app.color.surface_card_solid'))
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+        }
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 28 })

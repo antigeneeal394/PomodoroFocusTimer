@@ -8,27 +8,30 @@
       "estimatedPomodoros": 4,
       "completedPomodoros": 2,
       "isCompleted": false,
-      "hoursAgo": 5
+      "hoursAgo": 5,
+      "isDailyRepeat": false
     },
     {
       "id": "demo_task_2",
       "title": "鸿蒙 ArkUI 动效与卡片架构实践",
-      "note": "完成实况窗胶囊与横屏桌面时钟调试",
+      "note": "完成实况窗胶囊、分布式同步与横屏桌面时钟调试",
       "category": "study",
       "estimatedPomodoros": 3,
       "completedPomodoros": 1,
       "isCompleted": false,
-      "hoursAgo": 3
+      "hoursAgo": 3,
+      "isDailyRepeat": false
     },
     {
       "id": "demo_task_3",
-      "title": "深度阅读《心流》第四章",
-      "note": "摘录关键观点并整理读书笔记",
+      "title": "每日晨读《心流》并整理读书摘录",
+      "note": "每天固定 2 个番茄深阅读，沉淀卡片笔记",
       "category": "reading",
       "estimatedPomodoros": 2,
       "completedPomodoros": 1,
       "isCompleted": false,
-      "hoursAgo": 2
+      "hoursAgo": 2,
+      "isDailyRepeat": true
     },
     {
       "id": "demo_task_4",
@@ -38,17 +41,19 @@
       "estimatedPomodoros": 3,
       "completedPomodoros": 1,
       "isCompleted": false,
-      "hoursAgo": 1
+      "hoursAgo": 1,
+      "isDailyRepeat": false
     },
     {
       "id": "demo_task_5",
-      "title": "晚间核心拉伸与有氧恢复",
+      "title": "每日核心拉伸与有氧恢复",
       "note": "肩颈放松 + 25 分钟节奏慢跑",
       "category": "fitness",
       "estimatedPomodoros": 1,
       "completedPomodoros": 0,
       "isCompleted": false,
-      "hoursAgo": 0.5
+      "hoursAgo": 0.5,
+      "isDailyRepeat": true
     },
     {
       "id": "demo_task_6",
@@ -58,23 +63,48 @@
       "estimatedPomodoros": 2,
       "completedPomodoros": 2,
       "isCompleted": true,
-      "hoursAgo": 20
+      "hoursAgo": 20,
+      "isDailyRepeat": false
     }
   ],
   "records": [
-    { "id": "demo_rec_01", "taskId": "demo_task_1", "taskTitle": "梳理季度产品需求与排期文档", "category": "work", "durationMinutes": 25, "daysAgo": 0, "hour": 9, "minute": 35 },
-    { "id": "demo_rec_02", "taskId": "demo_task_2", "taskTitle": "鸿蒙 ArkUI 动效与卡片架构实践", "category": "study", "durationMinutes": 35, "daysAgo": 0, "hour": 11, "minute": 10 },
-    { "id": "demo_rec_03", "taskId": "demo_task_3", "taskTitle": "深度阅读《心流》第四章", "category": "reading", "durationMinutes": 25, "daysAgo": 0, "hour": 12, "minute": 20 },
-    { "id": "demo_rec_04", "taskId": "demo_task_1", "taskTitle": "梳理季度产品需求与排期文档", "category": "work", "durationMinutes": 45, "daysAgo": 1, "hour": 10, "minute": 15 },
-    { "id": "demo_rec_05", "taskId": "demo_task_4", "taskTitle": "撰写本周技术复盘专栏文章", "category": "creation", "durationMinutes": 30, "daysAgo": 1, "hour": 15, "minute": 40 },
-    { "id": "demo_rec_06", "taskId": "demo_task_5", "taskTitle": "晚间核心拉伸与有氧恢复", "category": "fitness", "durationMinutes": 25, "daysAgo": 1, "hour": 19, "minute": 50 },
-    { "id": "demo_rec_07", "taskId": "demo_task_2", "taskTitle": "鸿蒙 ArkUI 动效与卡片架构实践", "category": "study", "durationMinutes": 50, "daysAgo": 2, "hour": 14, "minute": 25 },
-    { "id": "demo_rec_08", "taskId": "demo_task_3", "taskTitle": "深度阅读《心流》第四章", "category": "reading", "durationMinutes": 25, "daysAgo": 2, "hour": 21, "minute": 10 },
-    { "id": "demo_rec_09", "taskId": "demo_task_1", "taskTitle": "梳理季度产品需求与排期文档", "category": "work", "durationMinutes": 60, "daysAgo": 3, "hour": 10, "minute": 30 },
-    { "id": "demo_rec_10", "taskId": "demo_task_4", "taskTitle": "撰写本周技术复盘专栏文章", "category": "creation", "durationMinutes": 40, "daysAgo": 3, "hour": 16, "minute": 15 },
-    { "id": "demo_rec_11", "taskId": "demo_task_2", "taskTitle": "鸿蒙 ArkUI 动效与卡片架构实践", "category": "study", "durationMinutes": 45, "daysAgo": 4, "hour": 11, "minute": 5 },
-    { "id": "demo_rec_12", "taskId": "demo_task_5", "taskTitle": "晚间核心拉伸与有氧恢复", "category": "fitness", "durationMinutes": 30, "daysAgo": 4, "hour": 18, "minute": 45 },
-    { "id": "demo_rec_13", "taskId": "demo_task_6", "taskTitle": "整理本周会议纪要与行动清单", "category": "work", "durationMinutes": 50, "daysAgo": 5, "hour": 15, "minute": 0 },
-    { "id": "demo_rec_14", "taskId": "demo_task_3", "taskTitle": "深度阅读《心流》第四章", "category": "reading", "durationMinutes": 35, "daysAgo": 6, "hour": 20, "minute": 20 }
+    { "id": "demo_rec_01", "taskId": "demo_task_1", "taskTitle": "梳理季度产品需求与排期文档", "category": "work", "durationMinutes": 30, "daysAgo": 0, "hour": 9, "minute": 35, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_02", "taskId": "demo_task_2", "taskTitle": "鸿蒙 ArkUI 动效与卡片架构实践", "category": "study", "durationMinutes": 40, "daysAgo": 0, "hour": 11, "minute": 10, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_03", "taskId": "demo_task_3", "taskTitle": "每日晨读《心流》并整理读书摘录", "category": "reading", "durationMinutes": 25, "daysAgo": 0, "hour": 12, "minute": 20, "moodTag": "steady", "interruptions": 0 },
+    { "id": "demo_rec_04", "taskId": "demo_task_1", "taskTitle": "梳理季度产品需求与排期文档", "category": "work", "durationMinutes": 50, "daysAgo": 1, "hour": 10, "minute": 15, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_05", "taskId": "demo_task_4", "taskTitle": "撰写本周技术复盘专栏文章", "category": "creation", "durationMinutes": 45, "daysAgo": 1, "hour": 15, "minute": 40, "moodTag": "steady", "interruptions": 1 },
+    { "id": "demo_rec_06", "taskId": "demo_task_5", "taskTitle": "每日核心拉伸与有氧恢复", "category": "fitness", "durationMinutes": 30, "daysAgo": 1, "hour": 19, "minute": 50, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_07", "taskId": "demo_task_2", "taskTitle": "鸿蒙 ArkUI 动效与卡片架构实践", "category": "study", "durationMinutes": 55, "daysAgo": 2, "hour": 14, "minute": 25, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_08", "taskId": "demo_task_3", "taskTitle": "每日晨读《心流》并整理读书摘录", "category": "reading", "durationMinutes": 25, "daysAgo": 2, "hour": 21, "minute": 10, "moodTag": "steady", "interruptions": 0 },
+    { "id": "demo_rec_09", "taskId": "demo_task_1", "taskTitle": "梳理季度产品需求与排期文档", "category": "work", "durationMinutes": 60, "daysAgo": 3, "hour": 10, "minute": 30, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_10", "taskId": "demo_task_4", "taskTitle": "撰写本周技术复盘专栏文章", "category": "creation", "durationMinutes": 65, "daysAgo": 3, "hour": 16, "minute": 15, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_11", "taskId": "demo_task_2", "taskTitle": "鸿蒙 ArkUI 动效与卡片架构实践", "category": "study", "durationMinutes": 45, "daysAgo": 4, "hour": 11, "minute": 5, "moodTag": "steady", "interruptions": 1 },
+    { "id": "demo_rec_12", "taskId": "demo_task_5", "taskTitle": "每日核心拉伸与有氧恢复", "category": "fitness", "durationMinutes": 30, "daysAgo": 4, "hour": 18, "minute": 45, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_13", "taskId": "demo_task_6", "taskTitle": "整理本周会议纪要与行动清单", "category": "work", "durationMinutes": 50, "daysAgo": 5, "hour": 15, "minute": 0, "moodTag": "distracted", "interruptions": 2 },
+    { "id": "demo_rec_14", "taskId": "demo_task_3", "taskTitle": "每日晨读《心流》并整理读书摘录", "category": "reading", "durationMinutes": 35, "daysAgo": 6, "hour": 20, "minute": 20, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_15", "taskId": "demo_task_1", "taskTitle": "季度架构方案评审准备", "category": "work", "durationMinutes": 75, "daysAgo": 8, "hour": 10, "minute": 0, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_16", "taskId": "demo_task_2", "taskTitle": "ArkTS 性能优化专项学习", "category": "study", "durationMinutes": 50, "daysAgo": 9, "hour": 14, "minute": 30, "moodTag": "steady", "interruptions": 0 },
+    { "id": "demo_rec_17", "taskId": "demo_task_4", "taskTitle": "撰写月度产品洞察报告", "category": "creation", "durationMinutes": 60, "daysAgo": 10, "hour": 16, "minute": 20, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_18", "taskId": "demo_task_3", "taskTitle": "每日晨读《心流》并整理读书摘录", "category": "reading", "durationMinutes": 25, "daysAgo": 11, "hour": 8, "minute": 40, "moodTag": "steady", "interruptions": 0 },
+    { "id": "demo_rec_19", "taskId": "demo_task_1", "taskTitle": "核心交互原型走查", "category": "work", "durationMinutes": 90, "daysAgo": 12, "hour": 11, "minute": 15, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_20", "taskId": "demo_task_5", "taskTitle": "每日核心拉伸与有氧恢复", "category": "fitness", "durationMinutes": 35, "daysAgo": 13, "hour": 19, "minute": 10, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_21", "taskId": "demo_task_2", "taskTitle": "鸿蒙分布式数据对象实验", "category": "study", "durationMinutes": 80, "daysAgo": 15, "hour": 15, "minute": 0, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_22", "taskId": "demo_task_4", "taskTitle": "视觉设计规范梳理", "category": "creation", "durationMinutes": 45, "daysAgo": 16, "hour": 17, "minute": 30, "moodTag": "steady", "interruptions": 1 },
+    { "id": "demo_rec_23", "taskId": "demo_task_1", "taskTitle": "梳理季度产品需求与排期文档", "category": "work", "durationMinutes": 125, "daysAgo": 18, "hour": 10, "minute": 45, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_24", "taskId": "demo_task_3", "taskTitle": "深度阅读《原则》", "category": "reading", "durationMinutes": 40, "daysAgo": 19, "hour": 21, "minute": 0, "moodTag": "steady", "interruptions": 0 },
+    { "id": "demo_rec_25", "taskId": "demo_task_2", "taskTitle": "HarmonyOS NEXT 卡片刷新机制学习", "category": "study", "durationMinutes": 65, "daysAgo": 21, "hour": 14, "minute": 15, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_26", "taskId": "demo_task_1", "taskTitle": "迭代复盘与效率优化", "category": "work", "durationMinutes": 55, "daysAgo": 22, "hour": 11, "minute": 30, "moodTag": "distracted", "interruptions": 1 },
+    { "id": "demo_rec_27", "taskId": "demo_task_5", "taskTitle": "每日核心拉伸与有氧恢复", "category": "fitness", "durationMinutes": 25, "daysAgo": 24, "hour": 18, "minute": 30, "moodTag": "steady", "interruptions": 0 },
+    { "id": "demo_rec_28", "taskId": "demo_task_4", "taskTitle": "技术博客初稿写作", "category": "creation", "durationMinutes": 110, "daysAgo": 26, "hour": 16, "minute": 0, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_29", "taskId": "demo_task_2", "taskTitle": "端侧音频混音方案调研", "category": "study", "durationMinutes": 70, "daysAgo": 28, "hour": 15, "minute": 20, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_30", "taskId": "demo_task_1", "taskTitle": "需求评审与接口设计", "category": "work", "durationMinutes": 85, "daysAgo": 32, "hour": 10, "minute": 10, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_31", "taskId": "demo_task_3", "taskTitle": "周末深阅读打卡", "category": "reading", "durationMinutes": 50, "daysAgo": 35, "hour": 9, "minute": 50, "moodTag": "steady", "interruptions": 0 },
+    { "id": "demo_rec_32", "taskId": "demo_task_4", "taskTitle": "专栏插画与结构整理", "category": "creation", "durationMinutes": 125, "daysAgo": 39, "hour": 14, "minute": 40, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_33", "taskId": "demo_task_2", "taskTitle": "ArkUI Canvas 动效实验", "category": "study", "durationMinutes": 60, "daysAgo": 43, "hour": 16, "minute": 10, "moodTag": "steady", "interruptions": 0 },
+    { "id": "demo_rec_34", "taskId": "demo_task_1", "taskTitle": "月度重点任务规划", "category": "work", "durationMinutes": 95, "daysAgo": 47, "hour": 11, "minute": 0, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_35", "taskId": "demo_task_5", "taskTitle": "周末慢跑与核心训练", "category": "fitness", "durationMinutes": 45, "daysAgo": 52, "hour": 18, "minute": 0, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_36", "taskId": "demo_task_3", "taskTitle": "书籍摘录与思维导图", "category": "reading", "durationMinutes": 35, "daysAgo": 58, "hour": 20, "minute": 15, "moodTag": "steady", "interruptions": 0 },
+    { "id": "demo_rec_37", "taskId": "demo_task_1", "taskTitle": "阶段性总结与文档归档", "category": "work", "durationMinutes": 130, "daysAgo": 64, "hour": 15, "minute": 30, "moodTag": "flow", "interruptions": 0 },
+    { "id": "demo_rec_38", "taskId": "demo_task_2", "taskTitle": "鸿蒙 Stage 模型原理学习", "category": "study", "durationMinutes": 50, "daysAgo": 71, "hour": 11, "minute": 20, "moodTag": "steady", "interruptions": 0 }
   ]
 }

@@ -1,5 +1,5 @@
 import { CATEGORY_LIST, CategoryMeta, FocusTask, getCategoryMeta, TaskCategory } from '../model/PomodoroModels';
-import { groupTasksByCategory, TaskCategoryGroup } from '../model/PomodoroAnalytics';
+import { filterTasksByQuery, groupTasksByCategory, TaskCategoryGroup } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { TaskEditorSheet } from '../components/TaskEditorSheet';
 
@@ -12,6 +12,7 @@ export struct TasksTabContent {
 
   @State showCompleted: boolean = false;
   @State selectedCategory: string = 'all';
+  @State searchQuery: string = '';
   @State showEditorSheet: boolean = false;
   @State editingTask: FocusTask | null = null;
 
@@ -23,7 +24,8 @@ export struct TasksTabContent {
     if (_v < 0) {
       return [];
     }
-    return all.filter((t: FocusTask) => this.showCompleted ? t.isCompleted : !t.isCompleted);
+    const statusFiltered = all.filter((t: FocusTask) => this.showCompleted ? t.isCompleted : !t.isCompleted);
+    return filterTasksByQuery(statusFiltered, this.searchQuery);
   }
 
   private getFilteredTasks(): FocusTask[] {
@@ -70,7 +72,7 @@ export struct TasksTabContent {
   }
 
   private getProgressDotIndices(count: number): number[] {
-    const safe = Math.min(8, Math.max(1, count));
+    const safe = Math.min(6, Math.max(1, count));
     const arr: number[] = [];
     for (let i = 0; i < safe; i++) {
       arr.push(i);
@@ -172,31 +174,52 @@ export struct TasksTabContent {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
 
-        Row({ space: 10 }) {
+        Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
           Text(getCategoryMeta(task.category).label)
             .fontSize(11)
             .fontColor(getCategoryMeta(task.category).color)
             .padding({ left: 8, right: 8, top: 2, bottom: 2 })
             .borderRadius(8)
             .backgroundColor(getCategoryMeta(task.category).softBg)
+            .margin({ right: 6, top: 2, bottom: 2 })
+
+          if (task.isDailyRepeat) {
+            Row({ space: 3 }) {
+              Image($r('app.media.ic_repeat'))
+                .width(11)
+                .height(11)
+                .fillColor('#1A9E86')
+              Text('每日')
+                .fontSize(10)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#1A9E86')
+            }
+            .padding({ left: 6, right: 7, top: 2, bottom: 2 })
+            .borderRadius(8)
+            .backgroundColor('#1A1A9E86')
+            .margin({ right: 6, top: 2, bottom: 2 })
+          }
 
           Row({ space: 4 }) {
             ForEach(this.getProgressDotIndices(task.estimatedPomodoros), (dotIdx: number) => {
               Column()
-                .width(6)
-                .height(6)
+                .width(5)
+                .height(5)
                 .borderRadius(3)
                 .backgroundColor(dotIdx < task.completedPomodoros
                   ? getCategoryMeta(task.category).color
                   : $r('app.color.ring_track'))
             }, (dotIdx: number) => `${task.id}_dot_${dotIdx}_${task.completedPomodoros}`)
           }
+          .margin({ right: 6, top: 2, bottom: 2 })
 
-          Text(`${task.completedPomodoros}/${task.estimatedPomodoros} 番茄`)
+          Text(`${task.completedPomodoros}/${task.estimatedPomodoros}`)
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
             .fontFeature('"tnum" 1')
+            .margin({ top: 2, bottom: 2 })
         }
+        .width('100%')
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -257,7 +280,7 @@ export struct TasksTabContent {
   }
 
   build() {
-    Column({ space: 12 }) {
+    Column({ space: 10 }) {
       // Header
       Row() {
         Column({ space: 3 }) {
@@ -306,6 +329,51 @@ export struct TasksTabContent {
       .width('100%')
       .padding({ top: this.topSafeVp + 8, left: 20, right: 20 })
 
+      // Compact Search Bar
+      Row() {
+        Row({ space: 8 }) {
+          Image($r('app.media.ic_search'))
+            .width(16)
+            .height(16)
+            .fillColor($r('app.color.text_tertiary'))
+
+          TextInput({ placeholder: '搜索任务名称或备注...', text: this.searchQuery })
+            .layoutWeight(1)
+            .height(38)
+            .fontSize(14)
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
+            .backgroundColor(Color.Transparent)
+            .padding({ left: 0, right: 4 })
+            .onChange((val: string) => {
+              this.searchQuery = val;
+            })
+
+          if (this.searchQuery.length > 0) {
+            Button('×')
+              .width(34)
+              .height(34)
+              .padding(0)
+              .fontSize(16)
+              .fontColor($r('app.color.text_secondary'))
+              .backgroundColor($r('app.color.surface_pill'))
+              .borderRadius(17)
+              .onClick(() => {
+                this.searchQuery = '';
+              })
+          }
+        }
+        .width('100%')
+        .height(42)
+        .padding({ left: 14, right: 10 })
+        .borderRadius(16)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20 })
+
       // Status filter segmented capsule
       Row() {
         Row({ space: 4 }) {
@@ -344,7 +412,6 @@ export struct TasksTabContent {
       // Horizontal Category Filter Strip
       Scroll() {
         Row({ space: 8 }) {
-          // All categories chip
           Button(`全部 ${this.getCategoryCountInTab('all')}`)
             .height(34)
             .fontSize(12)
@@ -405,18 +472,33 @@ export struct TasksTabContent {
               .height(68)
               .borderRadius(34)
               .backgroundColor($r('app.color.surface_pill'))
-            Image($r('app.media.ic_tasks'))
+            Image(this.searchQuery.trim().length > 0 ? $r('app.media.ic_search') : $r('app.media.ic_tasks'))
               .width(30)
               .height(30)
               .fillColor($r('app.color.text_tertiary'))
           }
-          Text(this.showCompleted ? '该分类下暂无已完成任务' : '该分类下暂无待办任务')
+          Text(this.searchQuery.trim().length > 0
+            ? `未找到匹配「${this.searchQuery.trim()}」的任务`
+            : (this.showCompleted ? '该分类下暂无已完成任务' : '该分类下暂无待办任务'))
             .fontSize(16)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
-          Text(this.showCompleted ? '完成任务后点击勾选即可归档到这里' : '点击右上角“新建”，规划下一个专注目标')
-            .fontSize(13)
-            .fontColor($r('app.color.text_secondary'))
+          if (this.searchQuery.trim().length > 0) {
+            Button('清除搜索关键词')
+              .height(36)
+              .fontSize(13)
+              .fontColor($r('app.color.accent_focus'))
+              .backgroundColor($r('app.color.accent_focus_soft'))
+              .borderRadius(18)
+              .padding({ left: 16, right: 16 })
+              .onClick(() => {
+                this.searchQuery = '';
+              })
+          } else {
+            Text(this.showCompleted ? '完成任务后点击勾选即可归档到这里' : '点击右上角“新建”，规划下一个专注目标')
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+          }
         }
         .width('100%')
         .layoutWeight(1)
@@ -432,16 +514,16 @@ export struct TasksTabContent {
                     this.taskCardItem(task)
                   }
                   .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
-                }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${this.activeTaskId}`)
+                }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${task.isDailyRepeat ? 1 : 0}_${this.activeTaskId}`)
               }
-            }, (group: TaskCategoryGroup) => `grp_${group.category}_${group.tasks.length}_${this.dataVersion}_${this.activeTaskId}`)
+            }, (group: TaskCategoryGroup) => `grp_${group.category}_${group.tasks.length}_${this.dataVersion}_${this.activeTaskId}_${this.searchQuery}`)
           } else {
             ForEach(this.getFilteredTasks(), (task: FocusTask) => {
               ListItem() {
                 this.taskCardItem(task)
               }
               .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
-            }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${this.activeTaskId}`)
+            }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${task.isDailyRepeat ? 1 : 0}_${this.activeTaskId}`)
           }
         }
         .width('100%')

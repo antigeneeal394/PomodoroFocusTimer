@@ -3,10 +3,14 @@ import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   AmbientSoundId,
+  BUILTIN_SOUND_PRESETS,
   CategoryStat,
+  cloneMixTracks,
   cloneSettings,
   createDefaultSettings,
   DailyStat,
+  describeSoundMix,
+  FocusMoodTag,
   FocusRecord,
   FocusTask,
   formatDateKey,
@@ -15,8 +19,16 @@ import {
   getPhaseAccentHex,
   getPhaseLabel,
   getTodayDateKey,
+  HeatmapCell,
   LandscapeClockMode,
+  LandscapeClockStyle,
+  normalizeCategory,
+  normalizeMoodTag,
+  normalizePhase,
   PersistedTimerState,
+  QualitySummary,
+  SoundMixPreset,
+  SoundMixTrack,
   TaskCategory,
   TimerPhase,
   TimerSettings,
@@ -24,11 +36,17 @@ import {
 } from '../model/PomodoroModels';
 import {
   computeCategoryStats,
+  computeDailyGoalProgress,
   computeElapsedSeconds,
+  computeHeatmapCells,
+  computeQualitySummary,
+  computeRangeStats,
   computeRemainingSeconds,
   computeStreakDays,
   computeTodaySummary,
   computeWeeklyStats,
+  DailyGoalProgress,
+  resetDailyRepeatTasksForDate,
   shouldActivateDnd,
   stripDemoRecords,
   stripDemoTasks
@@ -40,9 +58,17 @@ import { ReminderService } from '../services/ReminderService';
 import { LiveViewService } from '../services/LiveViewService';
 import { FormSyncService } from '../services/FormSyncService';
 import { DoNotDisturbService, RingerStatusInfo } from '../services/DoNotDisturbService';
+import { FlipFocusService } from '../services/FlipFocusService';
+import { BackupService } from '../services/BackupService';
+import { DistributedSyncPayload, DistributedSyncService } from '../services/DistributedSyncService';
 
 const DOMAIN = 0x0001;
 const TAG = 'PomodoroController';
+
+interface SavedFocusOutcome {
+  record: FocusRecord;
+  reachedGoalToday: boolean;
+}
 
 export class StoreKeys {
   static readonly PHASE = 'pomo_phase';
@@ -54,6 +80,13 @@ export class StoreKeys {
   static readonly ACTIVE_TASK_TITLE = 'pomo_active_task_title';
   static readonly SELECTED_SOUND = 'pomo_selected_sound';
   static readonly SOUND_VOLUME = 'pomo_sound_volume';
+  static readonly SOUND_MIX_LABEL = 'pomo_sound_mix_label';
+  static readonly SOUND_ACTIVE_COUNT = 'pomo_sound_active_count';
+  static readonly DAILY_GOAL_MIN = 'pomo_daily_goal_min';
+  static readonly PENDING_REFLECTION_ID = 'pomo_pending_reflection_id';
+  static readonly PENDING_REFLECTION_MIN = 'pomo_pending_reflection_min';
+  static readonly PENDING_REFLECTION_TITLE = 'pomo_pending_reflection_title';
+  static readonly PENDING_REFLECTION_INT = 'pomo_pending_reflection_int';
   static readonly DATA_VERSION = 'pomo_data_version';
   static readonly BANNER_MSG = 'pomo_banner_msg';
   static readonly REMINDER_STATUS = 'pomo_reminder_status';
@@ -68,6 +101,9 @@ export class StoreKeys {
   static readonly DND_RINGER_STATUS = 'pomo_dnd_ringer_status';
   static readonly DND_SYSTEM_QUIET = 'pomo_dnd_system_quiet';
   static readonly LANDSCAPE_ENABLED = 'pomo_landscape_enabled';
+  static readonly LANDSCAPE_STYLE = 'pomo_landscape_style';
+  static readonly FLIP_STATUS = 'pomo_flip_status';
+  static readonly DIST_SYNC_STATUS = 'pomo_dist_sync_status';
   static readonly IS_DEBUG_BUILD = 'pomo_is_debug_build';
   static readonly HAS_DEMO_DATA = 'pomo_has_demo_data';
 }
@@ -82,6 +118,9 @@ export class PomodoroController {
   private liveView: LiveViewService = new LiveViewService();
   private formSync: FormSyncService = new FormSyncService(this.storage);
   private dnd: DoNotDisturbService = new DoNotDisturbService();
+  private flipFocus: FlipFocusService = new FlipFocusService();
+  private backup: BackupService = new BackupService();
+  private distributedSync: DistributedSyncService = new DistributedSyncService();
 
   private abilityContext: common.UIAbilityContext | null = null;
   private mainWindow: window.Window | null = null;
@@ -101,6 +140,12 @@ export class PomodoroController {
   private elapsedSeconds: number = 0;
   private countUpStartTimeMs: number = 0;
   private activeTaskId: string = '';
+
+  private currentSessionInterruptions: number = 0;
+  private backgroundEnteredAtMs: number = 0;
+  private deferredReflectionRecord: FocusRecord | null = null;
+  private lastLocalPublishAt: number = 0;
+  private isApplyingRemoteSync: boolean = false;
 
   private tickTimerId: number = -1;
   private bannerTimerId: number = -1;
@@ -125,6 +170,13 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.ACTIVE_TASK_TITLE, '');
     AppStorage.setOrCreate<string>(StoreKeys.SELECTED_SOUND, this.settings.selectedSound);
     AppStorage.setOrCreate<number>(StoreKeys.SOUND_VOLUME, this.settings.soundVolume);
+    AppStorage.setOrCreate<string>(StoreKeys.SOUND_MIX_LABEL, '静音');
+    AppStorage.setOrCreate<number>(StoreKeys.SOUND_ACTIVE_COUNT, 0);
+    AppStorage.setOrCreate<number>(StoreKeys.DAILY_GOAL_MIN, this.settings.dailyGoalMinutes);
+    AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_ID, '');
+    AppStorage.setOrCreate<number>(StoreKeys.PENDING_REFLECTION_MIN, 0);
+    AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_TITLE, '');
+    AppStorage.setOrCreate<number>(StoreKeys.PENDING_REFLECTION_INT, 0);
     AppStorage.setOrCreate<number>(StoreKeys.DATA_VERSION, 0);
     AppStorage.setOrCreate<string>(StoreKeys.BANNER_MSG, '');
     AppStorage.setOrCreate<string>(StoreKeys.REMINDER_STATUS, '待检测');
@@ -139,6 +191,9 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.DND_RINGER_STATUS, '未检测');
     AppStorage.setOrCreate<boolean>(StoreKeys.DND_SYSTEM_QUIET, false);
     AppStorage.setOrCreate<boolean>(StoreKeys.LANDSCAPE_ENABLED, this.settings.landscapeClockEnabled);
+    AppStorage.setOrCreate<string>(StoreKeys.LANDSCAPE_STYLE, this.settings.landscapeClockStyle);
+    AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, '未开启');
+    AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, '未开启');
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
     AppStorage.setOrCreate<boolean>(StoreKeys.HAS_DEMO_DATA, false);
   }
@@ -167,6 +222,8 @@ export class PomodoroController {
       this.applyDemoSeedInternal(false);
     }
 
+    this.resetDailyRepeatTasksIfNeeded();
+
     const savedState = this.storage.loadTimerState(this.settings.focusMinutes);
     this.phase = savedState.phase;
     this.remainingSeconds = savedState.remainingSeconds;
@@ -181,6 +238,11 @@ export class PomodoroController {
     this.reconcileClock(false);
     if (this.isRunning) {
       this.startTickLoop();
+    }
+
+    this.syncFlipFocusService();
+    if (this.settings.distributedSyncEnabled) {
+      this.enableDistributedSyncInternal(false);
     }
 
     this.pushReactiveState();
@@ -203,11 +265,28 @@ export class PomodoroController {
     if (this.storage.isDebugBuild() && this.tasks.length === 0 && this.records.length === 0) {
       this.applyDemoSeedInternal(false);
     }
+    this.resetDailyRepeatTasksIfNeeded();
     this.ensureValidActiveTask();
     this.totalSeconds = this.settings.focusMinutes * 60;
     this.remainingSeconds = this.totalSeconds;
     this.elapsedSeconds = 0;
     this.pushReactiveState();
+  }
+
+  private resetDailyRepeatTasksIfNeeded(): void {
+    const todayKey = getTodayDateKey();
+    const updated = resetDailyRepeatTasksForDate(this.tasks, todayKey);
+    let changed = false;
+    for (let i = 0; i < updated.length; i++) {
+      if (updated[i] !== this.tasks[i]) {
+        changed = true;
+        break;
+      }
+    }
+    if (changed) {
+      this.tasks = updated;
+      this.storage.saveTasks(this.tasks);
+    }
   }
 
   private ensureValidActiveTask(): void {
@@ -240,7 +319,7 @@ export class PomodoroController {
     this.bumpDataVersion();
     this.syncWidgetsNow();
     if (showToast) {
-      this.showBanner('已载入 7 天演示数据（Release 打包时将自动删除）');
+      this.showBanner('已载入多周演示数据（Release 打包时将自动删除）');
     }
   }
 
@@ -291,6 +370,11 @@ export class PomodoroController {
     this.isInImmersivePage = active;
     this.immersiveLandscape = active ? preferLandscape : false;
     this.syncWindowAndDndState();
+    if (!active && this.deferredReflectionRecord) {
+      const pending = this.deferredReflectionRecord;
+      this.deferredReflectionRecord = null;
+      this.triggerPendingReflection(pending);
+    }
   }
 
   prepareLandscapeClockEntry(): void {
@@ -300,6 +384,28 @@ export class PomodoroController {
     } else if (mode === LandscapeClockMode.COUNTDOWN && this.phase === TimerPhase.COUNT_UP) {
       this.switchPhase(TimerPhase.FOCUS);
     }
+  }
+
+  setLandscapeClockStyle(style: LandscapeClockStyle): void {
+    if (this.settings.landscapeClockStyle === style) {
+      return;
+    }
+    const next = cloneSettings(this.settings);
+    next.landscapeClockStyle = style;
+    this.updateSettings(next);
+  }
+
+  cycleLandscapeClockStyle(): void {
+    const cur = this.settings.landscapeClockStyle;
+    let nextStyle = LandscapeClockStyle.FLIP;
+    if (cur === LandscapeClockStyle.FLIP) {
+      nextStyle = LandscapeClockStyle.DUAL;
+    } else if (cur === LandscapeClockStyle.DUAL) {
+      nextStyle = LandscapeClockStyle.AURORA;
+    } else {
+      nextStyle = LandscapeClockStyle.FLIP;
+    }
+    this.setLandscapeClockStyle(nextStyle);
   }
 
   setDndEnabled(enabled: boolean, showToast: boolean = true): void {
@@ -336,19 +442,39 @@ export class PomodoroController {
     AppStorage.setOrCreate<number>(StoreKeys.WIDGET_COUNT, this.formSync.getActiveWidgetCount());
     AppStorage.setOrCreate<string>(StoreKeys.DND_RINGER_STATUS, ringerInfo.label);
     AppStorage.setOrCreate<boolean>(StoreKeys.DND_SYSTEM_QUIET, ringerInfo.isSilentOrVibrate);
+    AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, this.flipFocus.getStatusText());
+    AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
     this.bumpDataVersion();
   }
 
   onAppForeground(): void {
+    this.resetDailyRepeatTasksIfNeeded();
+    if (this.backgroundEnteredAtMs > 0) {
+      const awaySec = Math.floor((Date.now() - this.backgroundEnteredAtMs) / 1000);
+      this.backgroundEnteredAtMs = 0;
+      if (this.settings.strictModeEnabled && this.isRunning
+        && (this.phase === TimerPhase.FOCUS || this.phase === TimerPhase.COUNT_UP)
+        && awaySec >= this.settings.strictAwayThresholdSec) {
+        this.currentSessionInterruptions += 1;
+        this.showBanner(`严格模式提醒：切出应用 ${awaySec} 秒，已记 1 次中断（本轮共 ${this.currentSessionInterruptions} 次）`);
+      }
+    }
+
     this.reconcileClock(true);
     const ringerInfo = this.dnd.refreshRingerStatus();
     AppStorage.setOrCreate<string>(StoreKeys.DND_RINGER_STATUS, ringerInfo.label);
     AppStorage.setOrCreate<boolean>(StoreKeys.DND_SYSTEM_QUIET, ringerInfo.isSilentOrVibrate);
     this.syncWindowAndDndState();
     this.syncWidgetsNow();
+    this.bumpDataVersion();
   }
 
   onAppBackground(): void {
+    if (this.isRunning && (this.phase === TimerPhase.FOCUS || this.phase === TimerPhase.COUNT_UP)) {
+      this.backgroundEnteredAtMs = Date.now();
+    } else {
+      this.backgroundEnteredAtMs = 0;
+    }
     this.persistTimerState();
     this.syncWidgetsNow();
   }
@@ -466,11 +592,8 @@ export class PomodoroController {
     this.pushReactiveState();
     this.syncWindowAndDndState();
 
-    // Ambient sound plays for Focus countdown AND Count-Up focus
-    if ((this.phase === TimerPhase.FOCUS || this.phase === TimerPhase.COUNT_UP)
-      && this.settings.selectedSound !== AmbientSoundId.NONE) {
-      this.audio.playAmbient(this.settings.selectedSound, this.settings.soundVolume);
-    }
+    // Multi-track ambient sound plays during Focus countdown and Count-Up focus
+    this.syncAmbientPlayback(false);
 
     // Background agent reminder applies to Countdown phases (Focus / Break)
     if (this.settings.reminderEnabled && this.phase !== TimerPhase.COUNT_UP) {
@@ -496,6 +619,7 @@ export class PomodoroController {
     }
 
     this.syncWidgetsNow();
+    this.publishDistributedSnapshot();
   }
 
   pauseTimer(): void {
@@ -532,12 +656,15 @@ export class PomodoroController {
     this.pushReactiveState();
     this.syncWindowAndDndState();
     this.syncWidgetsNow();
+    this.publishDistributedSnapshot();
   }
 
   resetTimer(): void {
     this.isRunning = false;
     this.targetEndTimeMs = 0;
     this.countUpStartTimeMs = 0;
+    this.currentSessionInterruptions = 0;
+    this.backgroundEnteredAtMs = 0;
     this.stopTickLoop();
     if (this.phase === TimerPhase.COUNT_UP) {
       this.elapsedSeconds = 0;
@@ -557,6 +684,7 @@ export class PomodoroController {
     this.pushReactiveState();
     this.syncWindowAndDndState();
     this.syncWidgetsNow();
+    this.publishDistributedSnapshot();
   }
 
   finishCountUpSession(): void {
@@ -588,14 +716,24 @@ export class PomodoroController {
     }
     this.haptic.celebrateCompletion();
 
-    this.saveCompletedFocusRecord(finishedMinutes, nowMs);
-    this.showBanner(`正计时专注完成（+${finishedMinutes} 分钟），已计入统计`);
+    const outcome = this.saveCompletedFocusRecord(finishedMinutes, nowMs);
+    if (outcome.reachedGoalToday) {
+      const progress = this.getDailyGoalProgress();
+      this.showBanner(`今日专注目标已达成（${progress.completedMinutes}/${progress.goalMinutes} 分钟）！`);
+    } else {
+      this.showBanner(`正计时专注完成（+${finishedMinutes} 分钟），已计入统计`);
+    }
+
+    if (this.settings.reflectionPromptEnabled) {
+      this.triggerPendingReflection(outcome.record);
+    }
 
     this.persistTimerState();
     this.pushReactiveState();
     this.bumpDataVersion();
     this.syncWindowAndDndState();
     this.syncWidgetsNow();
+    this.publishDistributedSnapshot();
   }
 
   skipToNextPhase(): void {
@@ -605,6 +743,7 @@ export class PomodoroController {
     }
     this.isRunning = false;
     this.targetEndTimeMs = 0;
+    this.currentSessionInterruptions = 0;
     this.stopTickLoop();
     this.haptic.tapLight();
     this.reminder.cancelActiveReminder();
@@ -620,6 +759,7 @@ export class PomodoroController {
     this.pushReactiveState();
     this.syncWindowAndDndState();
     this.syncWidgetsNow();
+    this.publishDistributedSnapshot();
   }
 
   switchPhase(nextPhase: TimerPhase): void {
@@ -629,6 +769,7 @@ export class PomodoroController {
     this.isRunning = false;
     this.targetEndTimeMs = 0;
     this.countUpStartTimeMs = 0;
+    this.currentSessionInterruptions = 0;
     this.stopTickLoop();
     this.phase = nextPhase;
     if (nextPhase === TimerPhase.COUNT_UP) {
@@ -651,6 +792,7 @@ export class PomodoroController {
     this.pushReactiveState();
     this.syncWindowAndDndState();
     this.syncWidgetsNow();
+    this.publishDistributedSnapshot();
   }
 
   applyQuickFocusMinutes(minutes: number): void {
@@ -696,6 +838,7 @@ export class PomodoroController {
     this.persistTimerState();
     this.pushReactiveState();
     this.syncWidgetsNow();
+    this.publishDistributedSnapshot();
   }
 
   private startTickLoop(): void {
@@ -754,8 +897,13 @@ export class PomodoroController {
     }
   }
 
-  private saveCompletedFocusRecord(finishedMinutes: number, finishedAtMs: number): void {
+  private saveCompletedFocusRecord(finishedMinutes: number, finishedAtMs: number): SavedFocusOutcome {
+    const todayKey = getTodayDateKey();
+    const prevTodayMinutes = computeTodaySummary(this.records, todayKey).minutes;
     const activeTask = this.getActiveTask();
+    const interruptions = this.currentSessionInterruptions;
+    this.currentSessionInterruptions = 0;
+
     const record: FocusRecord = {
       id: `rec_${finishedAtMs}_${Math.floor(Math.random() * 1000)}`,
       taskId: activeTask ? activeTask.id : '',
@@ -764,6 +912,9 @@ export class PomodoroController {
       durationMinutes: finishedMinutes,
       completedAt: finishedAtMs,
       dateKey: formatDateKey(new Date(finishedAtMs)),
+      moodTag: FocusMoodTag.NONE,
+      reflectionNote: '',
+      interruptions: interruptions,
       isDemo: false
     };
     this.records.unshift(record);
@@ -783,6 +934,8 @@ export class PomodoroController {
             completedPomodoros: t.completedPomodoros + 1,
             isCompleted: t.isCompleted,
             createdAt: t.createdAt,
+            isDailyRepeat: t.isDailyRepeat,
+            lastResetDateKey: t.lastResetDateKey,
             isDemo: t.isDemo
           });
         } else {
@@ -792,6 +945,57 @@ export class PomodoroController {
       this.tasks = updatedTasks;
       this.storage.saveTasks(this.tasks);
     }
+
+    const newTodayMinutes = computeTodaySummary(this.records, todayKey).minutes;
+    const goal = Math.max(15, this.settings.dailyGoalMinutes);
+    const reachedGoalToday = prevTodayMinutes < goal && newTodayMinutes >= goal;
+    return { record, reachedGoalToday };
+  }
+
+  private triggerPendingReflection(record: FocusRecord): void {
+    if (this.isInImmersivePage) {
+      this.deferredReflectionRecord = record;
+      return;
+    }
+    AppStorage.setOrCreate<number>(StoreKeys.PENDING_REFLECTION_MIN, record.durationMinutes);
+    AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_TITLE, record.taskTitle);
+    AppStorage.setOrCreate<number>(StoreKeys.PENDING_REFLECTION_INT, record.interruptions ? record.interruptions : 0);
+    AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_ID, record.id);
+  }
+
+  saveSessionReflection(recordId: string, moodTag: FocusMoodTag, note: string): void {
+    const trimmed = note.trim();
+    const updated: FocusRecord[] = [];
+    for (let i = 0; i < this.records.length; i++) {
+      const r = this.records[i];
+      if (r.id === recordId) {
+        updated.push({
+          id: r.id,
+          taskId: r.taskId,
+          taskTitle: r.taskTitle,
+          category: r.category,
+          durationMinutes: r.durationMinutes,
+          completedAt: r.completedAt,
+          dateKey: r.dateKey,
+          moodTag: moodTag,
+          reflectionNote: trimmed,
+          interruptions: r.interruptions,
+          isDemo: r.isDemo
+        });
+      } else {
+        updated.push(r);
+      }
+    }
+    this.records = updated;
+    this.storage.saveRecords(this.records);
+    this.dismissPendingReflection();
+    this.haptic.tapLight();
+    this.bumpDataVersion();
+    this.showBanner('复盘标签已记录到统计分析');
+  }
+
+  dismissPendingReflection(): void {
+    AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_ID, '');
   }
 
   private handlePhaseComplete(withFeedback: boolean): void {
@@ -818,9 +1022,17 @@ export class PomodoroController {
     }
 
     if (finishedPhase === TimerPhase.FOCUS) {
-      this.saveCompletedFocusRecord(finishedMinutes, finishedAtMs);
+      const outcome = this.saveCompletedFocusRecord(finishedMinutes, finishedAtMs);
       this.phase = TimerPhase.BREAK;
-      this.showBanner(`番茄完成（+${finishedMinutes} 分钟），休息片刻吧`);
+      if (outcome.reachedGoalToday) {
+        const progress = this.getDailyGoalProgress();
+        this.showBanner(`今日专注目标达成（${progress.completedMinutes}/${progress.goalMinutes} 分钟），休息片刻吧！`);
+      } else {
+        this.showBanner(`番茄完成（+${finishedMinutes} 分钟），休息片刻吧`);
+      }
+      if (withFeedback && this.settings.reflectionPromptEnabled) {
+        this.triggerPendingReflection(outcome.record);
+      }
 
       this.totalSeconds = this.getDurationForPhase(TimerPhase.BREAK);
       this.remainingSeconds = this.totalSeconds;
@@ -828,6 +1040,7 @@ export class PomodoroController {
       this.pushReactiveState();
       this.bumpDataVersion();
       this.syncWidgetsNow();
+      this.publishDistributedSnapshot();
 
       if (this.settings.autoStartBreak && withFeedback) {
         this.startTimer();
@@ -841,6 +1054,7 @@ export class PomodoroController {
       this.pushReactiveState();
       this.bumpDataVersion();
       this.syncWidgetsNow();
+      this.publishDistributedSnapshot();
 
       if (this.settings.autoStartFocus && withFeedback) {
         this.startTimer();
@@ -849,32 +1063,336 @@ export class PomodoroController {
     this.syncWindowAndDndState();
   }
 
-  // --- Ambient Sound Control ---
+  // --- Multi-Track Ambient Sound Mixer ---
 
-  selectAmbientSound(soundId: AmbientSoundId): void {
+  private syncAmbientPlayback(forcePreview: boolean): void {
+    const shouldPlay = forcePreview
+      || (this.isRunning && (this.phase === TimerPhase.FOCUS || this.phase === TimerPhase.COUNT_UP));
+    this.audio.syncMixTracks(this.settings.soundMixTracks, shouldPlay);
+  }
+
+  getSoundMixTracks(): SoundMixTrack[] {
+    return cloneMixTracks(this.settings.soundMixTracks);
+  }
+
+  getTrackVolume(soundId: AmbientSoundId): number {
+    for (let i = 0; i < this.settings.soundMixTracks.length; i++) {
+      if (this.settings.soundMixTracks[i].soundId === soundId) {
+        return this.settings.soundMixTracks[i].volume;
+      }
+    }
+    return 0;
+  }
+
+  getAllSoundPresets(): SoundMixPreset[] {
+    return BUILTIN_SOUND_PRESETS.concat(this.settings.customSoundPresets);
+  }
+
+  private applyMixTracksInternal(nextTracks: SoundMixTrack[], previewAudio: boolean): void {
+    const cleaned: SoundMixTrack[] = [];
+    for (let i = 0; i < nextTracks.length; i++) {
+      const t = nextTracks[i];
+      if (t.soundId !== AmbientSoundId.NONE && t.volume > 0.01) {
+        cleaned.push({
+          soundId: t.soundId,
+          volume: Math.max(0.05, Math.min(1, t.volume))
+        });
+      }
+    }
     const next = cloneSettings(this.settings);
-    next.selectedSound = soundId;
+    next.soundMixTracks = cleaned;
+    next.selectedSound = cleaned.length > 0 ? cleaned[0].soundId : AmbientSoundId.NONE;
+    next.soundVolume = cleaned.length > 0 ? cleaned[0].volume : next.soundVolume;
     this.settings = next;
     this.storage.saveSettings(this.settings);
-    AppStorage.setOrCreate<string>(StoreKeys.SELECTED_SOUND, soundId);
-    this.haptic.tapLight();
+    this.pushSoundState();
+    this.syncAmbientPlayback(previewAudio && cleaned.length > 0);
+    this.bumpDataVersion();
+  }
 
+  toggleSoundTrack(soundId: AmbientSoundId): void {
     if (soundId === AmbientSoundId.NONE) {
-      this.audio.stopAmbient();
+      this.muteAllAmbient();
+      return;
+    }
+    const currentVol = this.getTrackVolume(soundId);
+    const nextTracks = this.settings.soundMixTracks.filter((t: SoundMixTrack) => t.soundId !== soundId);
+    if (currentVol <= 0.01) {
+      nextTracks.push({ soundId: soundId, volume: 0.65 });
+    }
+    this.haptic.tapLight();
+    this.applyMixTracksInternal(nextTracks, true);
+  }
+
+  setSoundTrackVolume(soundId: AmbientSoundId, volume: number): void {
+    if (soundId === AmbientSoundId.NONE) {
+      return;
+    }
+    const nextTracks = this.settings.soundMixTracks.filter((t: SoundMixTrack) => t.soundId !== soundId);
+    if (volume > 0.01) {
+      nextTracks.push({
+        soundId: soundId,
+        volume: Math.max(0.05, Math.min(1, volume))
+      });
+    }
+    this.applyMixTracksInternal(nextTracks, true);
+  }
+
+  applySoundPreset(preset: SoundMixPreset): void {
+    this.haptic.tapLight();
+    this.applyMixTracksInternal(cloneMixTracks(preset.tracks), true);
+    this.showBanner(`已切换白噪音配方：${preset.name}`);
+  }
+
+  muteAllAmbient(): void {
+    this.haptic.tapLight();
+    this.applyMixTracksInternal([], false);
+    this.audio.stopAmbient();
+  }
+
+  saveCurrentMixAsPreset(rawName: string): boolean {
+    const name = rawName.trim();
+    if (!name || this.settings.soundMixTracks.length === 0) {
+      return false;
+    }
+    const next = cloneSettings(this.settings);
+    const preset: SoundMixPreset = {
+      id: `custom_${Date.now()}`,
+      name: name,
+      tracks: cloneMixTracks(this.settings.soundMixTracks),
+      isCustom: true
+    };
+    next.customSoundPresets.unshift(preset);
+    this.settings = next;
+    this.storage.saveSettings(this.settings);
+    this.haptic.tapLight();
+    this.bumpDataVersion();
+    this.showBanner(`已保存自定义配方「${name}」`);
+    return true;
+  }
+
+  deleteCustomPreset(presetId: string): void {
+    const next = cloneSettings(this.settings);
+    next.customSoundPresets = next.customSoundPresets.filter((p: SoundMixPreset) => p.id !== presetId);
+    this.settings = next;
+    this.storage.saveSettings(this.settings);
+    this.haptic.tapLight();
+    this.bumpDataVersion();
+  }
+
+  private pushSoundState(): void {
+    const activeCount = this.settings.soundMixTracks.filter(
+      (t: SoundMixTrack) => t.soundId !== AmbientSoundId.NONE && t.volume > 0.01
+    ).length;
+    AppStorage.setOrCreate<string>(StoreKeys.SELECTED_SOUND, this.settings.selectedSound);
+    AppStorage.setOrCreate<number>(StoreKeys.SOUND_VOLUME, this.settings.soundVolume);
+    AppStorage.setOrCreate<string>(StoreKeys.SOUND_MIX_LABEL, describeSoundMix(this.settings.soundMixTracks));
+    AppStorage.setOrCreate<number>(StoreKeys.SOUND_ACTIVE_COUNT, activeCount);
+  }
+
+  // --- Flip-to-Focus Sensor ---
+
+  private syncFlipFocusService(): void {
+    if (this.settings.flipToFocusEnabled) {
+      this.flipFocus.start(
+        () => {
+          AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, this.flipFocus.getStatusText());
+          if (!this.isRunning) {
+            if (this.phase === TimerPhase.BREAK) {
+              this.switchPhase(TimerPhase.FOCUS);
+            }
+            this.startTimer();
+            this.showBanner('已翻转扣放手机 · 自动开启专注');
+          }
+        },
+        () => {
+          AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, this.flipFocus.getStatusText());
+          if (this.isRunning && (this.phase === TimerPhase.FOCUS || this.phase === TimerPhase.COUNT_UP)) {
+            this.pauseTimer();
+            this.showBanner('已拿起手机 · 专注自动暂停');
+          }
+        }
+      );
     } else {
-      this.audio.playAmbient(soundId, this.settings.soundVolume);
+      this.flipFocus.stop();
+    }
+    AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, this.flipFocus.getStatusText());
+  }
+
+  // --- Cross-Device Distributed Sync ---
+
+  async setDistributedSyncEnabled(enabled: boolean): Promise<void> {
+    if (this.settings.distributedSyncEnabled === enabled) {
+      return;
+    }
+    const next = cloneSettings(this.settings);
+    next.distributedSyncEnabled = enabled;
+    this.settings = next;
+    this.storage.saveSettings(this.settings);
+    if (enabled) {
+      await this.enableDistributedSyncInternal(true);
+    } else {
+      await this.distributedSync.disable();
+      AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
+      this.showBanner('已关闭跨设备分布式同步');
     }
     this.bumpDataVersion();
   }
 
-  setAmbientVolume(volume: number): void {
-    const clamped = Math.max(0.05, Math.min(1, volume));
-    const next = cloneSettings(this.settings);
-    next.soundVolume = clamped;
-    this.settings = next;
-    this.storage.saveSettings(this.settings);
-    AppStorage.setOrCreate<number>(StoreKeys.SOUND_VOLUME, clamped);
-    this.audio.setVolume(clamped);
+  private async enableDistributedSyncInternal(showFeedback: boolean): Promise<void> {
+    const ok = await this.distributedSync.enable(
+      this.abilityContext,
+      (payload: DistributedSyncPayload) => {
+        this.applyRemoteDistributedSnapshot(payload);
+      },
+      (statusText: string) => {
+        AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, statusText);
+        this.bumpDataVersion();
+      }
+    );
+    AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
+    if (ok) {
+      this.publishDistributedSnapshot();
+      if (showFeedback) {
+        this.showBanner('已开启分布式同步，同华为账号设备将实时同步计时');
+      }
+    } else {
+      if (showFeedback) {
+        const reverted = cloneSettings(this.settings);
+        reverted.distributedSyncEnabled = false;
+        this.settings = reverted;
+        this.storage.saveSettings(this.settings);
+        this.showBanner(this.distributedSync.getStatusText());
+      }
+    }
+  }
+
+  private publishDistributedSnapshot(): void {
+    if (this.isApplyingRemoteSync || !this.settings.distributedSyncEnabled) {
+      return;
+    }
+    const now = Date.now();
+    this.lastLocalPublishAt = now;
+    const payload = new DistributedSyncPayload();
+    payload.phase = this.phase;
+    payload.isRunning = this.isRunning;
+    payload.remainingSeconds = this.remainingSeconds;
+    payload.elapsedSeconds = this.elapsedSeconds;
+    payload.activeTaskTitle = this.getActiveTaskTitle();
+    payload.todayPomodoros = this.getTodayPomodoros();
+    payload.todayMinutes = this.getTodayMinutes();
+    payload.updatedAt = now;
+    this.distributedSync.publishState(payload);
+  }
+
+  private applyRemoteDistributedSnapshot(payload: DistributedSyncPayload): void {
+    if (payload.updatedAt <= this.lastLocalPublishAt + 500) {
+      return;
+    }
+    this.isApplyingRemoteSync = true;
+    try {
+      const remotePhase = normalizePhase(payload.phase);
+      this.phase = remotePhase;
+      if (remotePhase === TimerPhase.COUNT_UP) {
+        this.elapsedSeconds = Math.max(0, payload.elapsedSeconds);
+        this.totalSeconds = 0;
+        this.remainingSeconds = 0;
+        this.countUpStartTimeMs = payload.isRunning ? Date.now() - this.elapsedSeconds * 1000 : 0;
+        this.targetEndTimeMs = 0;
+      } else {
+        this.totalSeconds = Math.max(this.getDurationForPhase(remotePhase), payload.remainingSeconds);
+        this.remainingSeconds = Math.max(0, payload.remainingSeconds);
+        this.targetEndTimeMs = payload.isRunning ? Date.now() + this.remainingSeconds * 1000 : 0;
+        this.countUpStartTimeMs = 0;
+      }
+      this.isRunning = payload.isRunning;
+      if (this.isRunning) {
+        this.startTickLoop();
+      } else {
+        this.stopTickLoop();
+      }
+      this.persistTimerState();
+      this.pushReactiveState();
+      this.syncWindowAndDndState();
+      this.syncWidgetsNow();
+      this.showBanner('已同步附近鸿蒙设备的专注计时状态');
+    } finally {
+      this.isApplyingRemoteSync = false;
+    }
+  }
+
+  // --- Local Data Backup & Export ---
+
+  async exportJsonBackup(): Promise<void> {
+    const res = await this.backup.exportJsonBackup(this.abilityContext, this.settings, this.tasks, this.records);
+    this.showBanner(res.message);
+  }
+
+  async importJsonBackup(): Promise<void> {
+    const res = await this.backup.importJsonBackup(this.abilityContext);
+    if (!res.success || !res.archive) {
+      this.showBanner(res.message);
+      return;
+    }
+    // Persist imported settings then reload through StorageService for full schema normalization
+    this.storage.saveSettings(res.archive.settings);
+    this.settings = this.storage.loadSettings();
+
+    const restoredTasks: FocusTask[] = [];
+    for (let i = 0; i < res.archive.tasks.length; i++) {
+      const t = res.archive.tasks[i];
+      restoredTasks.push({
+        id: t.id || `task_imp_${i}`,
+        title: t.title || '未命名任务',
+        note: t.note || '',
+        category: normalizeCategory(t.category),
+        estimatedPomodoros: typeof t.estimatedPomodoros === 'number' ? t.estimatedPomodoros : 2,
+        completedPomodoros: typeof t.completedPomodoros === 'number' ? t.completedPomodoros : 0,
+        isCompleted: t.isCompleted === true,
+        createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now(),
+        isDailyRepeat: t.isDailyRepeat === true,
+        lastResetDateKey: t.lastResetDateKey,
+        isDemo: false
+      });
+    }
+
+    const restoredRecords: FocusRecord[] = [];
+    for (let i = 0; i < res.archive.records.length; i++) {
+      const r = res.archive.records[i];
+      restoredRecords.push({
+        id: r.id || `rec_imp_${i}`,
+        taskId: r.taskId || '',
+        taskTitle: r.taskTitle || '自由专注',
+        category: normalizeCategory(r.category),
+        durationMinutes: typeof r.durationMinutes === 'number' ? r.durationMinutes : 25,
+        completedAt: typeof r.completedAt === 'number' ? r.completedAt : Date.now(),
+        dateKey: r.dateKey || getTodayDateKey(),
+        moodTag: normalizeMoodTag(r.moodTag),
+        reflectionNote: r.reflectionNote || '',
+        interruptions: typeof r.interruptions === 'number' ? r.interruptions : 0,
+        isDemo: false
+      });
+    }
+    restoredRecords.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
+
+    this.tasks = restoredTasks;
+    this.records = restoredRecords;
+    this.resetDailyRepeatTasksIfNeeded();
+    this.storage.saveTasks(this.tasks);
+    this.storage.saveRecords(this.records);
+    this.ensureValidActiveTask();
+    this.syncFlipFocusService();
+    this.syncAmbientPlayback(false);
+    this.pushReactiveState();
+    this.bumpDataVersion();
+    this.syncWindowAndDndState();
+    this.syncWidgetsNow();
+    this.showBanner(res.message);
+  }
+
+  async exportCsvRecords(): Promise<void> {
+    const res = await this.backup.exportCsvRecords(this.abilityContext, this.records);
+    this.showBanner(res.message);
   }
 
   // --- Task Management ---
@@ -903,7 +1421,13 @@ export class PomodoroController {
     }
   }
 
-  addTask(title: string, note: string, category: TaskCategory, estimatedPomodoros: number): void {
+  addTask(
+    title: string,
+    note: string,
+    category: TaskCategory,
+    estimatedPomodoros: number,
+    isDailyRepeat: boolean = false
+  ): void {
     const trimmed = title.trim();
     if (!trimmed) {
       return;
@@ -917,6 +1441,8 @@ export class PomodoroController {
       completedPomodoros: 0,
       isCompleted: false,
       createdAt: Date.now(),
+      isDailyRepeat: isDailyRepeat,
+      lastResetDateKey: getTodayDateKey(),
       isDemo: false
     };
     this.tasks.unshift(task);
@@ -930,7 +1456,14 @@ export class PomodoroController {
     this.syncWidgetsNow();
   }
 
-  updateTask(taskId: string, title: string, note: string, category: TaskCategory, estimatedPomodoros: number): void {
+  updateTask(
+    taskId: string,
+    title: string,
+    note: string,
+    category: TaskCategory,
+    estimatedPomodoros: number,
+    isDailyRepeat: boolean = false
+  ): void {
     const trimmed = title.trim();
     if (!trimmed) {
       return;
@@ -948,6 +1481,8 @@ export class PomodoroController {
           completedPomodoros: t.completedPomodoros,
           isCompleted: t.isCompleted,
           createdAt: t.createdAt,
+          isDailyRepeat: isDailyRepeat,
+          lastResetDateKey: t.lastResetDateKey || getTodayDateKey(),
           isDemo: false
         });
       } else {
@@ -975,6 +1510,8 @@ export class PomodoroController {
           completedPomodoros: t.completedPomodoros,
           isCompleted: !t.isCompleted,
           createdAt: t.createdAt,
+          isDailyRepeat: t.isDailyRepeat,
+          lastResetDateKey: t.lastResetDateKey,
           isDemo: t.isDemo
         });
       } else {
@@ -1005,6 +1542,7 @@ export class PomodoroController {
   updateSettings(nextSettings: TimerSettings): void {
     const prevFocus = this.settings.focusMinutes;
     const prevBreak = this.settings.breakMinutes;
+    const prevFlip = this.settings.flipToFocusEnabled;
 
     this.settings = cloneSettings(nextSettings);
     this.storage.saveSettings(this.settings);
@@ -1027,6 +1565,9 @@ export class PomodoroController {
     if (!this.settings.liveViewEnabled) {
       this.liveView.stop(false, this.phase);
     }
+    if (prevFlip !== this.settings.flipToFocusEnabled) {
+      this.syncFlipFocusService();
+    }
 
     this.syncWindowAndDndState();
     this.pushReactiveState();
@@ -1038,6 +1579,8 @@ export class PomodoroController {
     const defaults = createDefaultSettings();
     this.updateSettings(defaults);
     this.audio.stopAmbient();
+    this.distributedSync.disable();
+    AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
     this.showBanner('已恢复默认专注配置');
   }
 
@@ -1060,6 +1603,10 @@ export class PomodoroController {
     return computeTodaySummary(this.records, getTodayDateKey()).minutes;
   }
 
+  getDailyGoalProgress(): DailyGoalProgress {
+    return computeDailyGoalProgress(this.getTodayMinutes(), this.settings.dailyGoalMinutes);
+  }
+
   getTotalPomodoros(): number {
     return this.records.length;
   }
@@ -1080,8 +1627,20 @@ export class PomodoroController {
     return computeWeeklyStats(this.records, new Date());
   }
 
+  getRangeStats(dayCount: number): DailyStat[] {
+    return computeRangeStats(this.records, new Date(), dayCount);
+  }
+
+  getHeatmapCells(weeks: number = 12): HeatmapCell[] {
+    return computeHeatmapCells(this.records, new Date(), weeks);
+  }
+
   getCategoryStats(): CategoryStat[] {
     return computeCategoryStats(this.records);
+  }
+
+  getQualitySummary(): QualitySummary {
+    return computeQualitySummary(this.records);
   }
 
   // --- Desktop Widget Sync ---
@@ -1188,11 +1747,14 @@ export class PomodoroController {
     AppStorage.setOrCreate<number>(StoreKeys.ELAPSED_SEC, this.elapsedSeconds);
     AppStorage.setOrCreate<string>(StoreKeys.ACTIVE_TASK_ID, this.activeTaskId);
     AppStorage.setOrCreate<string>(StoreKeys.ACTIVE_TASK_TITLE, this.getActiveTaskTitle());
-    AppStorage.setOrCreate<string>(StoreKeys.SELECTED_SOUND, this.settings.selectedSound);
-    AppStorage.setOrCreate<number>(StoreKeys.SOUND_VOLUME, this.settings.soundVolume);
+    this.pushSoundState();
+    AppStorage.setOrCreate<number>(StoreKeys.DAILY_GOAL_MIN, this.settings.dailyGoalMinutes);
     AppStorage.setOrCreate<boolean>(StoreKeys.DND_ENABLED, this.settings.dndEnabled);
     AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, shouldActivateDnd(this.settings, this.phase, this.isRunning));
     AppStorage.setOrCreate<boolean>(StoreKeys.LANDSCAPE_ENABLED, this.settings.landscapeClockEnabled);
+    AppStorage.setOrCreate<string>(StoreKeys.LANDSCAPE_STYLE, this.settings.landscapeClockStyle);
+    AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, this.flipFocus.getStatusText());
+    AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
     AppStorage.setOrCreate<boolean>(StoreKeys.HAS_DEMO_DATA, this.hasDemoData());
   }
@@ -1205,6 +1767,8 @@ export class PomodoroController {
   async destroy(): Promise<void> {
     this.stopTickLoop();
     this.persistTimerState();
+    this.flipFocus.stop();
+    await this.distributedSync.disable();
     this.dnd.release();
     await this.audio.releaseAll();
   }

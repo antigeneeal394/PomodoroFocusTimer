@@ -1,11 +1,10 @@
 import {
-  AmbientSoundId,
-  getAmbientSoundOption,
   getPhaseAccentHex,
   getPhaseEndHex,
   getPhaseTabLabel,
   TimerPhase
 } from '../model/PomodoroModels';
+import { DailyGoalProgress } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { TimerRingCanvas } from '../components/TimerRingCanvas';
 import { SoundMixerSheet } from '../components/SoundMixerSheet';
@@ -20,7 +19,9 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
   @StorageProp(StoreKeys.ELAPSED_SEC) elapsedSeconds: number = 0;
   @StorageProp(StoreKeys.ACTIVE_TASK_TITLE) activeTaskTitle: string = '';
-  @StorageProp(StoreKeys.SELECTED_SOUND) selectedSound: string = AmbientSoundId.NONE;
+  @StorageProp(StoreKeys.SOUND_MIX_LABEL) soundMixLabel: string = '静音';
+  @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) soundActiveCount: number = 0;
+  @StorageProp(StoreKeys.DAILY_GOAL_MIN) dailyGoalMinutes: number = 120;
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
@@ -64,6 +65,12 @@ export struct FocusTabContent {
     }
     const elapsed = Math.max(0, this.totalSeconds - this.remainingSeconds);
     return Math.min(1, elapsed / this.totalSeconds);
+  }
+
+  private getDailyGoalProgress(): DailyGoalProgress {
+    const _v = this.dataVersion;
+    const _g = this.dailyGoalMinutes;
+    return (_v >= 0 && _g > 0) ? this.controller.getDailyGoalProgress() : this.controller.getDailyGoalProgress();
   }
 
   private getDialCaption(): string {
@@ -172,7 +179,7 @@ export struct FocusTabContent {
         .hitTestBehavior(HitTestMode.None)
 
       Scroll() {
-        Column({ space: 14 }) {
+        Column({ space: 12 }) {
           // Top header bar
           Row() {
             Column({ space: 3 }) {
@@ -228,15 +235,15 @@ export struct FocusTabContent {
                 }
               }
 
-              // White noise button
+              // Multi-track white noise mixer button
               Stack({ alignContent: Alignment.TopEnd }) {
                 Button({ type: ButtonType.Circle }) {
-                  Image(this.selectedSound === AmbientSoundId.NONE ? $r('app.media.ic_sound_off') : $r('app.media.ic_sound'))
+                  Image(this.soundActiveCount > 0 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
                     .width(19)
                     .height(19)
-                    .fillColor(this.selectedSound === AmbientSoundId.NONE
-                      ? $r('app.color.text_primary')
-                      : getPhaseAccentHex(this.getCurrentPhase()))
+                    .fillColor(this.soundActiveCount > 0
+                      ? getPhaseAccentHex(this.getCurrentPhase())
+                      : $r('app.color.text_primary'))
                 }
                 .width(40)
                 .height(40)
@@ -253,7 +260,7 @@ export struct FocusTabContent {
                   showClose: false
                 })
 
-                if (this.selectedSound !== AmbientSoundId.NONE) {
+                if (this.soundActiveCount > 0) {
                   Column()
                     .width(8)
                     .height(8)
@@ -288,6 +295,39 @@ export struct FocusTabContent {
           }
           .width('100%')
           .padding({ top: this.topSafeVp + 8 })
+
+          // Daily Focus Goal Progress Strip (tappable to jump to Stats)
+          Column({ space: 6 }) {
+            Row() {
+              Text(`今日目标 ${this.getDailyGoalProgress().completedMinutes}/${this.getDailyGoalProgress().goalMinutes} 分钟`)
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+                .fontFeature('"tnum" 1')
+              Blank()
+              Text(this.getDailyGoalProgress().isAchieved ? '已达标 ✓' : `${this.getDailyGoalProgress().percent}%`)
+                .fontSize(12)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.getDailyGoalProgress().isAchieved ? '#1A9E86' : $r('app.color.accent_focus'))
+                .fontFeature('"tnum" 1')
+            }
+            .width('100%')
+
+            Progress({ value: this.getDailyGoalProgress().percent, total: 100, type: ProgressType.Linear })
+              .width('100%')
+              .height(4)
+              .color(this.getDailyGoalProgress().isAchieved ? '#1A9E86' : getPhaseAccentHex(this.getCurrentPhase()))
+              .backgroundColor($r('app.color.ring_track'))
+          }
+          .width('100%')
+          .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+          .borderRadius(16)
+          .backgroundColor($r('app.color.surface_card'))
+          .backgroundBlurStyle(BlurStyle.Thin)
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .onClick(() => {
+            AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, 2);
+          })
 
           // Segmented frosted mode capsule: 专注 | 休息 | 正计时
           Row({ space: 4 }) {
@@ -334,7 +374,7 @@ export struct FocusTabContent {
               .fillColor($r('app.color.text_tertiary'))
           }
           .width('100%')
-          .padding({ left: 16, right: 14, top: 12, bottom: 12 })
+          .padding({ left: 16, right: 14, top: 11, bottom: 11 })
           .borderRadius(20)
           .backgroundColor($r('app.color.surface_card'))
           .backgroundBlurStyle(BlurStyle.Thin)
@@ -358,7 +398,7 @@ export struct FocusTabContent {
               isRunning: this.isRunning,
               displaySeconds: this.getDisplaySeconds(),
               captionText: this.getDialCaption(),
-              dialSize: 248
+              dialSize: 244
             })
 
             // Contextual pills row inside dial card
@@ -407,13 +447,13 @@ export struct FocusTabContent {
                   })
                 }
 
-                if (this.selectedSound !== AmbientSoundId.NONE) {
+                if (this.soundActiveCount > 0) {
                   Row({ space: 5 }) {
                     Image($r('app.media.ic_sound'))
                       .width(14)
                       .height(14)
                       .fillColor(getPhaseAccentHex(this.getCurrentPhase()))
-                    Text(getAmbientSoundOption(this.selectedSound as AmbientSoundId).name)
+                    Text(this.soundMixLabel)
                       .fontSize(12)
                       .fontColor($r('app.color.text_secondary'))
                   }
@@ -460,7 +500,7 @@ export struct FocusTabContent {
             }
           }
           .width('100%')
-          .padding({ top: 16, bottom: 16, left: 16, right: 16 })
+          .padding({ top: 14, bottom: 14, left: 16, right: 16 })
           .borderRadius(28)
           .backgroundColor($r('app.color.surface_card'))
           .backgroundBlurStyle(BlurStyle.Thin)

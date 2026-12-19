@@ -3,6 +3,7 @@ import { FocusTabContent } from './FocusTabContent';
 import { TasksTabContent } from './TasksTabContent';
 import { StatsTabContent } from './StatsTabContent';
 import { SettingsTabContent } from './SettingsTabContent';
+import { FocusReflectionSheet } from '../components/FocusReflectionSheet';
 
 interface NavTabItem {
   index: number;
@@ -14,11 +15,16 @@ interface NavTabItem {
 @Component
 struct Index {
   @State currentIndex: number = 0;
+  @State showReflectionSheet: boolean = false;
   @StorageProp(StoreKeys.BANNER_MSG) bannerMessage: string = '';
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.REQUESTED_TAB) @Watch('onRequestedTabChange') requestedTab: number = 0;
+  @StorageProp(StoreKeys.PENDING_REFLECTION_ID) @Watch('onPendingReflectionChange') pendingReflectionId: string = '';
+  @StorageProp(StoreKeys.PENDING_REFLECTION_MIN) pendingReflectionMin: number = 25;
+  @StorageProp(StoreKeys.PENDING_REFLECTION_TITLE) pendingReflectionTitle: string = '';
+  @StorageProp(StoreKeys.PENDING_REFLECTION_INT) pendingReflectionInt: number = 0;
 
   private controller: PomodoroController = PomodoroController.getInstance();
   private readonly navItems: NavTabItem[] = [
@@ -37,12 +43,30 @@ struct Index {
     if (this.requestedTab >= 0 && this.requestedTab <= 3) {
       this.currentIndex = this.requestedTab;
     }
+    this.showReflectionSheet = this.pendingReflectionId.length > 0;
   }
 
   private onRequestedTabChange(): void {
     if (this.requestedTab >= 0 && this.requestedTab <= 3) {
       this.currentIndex = this.requestedTab;
     }
+  }
+
+  private onPendingReflectionChange(): void {
+    this.showReflectionSheet = this.pendingReflectionId.length > 0;
+  }
+
+  @Builder
+  reflectionSheetBuilder() {
+    FocusReflectionSheet({
+      recordId: this.pendingReflectionId,
+      durationMinutes: this.pendingReflectionMin,
+      taskTitle: this.pendingReflectionTitle,
+      interruptions: this.pendingReflectionInt,
+      onClose: () => {
+        this.showReflectionSheet = false;
+      }
+    })
   }
 
   build() {
@@ -151,5 +175,16 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
+    .bindSheet($$this.showReflectionSheet, this.reflectionSheetBuilder(), {
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+      backgroundColor: $r('app.color.page_bg'),
+      blurStyle: BlurStyle.Thick,
+      showClose: false,
+      onDisappear: () => {
+        if (this.pendingReflectionId.length > 0) {
+          this.controller.dismissPendingReflection();
+        }
+      }
+    })
   }
 }

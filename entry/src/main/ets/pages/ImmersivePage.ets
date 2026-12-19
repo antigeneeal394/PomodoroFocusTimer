@@ -1,9 +1,12 @@
 import {
-  AmbientSoundId,
   formatSeconds,
-  getAmbientSoundOption,
+  formatTimeHM,
+  getClockStyleLabel,
   getPhaseAccentHex,
+  getPhaseEndHex,
   getPhaseLabel,
+  getWeekdayShort,
+  LandscapeClockStyle,
   splitClockParts,
   TimerPhase
 } from '../model/PomodoroModels';
@@ -12,6 +15,11 @@ import { SoundMixerSheet } from '../components/SoundMixerSheet';
 
 interface ImmersiveRouteParams {
   forceLandscape?: boolean;
+}
+
+interface OffsetPoint {
+  x: number;
+  y: number;
 }
 
 @Entry
@@ -23,11 +31,13 @@ struct ImmersivePage {
   @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
   @StorageProp(StoreKeys.ELAPSED_SEC) elapsedSeconds: number = 0;
   @StorageProp(StoreKeys.ACTIVE_TASK_TITLE) activeTaskTitle: string = '';
-  @StorageProp(StoreKeys.SELECTED_SOUND) selectedSound: string = AmbientSoundId.NONE;
+  @StorageProp(StoreKeys.SOUND_MIX_LABEL) soundMixLabel: string = '静音';
+  @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) soundActiveCount: number = 0;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   @StorageProp(StoreKeys.DND_ENABLED) dndEnabled: boolean = true;
   @StorageProp(StoreKeys.DND_ACTIVE) dndActive: boolean = false;
+  @StorageProp(StoreKeys.LANDSCAPE_STYLE) landscapeStyle: string = LandscapeClockStyle.FLIP;
 
   @State controlsVisible: boolean = true;
   @State showSoundSheet: boolean = false;
@@ -35,9 +45,26 @@ struct ImmersivePage {
   @State preferLandscape: boolean = false;
   @State isLandscapeLayout: boolean = false;
   @State viewportWidth: number = 360;
+  @State burnInOffsetX: number = 0;
+  @State burnInOffsetY: number = 0;
+  @State wallClockTime: string = formatTimeHM(Date.now());
+  @State wallClockDate: string = '';
 
   private controller: PomodoroController = PomodoroController.getInstance();
   private hideControlsTimer: number = -1;
+  private burnInTimer: number = -1;
+  private wallClockTimer: number = -1;
+  private burnInIndex: number = 0;
+  private readonly burnInPoints: OffsetPoint[] = [
+    { x: 0, y: 0 },
+    { x: 4, y: -3 },
+    { x: -3, y: -4 },
+    { x: -4, y: 3 },
+    { x: 3, y: 4 },
+    { x: 5, y: 0 },
+    { x: -5, y: 0 },
+    { x: 0, y: 4 }
+  ];
 
   private getCurrentPhase(): TimerPhase {
     if (this.phase === TimerPhase.BREAK) {
@@ -47,6 +74,16 @@ struct ImmersivePage {
       return TimerPhase.COUNT_UP;
     }
     return TimerPhase.FOCUS;
+  }
+
+  private getCurrentClockStyle(): LandscapeClockStyle {
+    if (this.landscapeStyle === LandscapeClockStyle.DUAL) {
+      return LandscapeClockStyle.DUAL;
+    }
+    if (this.landscapeStyle === LandscapeClockStyle.AURORA) {
+      return LandscapeClockStyle.AURORA;
+    }
+    return LandscapeClockStyle.FLIP;
   }
 
   private getDisplaySeconds(): number {
@@ -64,6 +101,40 @@ struct ImmersivePage {
     return Math.min(100, Math.round((elapsed / this.totalSeconds) * 100));
   }
 
+  private updateWallClock(): void {
+    const now = new Date();
+    this.wallClockTime = formatTimeHM(now.getTime());
+    this.wallClockDate = `${now.getMonth() + 1}月${now.getDate()}日 · ${getWeekdayShort(now)}`;
+  }
+
+  private startCompanionTimers(): void {
+    this.stopCompanionTimers();
+    this.updateWallClock();
+    this.wallClockTimer = setInterval(() => {
+      this.updateWallClock();
+    }, 1000);
+    // OLED anti-burn-in gentle pixel micro-shift every 60 seconds
+    this.burnInTimer = setInterval(() => {
+      this.burnInIndex = (this.burnInIndex + 1) % this.burnInPoints.length;
+      const pt = this.burnInPoints[this.burnInIndex];
+      this.getUIContext().animateTo({ duration: 1200, curve: Curve.EaseInOut }, () => {
+        this.burnInOffsetX = pt.x;
+        this.burnInOffsetY = pt.y;
+      });
+    }, 60000);
+  }
+
+  private stopCompanionTimers(): void {
+    if (this.wallClockTimer !== -1) {
+      clearInterval(this.wallClockTimer);
+      this.wallClockTimer = -1;
+    }
+    if (this.burnInTimer !== -1) {
+      clearInterval(this.burnInTimer);
+      this.burnInTimer = -1;
+    }
+  }
+
   onPageShow(): void {
     let wantLandscape = this.controller.getSettings().landscapeClockEnabled;
     try {
@@ -79,6 +150,7 @@ struct ImmersivePage {
     this.controller.setImmersiveActive(true, this.preferLandscape);
     this.scheduleAutoHideControls();
     this.startBreathAnimation();
+    this.startCompanionTimers();
   }
 
   private startBreathAnimation(): void {
@@ -95,11 +167,13 @@ struct ImmersivePage {
   onPageHide(): void {
     this.controller.setImmersiveActive(false, false);
     this.clearHideTimer();
+    this.stopCompanionTimers();
   }
 
   aboutToDisappear(): void {
     this.controller.setImmersiveActive(false, false);
     this.clearHideTimer();
+    this.stopCompanionTimers();
   }
 
   private clearHideTimer(): void {
@@ -173,9 +247,44 @@ struct ImmersivePage {
   }
 
   @Builder
-  landscapeDeskClockView() {
+  statusStripBuilder() {
+    Row({ space: 14 }) {
+      Text(this.activeTaskTitle ? this.activeTaskTitle : '专注当下，屏蔽外界喧嚣')
+        .fontSize(13)
+        .fontColor('#80FFFFFF')
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+      if (this.dndActive) {
+        Row({ space: 4 }) {
+          Image($r('app.media.ic_dnd'))
+            .width(12)
+            .height(12)
+            .fillColor('#A5B4FC')
+          Text('免打扰中')
+            .fontSize(11)
+            .fontColor('#A5B4FC')
+        }
+      }
+
+      if (this.soundActiveCount > 0) {
+        Row({ space: 4 }) {
+          Image($r('app.media.ic_sound'))
+            .width(12)
+            .height(12)
+            .fillColor('#80FFFFFF')
+          Text(this.soundMixLabel)
+            .fontSize(11)
+            .fontColor('#66FFFFFF')
+        }
+      }
+    }
+  }
+
+  // Style 1: FLIP (Classic Flip-Clock Frosted Tiles)
+  @Builder
+  landscapeFlipView() {
     Column({ space: 10 }) {
-      // Phase pill
       Row({ space: 6 }) {
         Column()
           .width(7)
@@ -192,7 +301,6 @@ struct ImmersivePage {
       .borderRadius(14)
       .backgroundColor('#14FFFFFF')
 
-      // Flip-clock inspired frosted glass digit tiles (auto-scaled to viewportWidth)
       Row({ space: 10 }) {
         ForEach(splitClockParts(this.getDisplaySeconds()), (part: string, idx: number) => {
           Row({ space: 10 }) {
@@ -210,7 +318,6 @@ struct ImmersivePage {
                 .fontFeature('"tnum" 1')
                 .letterSpacing(2)
 
-              // Subtle flip-clock horizontal center hairline
               Divider()
                 .color('#14000000')
                 .strokeWidth(1.5)
@@ -227,44 +334,151 @@ struct ImmersivePage {
       }
       .alignItems(VerticalAlign.Center)
 
-      // Progress bar + task & status strip
       Progress({ value: this.getProgressPercent(), total: 100, type: ProgressType.Linear })
         .width(240)
         .height(3)
         .color(getPhaseAccentHex(this.getCurrentPhase()))
         .backgroundColor('#1AFFFFFF')
 
-      Row({ space: 14 }) {
-        Text(this.activeTaskTitle ? this.activeTaskTitle : '专注当下，屏蔽外界喧嚣')
+      this.statusStripBuilder()
+    }
+    .alignItems(HorizontalAlign.Center)
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  // Style 2: DUAL (Left System Wall Clock + Right Focus Timer)
+  @Builder
+  landscapeDualView() {
+    Row({ space: 22 }) {
+      // Left: System Wall Clock & Date
+      Column({ space: 6 }) {
+        Text('当前时间')
+          .fontSize(12)
+          .fontColor('#66FFFFFF')
+          .letterSpacing(1.5)
+        Text(this.wallClockTime)
+          .fontSize(58)
+          .minFontSize(34)
+          .maxFontSize(58)
+          .maxLines(1)
+          .fontWeight(FontWeight.Lighter)
+          .fontColor('#CCFFFFFF')
+          .fontFeature('"tnum" 1')
+          .letterSpacing(2)
+        Text(this.wallClockDate)
           .fontSize(13)
+          .fontColor('#80FFFFFF')
+      }
+      .alignItems(HorizontalAlign.Center)
+      .layoutWeight(1)
+
+      // Subtle vertical separator
+      Column()
+        .width(1)
+        .height(110)
+        .backgroundColor('#1FFFFFFF')
+
+      // Right: Pomodoro / Count-Up Timer
+      Column({ space: 8 }) {
+        Row({ space: 6 }) {
+          Column()
+            .width(7)
+            .height(7)
+            .borderRadius(4)
+            .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
+          Text(getPhaseLabel(this.getCurrentPhase()))
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#CCFFFFFF')
+        }
+        .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+        .borderRadius(12)
+        .backgroundColor('#14FFFFFF')
+
+        Text(formatSeconds(this.getDisplaySeconds()))
+          .fontSize(this.getDisplaySeconds() >= 3600 ? 52 : 68)
+          .minFontSize(34)
+          .maxFontSize(68)
+          .maxLines(1)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#FFFFFFFF')
+          .fontFeature('"tnum" 1')
+          .letterSpacing(2)
+
+        Progress({ value: this.getProgressPercent(), total: 100, type: ProgressType.Linear })
+          .width(180)
+          .height(4)
+          .color(getPhaseAccentHex(this.getCurrentPhase()))
+          .backgroundColor('#1AFFFFFF')
+
+        Text(this.activeTaskTitle ? this.activeTaskTitle : '双显桌面时钟')
+          .fontSize(12)
           .fontColor('#80FFFFFF')
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-        if (this.dndActive) {
-          Row({ space: 4 }) {
-            Image($r('app.media.ic_dnd'))
-              .width(12)
-              .height(12)
-              .fillColor('#A5B4FC')
-            Text('免打扰中')
-              .fontSize(11)
-              .fontColor('#A5B4FC')
-          }
-        }
-
-        if (this.selectedSound !== AmbientSoundId.NONE) {
-          Row({ space: 4 }) {
-            Image($r('app.media.ic_sound'))
-              .width(12)
-              .height(12)
-              .fillColor('#80FFFFFF')
-            Text(getAmbientSoundOption(this.selectedSound as AmbientSoundId).name)
-              .fontSize(11)
-              .fontColor('#66FFFFFF')
-          }
-        }
       }
+      .alignItems(HorizontalAlign.Center)
+      .layoutWeight(1)
+    }
+    .width('88%')
+    .padding({ left: 20, right: 20, top: 20, bottom: 20 })
+    .borderRadius(28)
+    .backgroundColor('#0DFFFFFF')
+    .border({ width: 0.8, color: '#1AFFFFFF' })
+    .alignItems(VerticalAlign.Center)
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  // Style 3: AURORA (Ultra-Minimal Oversized Digits + Luminous Aurora Bar)
+  @Builder
+  landscapeAuroraView() {
+    Column({ space: 12 }) {
+      Text(this.getCurrentPhase() === TimerPhase.COUNT_UP
+        ? 'AURORA · 正计时心流'
+        : `AURORA · ${getPhaseLabel(this.getCurrentPhase())}`)
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(getPhaseEndHex(this.getCurrentPhase()))
+        .letterSpacing(2.5)
+
+      Text(formatSeconds(this.getDisplaySeconds()))
+        .fontSize(this.getDisplaySeconds() >= 3600 ? 74 : 98)
+        .minFontSize(46)
+        .maxFontSize(98)
+        .maxLines(1)
+        .fontWeight(FontWeight.Lighter)
+        .fontColor('#FAFFFFFF')
+        .fontFeature('"tnum" 1')
+        .letterSpacing(4)
+
+      // Luminous gradient aurora bar
+      Stack({ alignContent: Alignment.Start }) {
+        Column()
+          .width(280)
+          .height(6)
+          .borderRadius(3)
+          .backgroundColor('#1AFFFFFF')
+
+        Column()
+          .width(Math.max(12, Math.round((this.getProgressPercent() / 100) * 280)))
+          .height(6)
+          .borderRadius(3)
+          .linearGradient({
+            angle: 90,
+            colors: [
+              [getPhaseAccentHex(this.getCurrentPhase()), 0.0],
+              [getPhaseEndHex(this.getCurrentPhase()), 1.0]
+            ]
+          })
+          .shadow({
+            radius: 14,
+            color: getPhaseAccentHex(this.getCurrentPhase()),
+            offsetX: 0,
+            offsetY: 0
+          })
+      }
+
+      this.statusStripBuilder()
     }
     .alignItems(HorizontalAlign.Center)
     .hitTestBehavior(HitTestMode.None)
@@ -273,7 +487,6 @@ struct ImmersivePage {
   @Builder
   portraitClockView() {
     Column({ space: 18 }) {
-      // Phase pill
       Row({ space: 6 }) {
         Column()
           .width(7)
@@ -290,7 +503,6 @@ struct ImmersivePage {
       .borderRadius(16)
       .backgroundColor('#14FFFFFF')
 
-      // Giant ultra-legible tabular clock
       Text(formatSeconds(this.getDisplaySeconds()))
         .fontSize(this.getDisplaySeconds() >= 3600 ? 64 : 84)
         .fontWeight(FontWeight.Lighter)
@@ -298,14 +510,12 @@ struct ImmersivePage {
         .fontFeature('"tnum" 1')
         .letterSpacing(2)
 
-      // Subtle thin progress bar
       Progress({ value: this.getProgressPercent(), total: 100, type: ProgressType.Linear })
         .width(210)
         .height(3)
         .color(getPhaseAccentHex(this.getCurrentPhase()))
         .backgroundColor('#1AFFFFFF')
 
-      // Active task caption
       Text(this.activeTaskTitle ? this.activeTaskTitle : '专注当下，屏蔽外界喧嚣')
         .fontSize(15)
         .fontColor('#80FFFFFF')
@@ -313,7 +523,7 @@ struct ImmersivePage {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .padding({ left: 32, right: 32 })
 
-      if (this.dndActive || this.selectedSound !== AmbientSoundId.NONE) {
+      if (this.dndActive || this.soundActiveCount > 0) {
         Row({ space: 14 }) {
           if (this.dndActive) {
             Row({ space: 5 }) {
@@ -326,13 +536,13 @@ struct ImmersivePage {
                 .fontColor('#A5B4FC')
             }
           }
-          if (this.selectedSound !== AmbientSoundId.NONE) {
+          if (this.soundActiveCount > 0) {
             Row({ space: 5 }) {
               Image($r('app.media.ic_sound'))
                 .width(13)
                 .height(13)
                 .fillColor('#80FFFFFF')
-              Text(getAmbientSoundOption(this.selectedSound as AmbientSoundId).name)
+              Text(this.soundMixLabel)
                 .fontSize(12)
                 .fontColor('#66FFFFFF')
             }
@@ -352,11 +562,9 @@ struct ImmersivePage {
         .height('100%')
         .linearGradient({
           angle: 180,
-          colors: [
-            ['#06080D', 0.0],
-            ['#0B0F18', 0.5],
-            ['#06080D', 1.0]
-          ]
+          colors: this.isLandscapeLayout && this.getCurrentClockStyle() === LandscapeClockStyle.AURORA
+            ? [['#050712', 0.0], ['#0C1226', 0.5], ['#050712', 1.0]]
+            : [['#06080D', 0.0], ['#0B0F18', 0.5], ['#06080D', 1.0]]
         })
         .onClick(() => {
           this.toggleControlsVisibility();
@@ -364,25 +572,36 @@ struct ImmersivePage {
 
       // Ambient breathing halo behind clock (non-interactive)
       Column()
-        .width(this.isLandscapeLayout ? 360 : 300)
+        .width(this.isLandscapeLayout ? 380 : 300)
         .height(this.isLandscapeLayout ? 240 : 300)
-        .borderRadius(150)
+        .borderRadius(160)
         .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
-        .opacity(this.isRunning ? 0.14 : 0.07)
+        .opacity(this.getCurrentClockStyle() === LandscapeClockStyle.AURORA && this.isLandscapeLayout
+          ? (this.isRunning ? 0.22 : 0.12)
+          : (this.isRunning ? 0.14 : 0.07))
         .blur(85)
         .scale({ x: this.breathScale, y: this.breathScale })
         .hitTestBehavior(HitTestMode.None)
 
-      // Adaptive Clock Centerpiece
-      if (this.isLandscapeLayout) {
-        this.landscapeDeskClockView()
-      } else {
-        this.portraitClockView()
+      // Adaptive Clock Centerpiece with OLED Anti-Burn-in Micro-Shift
+      Column() {
+        if (this.isLandscapeLayout) {
+          if (this.getCurrentClockStyle() === LandscapeClockStyle.DUAL) {
+            this.landscapeDualView()
+          } else if (this.getCurrentClockStyle() === LandscapeClockStyle.AURORA) {
+            this.landscapeAuroraView()
+          } else {
+            this.landscapeFlipView()
+          }
+        } else {
+          this.portraitClockView()
+        }
       }
+      .offset({ x: this.burnInOffsetX, y: this.burnInOffsetY })
+      .hitTestBehavior(HitTestMode.None)
 
       // Independent compact top & bottom control bars (zero event bubbling!)
       if (this.controlsVisible) {
-        // Top control bar (compact pills fit comfortably on 360vp portrait and wide landscape)
         Row({ space: 6 }) {
           // Mode switch pill: Countdown <-> Count-Up
           Button(this.getCurrentPhase() === TimerPhase.COUNT_UP ? '倒计时' : '正计时')
@@ -396,6 +615,22 @@ struct ImmersivePage {
             .onClick(() => {
               this.toggleClockCountMode();
             })
+
+          // Landscape style cycle pill (shown in landscape where horizontal space is ample)
+          if (this.isLandscapeLayout) {
+            Button(getClockStyleLabel(this.getCurrentClockStyle()))
+              .height(34)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(getPhaseEndHex(this.getCurrentPhase()))
+              .backgroundColor('#1FFFFFFF')
+              .borderRadius(17)
+              .padding({ left: 11, right: 11 })
+              .onClick(() => {
+                this.controller.cycleLandscapeClockStyle();
+                this.scheduleAutoHideControls();
+              })
+          }
 
           // DND quick toggle
           Button() {
@@ -455,10 +690,10 @@ struct ImmersivePage {
         // Bottom immersive transport controls
         Row({ space: 18 }) {
           Button({ type: ButtonType.Circle }) {
-            Image(this.selectedSound === AmbientSoundId.NONE ? $r('app.media.ic_sound_off') : $r('app.media.ic_sound'))
+            Image(this.soundActiveCount > 0 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
               .width(20)
               .height(20)
-              .fillColor(this.selectedSound === AmbientSoundId.NONE ? '#B3FFFFFF' : getPhaseAccentHex(this.getCurrentPhase()))
+              .fillColor(this.soundActiveCount > 0 ? getPhaseAccentHex(this.getCurrentPhase()) : '#B3FFFFFF')
           }
           .width(48)
           .height(48)

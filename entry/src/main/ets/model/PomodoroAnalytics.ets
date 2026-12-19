@@ -2,10 +2,16 @@ import {
   CATEGORY_LIST,
   CategoryStat,
   DailyStat,
+  FocusMoodTag,
   FocusRecord,
   FocusTask,
   formatDateKey,
+  formatTimeHM,
+  getCategoryMeta,
+  getMoodMeta,
   getWeekdayShort,
+  HeatmapCell,
+  QualitySummary,
   TaskCategory,
   TimerPhase,
   TimerSettings
@@ -21,6 +27,14 @@ export interface TaskCategoryGroup {
   label: string;
   color: string;
   tasks: FocusTask[];
+}
+
+export interface DailyGoalProgress {
+  completedMinutes: number;
+  goalMinutes: number;
+  percent: number;
+  isAchieved: boolean;
+  remainingMinutes: number;
 }
 
 export function shouldActivateDnd(
@@ -57,6 +71,13 @@ export function stepBreakMinutesValue(current: number, increase: boolean): numbe
   return current - 5;
 }
 
+export function stepDailyGoalMinutes(current: number, increase: boolean): number {
+  if (increase) {
+    return Math.min(480, current + 30);
+  }
+  return Math.max(30, current - 30);
+}
+
 export function computeRemainingSeconds(targetEndTimeMs: number, nowMs: number): number {
   if (targetEndTimeMs <= 0) {
     return 0;
@@ -71,6 +92,54 @@ export function computeElapsedSeconds(startTimeMs: number, nowMs: number): numbe
   }
   const diffMs = nowMs - startTimeMs;
   return Math.max(0, Math.floor(diffMs / 1000));
+}
+
+export function computeDailyGoalProgress(todayMinutes: number, goalMinutes: number): DailyGoalProgress {
+  const safeGoal = Math.max(15, goalMinutes);
+  const safeDone = Math.max(0, todayMinutes);
+  const percent = Math.min(100, Math.round((safeDone / safeGoal) * 100));
+  return {
+    completedMinutes: safeDone,
+    goalMinutes: safeGoal,
+    percent: percent,
+    isAchieved: safeDone >= safeGoal,
+    remainingMinutes: Math.max(0, safeGoal - safeDone)
+  };
+}
+
+export function resetDailyRepeatTasksForDate(tasks: FocusTask[], todayKey: string): FocusTask[] {
+  const result: FocusTask[] = [];
+  for (let i = 0; i < tasks.length; i++) {
+    const t = tasks[i];
+    if (t.isDailyRepeat && t.lastResetDateKey !== todayKey) {
+      result.push({
+        id: t.id,
+        title: t.title,
+        note: t.note,
+        category: t.category,
+        estimatedPomodoros: t.estimatedPomodoros,
+        completedPomodoros: 0,
+        isCompleted: false,
+        createdAt: t.createdAt,
+        isDailyRepeat: true,
+        lastResetDateKey: todayKey,
+        isDemo: t.isDemo
+      });
+    } else {
+      result.push(t);
+    }
+  }
+  return result;
+}
+
+export function filterTasksByQuery(tasks: FocusTask[], query: string): FocusTask[] {
+  const q = query.trim().toLowerCase();
+  if (q.length === 0) {
+    return tasks;
+  }
+  return tasks.filter((t: FocusTask) =>
+    t.title.toLowerCase().includes(q) || t.note.toLowerCase().includes(q)
+  );
 }
 
 export function groupTasksByCategory(tasks: FocusTask[]): TaskCategoryGroup[] {
@@ -143,13 +212,14 @@ export function computeStreakDays(records: FocusRecord[], referenceDate: Date): 
   return streak;
 }
 
-export function computeWeeklyStats(records: FocusRecord[], referenceDate: Date): DailyStat[] {
+export function computeRangeStats(records: FocusRecord[], referenceDate: Date, dayCount: number): DailyStat[] {
   const result: DailyStat[] = [];
+  const safeDays = Math.max(1, dayCount);
   const todayBase = new Date(referenceDate.getTime());
   todayBase.setHours(12, 0, 0, 0);
   const todayKey = formatDateKey(todayBase);
 
-  for (let daysAgo = 6; daysAgo >= 0; daysAgo--) {
+  for (let daysAgo = safeDays - 1; daysAgo >= 0; daysAgo--) {
     const d = new Date(todayBase.getTime());
     d.setDate(d.getDate() - daysAgo);
     const key = formatDateKey(d);
@@ -163,7 +233,7 @@ export function computeWeeklyStats(records: FocusRecord[], referenceDate: Date):
     }
     result.push({
       dateKey: key,
-      weekdayLabel: daysAgo === 0 ? '今天' : getWeekdayShort(d),
+      weekdayLabel: daysAgo === 0 ? '今天' : (safeDays <= 7 ? getWeekdayShort(d) : `${d.getDate()}日`),
       shortDate: `${d.getMonth() + 1}/${d.getDate()}`,
       totalMinutes: mins,
       pomodoroCount: count,
@@ -171,6 +241,38 @@ export function computeWeeklyStats(records: FocusRecord[], referenceDate: Date):
     });
   }
   return result;
+}
+
+export function computeWeeklyStats(records: FocusRecord[], referenceDate: Date): DailyStat[] {
+  return computeRangeStats(records, referenceDate, 7);
+}
+
+export function computeHeatmapCells(records: FocusRecord[], referenceDate: Date, weeks: number = 12): HeatmapCell[] {
+  const totalDays = Math.max(1, weeks) * 7;
+  const dayStats = computeRangeStats(records, referenceDate, totalDays);
+  const cells: HeatmapCell[] = [];
+  for (let i = 0; i < dayStats.length; i++) {
+    const st = dayStats[i];
+    let level = 0;
+    if (st.totalMinutes >= 120) {
+      level = 4;
+    } else if (st.totalMinutes >= 60) {
+      level = 3;
+    } else if (st.totalMinutes >= 26) {
+      level = 2;
+    } else if (st.totalMinutes > 0) {
+      level = 1;
+    }
+    cells.push({
+      dateKey: st.dateKey,
+      shortDate: st.shortDate,
+      totalMinutes: st.totalMinutes,
+      pomodoroCount: st.pomodoroCount,
+      level: level,
+      isToday: st.isToday
+    });
+  }
+  return cells;
 }
 
 export function computeCategoryStats(records: FocusRecord[]): CategoryStat[] {
@@ -203,4 +305,64 @@ export function computeCategoryStats(records: FocusRecord[]): CategoryStat[] {
   }
   list.sort((a: CategoryStat, b: CategoryStat) => b.totalMinutes - a.totalMinutes);
   return list;
+}
+
+export function computeQualitySummary(records: FocusRecord[]): QualitySummary {
+  let flowCount = 0;
+  let steadyCount = 0;
+  let distractedCount = 0;
+  let totalInterruptions = 0;
+
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i];
+    if (rec.moodTag === FocusMoodTag.FLOW) {
+      flowCount += 1;
+    } else if (rec.moodTag === FocusMoodTag.STEADY) {
+      steadyCount += 1;
+    } else if (rec.moodTag === FocusMoodTag.DISTRACTED) {
+      distractedCount += 1;
+    }
+    if (typeof rec.interruptions === 'number' && rec.interruptions > 0) {
+      totalInterruptions += rec.interruptions;
+    }
+  }
+
+  const taggedTotal = flowCount + steadyCount + distractedCount;
+  const flowRatePercent = taggedTotal > 0 ? Math.round(((flowCount + steadyCount) / taggedTotal) * 100) : 0;
+
+  return {
+    flowCount,
+    steadyCount,
+    distractedCount,
+    taggedTotal,
+    totalInterruptions,
+    flowRatePercent
+  };
+}
+
+export function buildRecordsCsv(records: FocusRecord[]): string {
+  const escapeCsv = (val: string): string => {
+    const safe = val.replace(/"/g, '""');
+    return `"${safe}"`;
+  };
+  const lines: string[] = ['\uFEFF日期,完成时间,任务名称,分类,专注时长(分钟),专注状态,中断次数,备注'];
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    const catLabel = getCategoryMeta(r.category).label;
+    const moodMeta = r.moodTag ? getMoodMeta(r.moodTag) : null;
+    const moodLabel = moodMeta ? moodMeta.label : '';
+    const interruptions = typeof r.interruptions === 'number' ? r.interruptions : 0;
+    const note = r.reflectionNote ? r.reflectionNote : '';
+    lines.push([
+      r.dateKey,
+      formatTimeHM(r.completedAt),
+      escapeCsv(r.taskTitle),
+      catLabel,
+      `${r.durationMinutes}`,
+      moodLabel,
+      `${interruptions}`,
+      escapeCsv(note)
+    ].join(','));
+  }
+  return lines.join('\r\n');
 }

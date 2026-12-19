@@ -9,6 +9,19 @@ export enum LandscapeClockMode {
   COUNT_UP = 'count_up'
 }
 
+export enum LandscapeClockStyle {
+  FLIP = 'flip',
+  DUAL = 'dual',
+  AURORA = 'aurora'
+}
+
+export enum FocusMoodTag {
+  NONE = 'none',
+  FLOW = 'flow',
+  STEADY = 'steady',
+  DISTRACTED = 'distracted'
+}
+
 export enum AmbientSoundId {
   NONE = 'none',
   RAIN = 'rain',
@@ -26,9 +39,22 @@ export enum TaskCategory {
   FITNESS = 'fitness'
 }
 
+export interface SoundMixTrack {
+  soundId: AmbientSoundId;
+  volume: number;
+}
+
+export interface SoundMixPreset {
+  id: string;
+  name: string;
+  tracks: SoundMixTrack[];
+  isCustom?: boolean;
+}
+
 export interface TimerSettings {
   focusMinutes: number;
   breakMinutes: number;
+  dailyGoalMinutes: number;
   autoStartBreak: boolean;
   autoStartFocus: boolean;
   soundEnabled: boolean;
@@ -42,8 +68,16 @@ export interface TimerSettings {
   dndMuteInteractiveFeedback: boolean;
   landscapeClockEnabled: boolean;
   landscapeClockMode: LandscapeClockMode;
+  landscapeClockStyle: LandscapeClockStyle;
+  flipToFocusEnabled: boolean;
+  strictModeEnabled: boolean;
+  strictAwayThresholdSec: number;
+  reflectionPromptEnabled: boolean;
+  distributedSyncEnabled: boolean;
   selectedSound: AmbientSoundId;
   soundVolume: number;
+  soundMixTracks: SoundMixTrack[];
+  customSoundPresets: SoundMixPreset[];
 }
 
 export interface FocusTask {
@@ -55,6 +89,8 @@ export interface FocusTask {
   completedPomodoros: number;
   isCompleted: boolean;
   createdAt: number;
+  isDailyRepeat?: boolean;
+  lastResetDateKey?: string;
   isDemo?: boolean;
 }
 
@@ -66,6 +102,9 @@ export interface FocusRecord {
   durationMinutes: number;
   completedAt: number;
   dateKey: string;
+  moodTag?: FocusMoodTag;
+  reflectionNote?: string;
+  interruptions?: number;
   isDemo?: boolean;
 }
 
@@ -89,6 +128,15 @@ export interface DailyStat {
   isToday: boolean;
 }
 
+export interface HeatmapCell {
+  dateKey: string;
+  shortDate: string;
+  totalMinutes: number;
+  pomodoroCount: number;
+  level: number;
+  isToday: boolean;
+}
+
 export interface CategoryStat {
   category: TaskCategory;
   label: string;
@@ -96,6 +144,15 @@ export interface CategoryStat {
   totalMinutes: number;
   pomodoroCount: number;
   ratio: number;
+}
+
+export interface QualitySummary {
+  flowCount: number;
+  steadyCount: number;
+  distractedCount: number;
+  taggedTotal: number;
+  totalInterruptions: number;
+  flowRatePercent: number;
 }
 
 export interface AmbientSoundOption {
@@ -108,6 +165,13 @@ export interface AmbientSoundOption {
 
 export interface CategoryMeta {
   id: TaskCategory;
+  label: string;
+  color: string;
+  softBg: string;
+}
+
+export interface MoodMeta {
+  id: FocusMoodTag;
   label: string;
   color: string;
   softBg: string;
@@ -126,6 +190,14 @@ export interface WidgetPayload {
   updatedAt: string;
 }
 
+export interface BackupArchive {
+  version: number;
+  exportedAt: string;
+  settings: TimerSettings;
+  tasks: FocusTask[];
+  records: FocusRecord[];
+}
+
 export interface DemoTaskSeed {
   id: string;
   title: string;
@@ -135,6 +207,7 @@ export interface DemoTaskSeed {
   completedPomodoros: number;
   isCompleted: boolean;
   hoursAgo: number;
+  isDailyRepeat?: boolean;
 }
 
 export interface DemoRecordSeed {
@@ -146,11 +219,18 @@ export interface DemoRecordSeed {
   daysAgo: number;
   hour: number;
   minute: number;
+  moodTag?: string;
+  interruptions?: number;
 }
 
 export interface DemoSeedPayload {
   tasks: DemoTaskSeed[];
   records: DemoRecordSeed[];
+}
+
+export interface MaterializedDemoData {
+  tasks: FocusTask[];
+  records: FocusRecord[];
 }
 
 export const AMBIENT_SOUNDS: AmbientSoundOption[] = [
@@ -198,6 +278,45 @@ export const AMBIENT_SOUNDS: AmbientSoundOption[] = [
   }
 ];
 
+export const PLAYABLE_AMBIENT_SOUNDS: AmbientSoundOption[] = AMBIENT_SOUNDS.filter(
+  (s: AmbientSoundOption) => s.id !== AmbientSoundId.NONE
+);
+
+export const BUILTIN_SOUND_PRESETS: SoundMixPreset[] = [
+  {
+    id: 'preset_rain_fire',
+    name: '雨夜书房',
+    tracks: [
+      { soundId: AmbientSoundId.RAIN, volume: 0.7 },
+      { soundId: AmbientSoundId.FIRE, volume: 0.45 }
+    ]
+  },
+  {
+    id: 'preset_ocean_forest',
+    name: '海边松林',
+    tracks: [
+      { soundId: AmbientSoundId.OCEAN, volume: 0.65 },
+      { soundId: AmbientSoundId.FOREST, volume: 0.5 }
+    ]
+  },
+  {
+    id: 'preset_rain_white',
+    name: '深度白噪',
+    tracks: [
+      { soundId: AmbientSoundId.RAIN, volume: 0.4 },
+      { soundId: AmbientSoundId.WHITE, volume: 0.55 }
+    ]
+  },
+  {
+    id: 'preset_forest_fire',
+    name: '山间木屋',
+    tracks: [
+      { soundId: AmbientSoundId.FOREST, volume: 0.55 },
+      { soundId: AmbientSoundId.FIRE, volume: 0.6 }
+    ]
+  }
+];
+
 export const CATEGORY_LIST: CategoryMeta[] = [
   { id: TaskCategory.WORK, label: '工作', color: '#E54D3C', softBg: '#1AE54D3C' },
   { id: TaskCategory.STUDY, label: '学习', color: '#316CE6', softBg: '#1A316CE6' },
@@ -206,10 +325,41 @@ export const CATEGORY_LIST: CategoryMeta[] = [
   { id: TaskCategory.FITNESS, label: '运动', color: '#EA580C', softBg: '#1AEA580C' }
 ];
 
+export const MOOD_LIST: MoodMeta[] = [
+  { id: FocusMoodTag.FLOW, label: '心流满满', color: '#1A9E86', softBg: '#1A1A9E86' },
+  { id: FocusMoodTag.STEADY, label: '平稳专注', color: '#316CE6', softBg: '#1A316CE6' },
+  { id: FocusMoodTag.DISTRACTED, label: '略有分心', color: '#EA580C', softBg: '#1AEA580C' }
+];
+
+export function cloneMixTracks(tracks: SoundMixTrack[]): SoundMixTrack[] {
+  const result: SoundMixTrack[] = [];
+  for (let i = 0; i < tracks.length; i++) {
+    result.push({
+      soundId: tracks[i].soundId,
+      volume: tracks[i].volume
+    });
+  }
+  return result;
+}
+
+export function clonePresets(presets: SoundMixPreset[]): SoundMixPreset[] {
+  const result: SoundMixPreset[] = [];
+  for (let i = 0; i < presets.length; i++) {
+    result.push({
+      id: presets[i].id,
+      name: presets[i].name,
+      tracks: cloneMixTracks(presets[i].tracks),
+      isCustom: presets[i].isCustom
+    });
+  }
+  return result;
+}
+
 export function createDefaultSettings(): TimerSettings {
   return {
     focusMinutes: 25,
     breakMinutes: 5,
+    dailyGoalMinutes: 120,
     autoStartBreak: false,
     autoStartFocus: false,
     soundEnabled: true,
@@ -223,8 +373,16 @@ export function createDefaultSettings(): TimerSettings {
     dndMuteInteractiveFeedback: true,
     landscapeClockEnabled: false,
     landscapeClockMode: LandscapeClockMode.COUNTDOWN,
+    landscapeClockStyle: LandscapeClockStyle.FLIP,
+    flipToFocusEnabled: false,
+    strictModeEnabled: false,
+    strictAwayThresholdSec: 15,
+    reflectionPromptEnabled: true,
+    distributedSyncEnabled: false,
     selectedSound: AmbientSoundId.NONE,
-    soundVolume: 0.65
+    soundVolume: 0.65,
+    soundMixTracks: [],
+    customSoundPresets: []
   };
 }
 
@@ -232,6 +390,7 @@ export function cloneSettings(src: TimerSettings): TimerSettings {
   return {
     focusMinutes: src.focusMinutes,
     breakMinutes: src.breakMinutes,
+    dailyGoalMinutes: src.dailyGoalMinutes,
     autoStartBreak: src.autoStartBreak,
     autoStartFocus: src.autoStartFocus,
     soundEnabled: src.soundEnabled,
@@ -245,8 +404,16 @@ export function cloneSettings(src: TimerSettings): TimerSettings {
     dndMuteInteractiveFeedback: src.dndMuteInteractiveFeedback,
     landscapeClockEnabled: src.landscapeClockEnabled,
     landscapeClockMode: src.landscapeClockMode,
+    landscapeClockStyle: src.landscapeClockStyle,
+    flipToFocusEnabled: src.flipToFocusEnabled,
+    strictModeEnabled: src.strictModeEnabled,
+    strictAwayThresholdSec: src.strictAwayThresholdSec,
+    reflectionPromptEnabled: src.reflectionPromptEnabled,
+    distributedSyncEnabled: src.distributedSyncEnabled,
     selectedSound: src.selectedSound,
-    soundVolume: src.soundVolume
+    soundVolume: src.soundVolume,
+    soundMixTracks: cloneMixTracks(src.soundMixTracks),
+    customSoundPresets: clonePresets(src.customSoundPresets)
   };
 }
 
@@ -266,6 +433,19 @@ export function normalizeCategory(raw: string): TaskCategory {
   return TaskCategory.WORK;
 }
 
+export function normalizeMoodTag(raw: string | undefined): FocusMoodTag {
+  if (raw === FocusMoodTag.FLOW) {
+    return FocusMoodTag.FLOW;
+  }
+  if (raw === FocusMoodTag.STEADY) {
+    return FocusMoodTag.STEADY;
+  }
+  if (raw === FocusMoodTag.DISTRACTED) {
+    return FocusMoodTag.DISTRACTED;
+  }
+  return FocusMoodTag.NONE;
+}
+
 export function normalizePhase(raw: string): TimerPhase {
   if (raw === TimerPhase.BREAK || raw === 'short_break' || raw === 'long_break') {
     return TimerPhase.BREAK;
@@ -274,6 +454,26 @@ export function normalizePhase(raw: string): TimerPhase {
     return TimerPhase.COUNT_UP;
   }
   return TimerPhase.FOCUS;
+}
+
+export function normalizeClockStyle(raw: string | undefined): LandscapeClockStyle {
+  if (raw === LandscapeClockStyle.DUAL) {
+    return LandscapeClockStyle.DUAL;
+  }
+  if (raw === LandscapeClockStyle.AURORA) {
+    return LandscapeClockStyle.AURORA;
+  }
+  return LandscapeClockStyle.FLIP;
+}
+
+export function getClockStyleLabel(style: LandscapeClockStyle): string {
+  if (style === LandscapeClockStyle.DUAL) {
+    return '双显极简';
+  }
+  if (style === LandscapeClockStyle.AURORA) {
+    return '极光流光';
+  }
+  return '翻页大钟';
 }
 
 export function getCategoryMeta(category: TaskCategory): CategoryMeta {
@@ -285,6 +485,15 @@ export function getCategoryMeta(category: TaskCategory): CategoryMeta {
   return CATEGORY_LIST[0];
 }
 
+export function getMoodMeta(mood: FocusMoodTag): MoodMeta | null {
+  for (let i = 0; i < MOOD_LIST.length; i++) {
+    if (MOOD_LIST[i].id === mood) {
+      return MOOD_LIST[i];
+    }
+  }
+  return null;
+}
+
 export function getAmbientSoundOption(id: AmbientSoundId): AmbientSoundOption {
   for (let i = 0; i < AMBIENT_SOUNDS.length; i++) {
     if (AMBIENT_SOUNDS[i].id === id) {
@@ -292,6 +501,17 @@ export function getAmbientSoundOption(id: AmbientSoundId): AmbientSoundOption {
     }
   }
   return AMBIENT_SOUNDS[0];
+}
+
+export function describeSoundMix(tracks: SoundMixTrack[]): string {
+  const active = tracks.filter((t: SoundMixTrack) => t.soundId !== AmbientSoundId.NONE && t.volume > 0.01);
+  if (active.length === 0) {
+    return '静音';
+  }
+  if (active.length === 1) {
+    return getAmbientSoundOption(active[0].soundId).name;
+  }
+  return `${getAmbientSoundOption(active[0].soundId).name} +${active.length - 1}`;
 }
 
 export function getPhaseLabel(phase: TimerPhase): string {
@@ -410,6 +630,7 @@ export function formatTimeHM(timestampMs: number): string {
 
 export function materializeDemoSeed(seed: DemoSeedPayload, nowDate: Date): MaterializedDemoData {
   const nowMs = nowDate.getTime();
+  const todayKey = formatDateKey(nowDate);
   const tasks: FocusTask[] = [];
   for (let i = 0; i < seed.tasks.length; i++) {
     const item = seed.tasks[i];
@@ -422,6 +643,8 @@ export function materializeDemoSeed(seed: DemoSeedPayload, nowDate: Date): Mater
       completedPomodoros: item.completedPomodoros,
       isCompleted: item.isCompleted,
       createdAt: Math.round(nowMs - item.hoursAgo * 3600000),
+      isDailyRepeat: item.isDailyRepeat === true,
+      lastResetDateKey: todayKey,
       isDemo: true
     });
   }
@@ -440,15 +663,12 @@ export function materializeDemoSeed(seed: DemoSeedPayload, nowDate: Date): Mater
       durationMinutes: rec.durationMinutes,
       completedAt: d.getTime(),
       dateKey: formatDateKey(d),
+      moodTag: normalizeMoodTag(rec.moodTag),
+      interruptions: typeof rec.interruptions === 'number' ? rec.interruptions : 0,
       isDemo: true
     });
   }
 
   records.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
   return { tasks, records };
-}
-
-export interface MaterializedDemoData {
-  tasks: FocusTask[];
-  records: FocusRecord[];
 }

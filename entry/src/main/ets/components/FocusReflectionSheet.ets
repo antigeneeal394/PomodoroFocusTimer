@@ -1,0 +1,182 @@
+import { FocusMoodTag, MOOD_LIST, MoodMeta } from '../model/PomodoroModels';
+import { PomodoroController } from '../viewmodel/PomodoroController';
+
+@Component
+export struct FocusReflectionSheet {
+  @Prop @Watch('onPropsChange') recordId: string = '';
+  @Prop durationMinutes: number = 25;
+  @Prop taskTitle: string = '自由专注';
+  @Prop interruptions: number = 0;
+  onClose?: () => void;
+
+  @State selectedMood: FocusMoodTag = FocusMoodTag.FLOW;
+  @State noteInput: string = '';
+
+  private controller: PomodoroController = PomodoroController.getInstance();
+
+  aboutToAppear(): void {
+    this.resetDraft();
+  }
+
+  private onPropsChange(): void {
+    this.resetDraft();
+  }
+
+  private resetDraft(): void {
+    this.selectedMood = this.interruptions > 0 ? FocusMoodTag.STEADY : FocusMoodTag.FLOW;
+    this.noteInput = '';
+  }
+
+  private handleSave(): void {
+    if (this.recordId) {
+      this.controller.saveSessionReflection(this.recordId, this.selectedMood, this.noteInput);
+    } else {
+      this.controller.dismissPendingReflection();
+    }
+    if (this.onClose) {
+      this.onClose();
+    }
+  }
+
+  private handleSkip(): void {
+    this.controller.dismissPendingReflection();
+    if (this.onClose) {
+      this.onClose();
+    }
+  }
+
+  build() {
+    Scroll() {
+      Column({ space: 18 }) {
+        // Header
+        Row({ space: 12 }) {
+          Column({ space: 4 }) {
+            Text('1 秒轻复盘')
+              .fontSize(20)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Text(`刚完成 ${this.durationMinutes} 分钟 · ${this.taskTitle || '自由专注'}`)
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+
+          Button('跳过')
+            .height(36)
+            .fontSize(13)
+            .fontColor($r('app.color.text_secondary'))
+            .backgroundColor($r('app.color.surface_pill'))
+            .borderRadius(18)
+            .padding({ left: 14, right: 14 })
+            .onClick(() => {
+              this.handleSkip();
+            })
+        }
+        .width('100%')
+
+        // Interruption reminder badge if strict mode recorded away events
+        if (this.interruptions > 0) {
+          Row({ space: 8 }) {
+            Column()
+              .width(8)
+              .height(8)
+              .borderRadius(4)
+              .backgroundColor('#EA580C')
+            Text(`严格模式检测到本轮切出中断 ${this.interruptions} 次，建议记录干扰源`)
+              .fontSize(12)
+              .fontColor('#EA580C')
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+          .borderRadius(14)
+          .backgroundColor('#1AEA580C')
+        }
+
+        // Mood Tag Picker
+        Column({ space: 10 }) {
+          Text('刚才的专注状态如何？')
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+
+          Row({ space: 10 }) {
+            ForEach(MOOD_LIST, (mood: MoodMeta) => {
+              Column({ space: 6 }) {
+                Column()
+                  .width(10)
+                  .height(10)
+                  .borderRadius(5)
+                  .backgroundColor(this.selectedMood === mood.id ? '#FFFFFF' : mood.color)
+
+                Text(mood.label)
+                  .fontSize(13)
+                  .fontWeight(this.selectedMood === mood.id ? FontWeight.Bold : FontWeight.Medium)
+                  .fontColor(this.selectedMood === mood.id ? '#FFFFFF' : $r('app.color.text_primary'))
+                  .maxLines(1)
+              }
+              .layoutWeight(1)
+              .height(68)
+              .justifyContent(FlexAlign.Center)
+              .alignItems(HorizontalAlign.Center)
+              .borderRadius(18)
+              .backgroundColor(this.selectedMood === mood.id ? mood.color : $r('app.color.surface_card_solid'))
+              .border({
+                width: this.selectedMood === mood.id ? 1.5 : 0.5,
+                color: this.selectedMood === mood.id ? mood.color : $r('app.color.border_hairline')
+              })
+              .onClick(() => {
+                this.selectedMood = mood.id;
+              })
+            }, (mood: MoodMeta) => `${mood.id}_${this.selectedMood === mood.id}`)
+          }
+          .width('100%')
+        }
+        .width('100%')
+
+        // Quick Optional Note
+        Column({ space: 6 }) {
+          Text('一句话复盘（可选）')
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+
+          TextInput({ placeholder: '例如：思路顺畅 / 被消息打断一次', text: this.noteInput })
+            .width('100%')
+            .height(46)
+            .fontSize(14)
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
+            .backgroundColor($r('app.color.surface_card_solid'))
+            .borderRadius(14)
+            .padding({ left: 14, right: 14 })
+            .onChange((val: string) => {
+              this.noteInput = val;
+            })
+        }
+        .width('100%')
+
+        Button('保存复盘记录')
+          .width('100%')
+          .height(48)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#FFFFFF')
+          .backgroundColor($r('app.color.accent_focus'))
+          .borderRadius(24)
+          .onClick(() => {
+            this.handleSave();
+          })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 28 })
+    }
+    .width('100%')
+    .scrollBar(BarState.Off)
+  }
+}

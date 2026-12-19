@@ -5,15 +5,21 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import BuildProfile from 'BuildProfile';
 import {
   AmbientSoundId,
+  cloneMixTracks,
+  clonePresets,
   createDefaultSettings,
   DemoSeedPayload,
   FocusRecord,
   FocusTask,
   LandscapeClockMode,
+  LandscapeClockStyle,
   MaterializedDemoData,
   materializeDemoSeed,
+  normalizeClockStyle,
   normalizePhase,
   PersistedTimerState,
+  SoundMixPreset,
+  SoundMixTrack,
   TimerPhase,
   TimerSettings,
   WidgetPayload
@@ -24,19 +30,21 @@ const DOMAIN = 0x0001;
 const TAG = 'StorageService';
 
 export const PREF_STORE_NAME = 'pomodoro_focus_store';
-const KEY_SETTINGS = 'timer_settings_v2';
-const KEY_SETTINGS_LEGACY = 'timer_settings_v1';
+const KEY_SETTINGS = 'timer_settings_v3';
+const KEY_SETTINGS_LEGACY_V2 = 'timer_settings_v2';
+const KEY_SETTINGS_LEGACY_V1 = 'timer_settings_v1';
 const KEY_TASKS = 'focus_tasks_v1';
 const KEY_RECORDS = 'focus_records_v1';
 const KEY_TIMER_STATE = 'timer_state_v2';
 const KEY_FORM_IDS = 'widget_form_ids_v1';
 const KEY_WIDGET_PAYLOAD = 'widget_payload_v1';
-const KEY_DEMO_SEEDED = 'demo_seeded_v1';
+const KEY_DEMO_SEEDED = 'demo_seeded_v2';
 
 interface LegacyTimerSettings {
   focusMinutes?: number;
   breakMinutes?: number;
   shortBreakMinutes?: number;
+  dailyGoalMinutes?: number;
   autoStartBreak?: boolean;
   autoStartFocus?: boolean;
   soundEnabled?: boolean;
@@ -50,8 +58,16 @@ interface LegacyTimerSettings {
   dndMuteInteractiveFeedback?: boolean;
   landscapeClockEnabled?: boolean;
   landscapeClockMode?: LandscapeClockMode;
+  landscapeClockStyle?: LandscapeClockStyle;
+  flipToFocusEnabled?: boolean;
+  strictModeEnabled?: boolean;
+  strictAwayThresholdSec?: number;
+  reflectionPromptEnabled?: boolean;
+  distributedSyncEnabled?: boolean;
   selectedSound?: AmbientSoundId;
   soundVolume?: number;
+  soundMixTracks?: SoundMixTrack[];
+  customSoundPresets?: SoundMixPreset[];
 }
 
 export class StorageService {
@@ -104,7 +120,9 @@ export class StorageService {
   }
 
   loadSettings(): TimerSettings {
-    const raw = this.readString(KEY_SETTINGS, '') || this.readString(KEY_SETTINGS_LEGACY, '');
+    const raw = this.readString(KEY_SETTINGS, '')
+      || this.readString(KEY_SETTINGS_LEGACY_V2, '')
+      || this.readString(KEY_SETTINGS_LEGACY_V1, '');
     const defaults = createDefaultSettings();
     if (!raw) {
       return defaults;
@@ -114,9 +132,24 @@ export class StorageService {
       const migratedBreak = typeof parsed.breakMinutes === 'number'
         ? parsed.breakMinutes
         : (typeof parsed.shortBreakMinutes === 'number' ? parsed.shortBreakMinutes : defaults.breakMinutes);
+      const selectedSound = parsed.selectedSound !== undefined ? parsed.selectedSound : defaults.selectedSound;
+      const soundVolume = typeof parsed.soundVolume === 'number' ? parsed.soundVolume : defaults.soundVolume;
+
+      let soundMixTracks: SoundMixTrack[] = [];
+      if (Array.isArray(parsed.soundMixTracks)) {
+        soundMixTracks = cloneMixTracks(parsed.soundMixTracks);
+      } else if (selectedSound !== AmbientSoundId.NONE) {
+        soundMixTracks = [{ soundId: selectedSound, volume: soundVolume }];
+      }
+
+      const customPresets: SoundMixPreset[] = Array.isArray(parsed.customSoundPresets)
+        ? clonePresets(parsed.customSoundPresets)
+        : [];
+
       return {
         focusMinutes: typeof parsed.focusMinutes === 'number' ? parsed.focusMinutes : defaults.focusMinutes,
         breakMinutes: migratedBreak,
+        dailyGoalMinutes: typeof parsed.dailyGoalMinutes === 'number' ? parsed.dailyGoalMinutes : defaults.dailyGoalMinutes,
         autoStartBreak: typeof parsed.autoStartBreak === 'boolean' ? parsed.autoStartBreak : defaults.autoStartBreak,
         autoStartFocus: typeof parsed.autoStartFocus === 'boolean' ? parsed.autoStartFocus : defaults.autoStartFocus,
         soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : defaults.soundEnabled,
@@ -136,8 +169,26 @@ export class StorageService {
         landscapeClockMode: parsed.landscapeClockMode === LandscapeClockMode.COUNT_UP
           ? LandscapeClockMode.COUNT_UP
           : LandscapeClockMode.COUNTDOWN,
-        selectedSound: parsed.selectedSound !== undefined ? parsed.selectedSound : defaults.selectedSound,
-        soundVolume: typeof parsed.soundVolume === 'number' ? parsed.soundVolume : defaults.soundVolume
+        landscapeClockStyle: normalizeClockStyle(parsed.landscapeClockStyle),
+        flipToFocusEnabled: typeof parsed.flipToFocusEnabled === 'boolean'
+          ? parsed.flipToFocusEnabled
+          : defaults.flipToFocusEnabled,
+        strictModeEnabled: typeof parsed.strictModeEnabled === 'boolean'
+          ? parsed.strictModeEnabled
+          : defaults.strictModeEnabled,
+        strictAwayThresholdSec: typeof parsed.strictAwayThresholdSec === 'number'
+          ? parsed.strictAwayThresholdSec
+          : defaults.strictAwayThresholdSec,
+        reflectionPromptEnabled: typeof parsed.reflectionPromptEnabled === 'boolean'
+          ? parsed.reflectionPromptEnabled
+          : defaults.reflectionPromptEnabled,
+        distributedSyncEnabled: typeof parsed.distributedSyncEnabled === 'boolean'
+          ? parsed.distributedSyncEnabled
+          : defaults.distributedSyncEnabled,
+        selectedSound: selectedSound,
+        soundVolume: soundVolume,
+        soundMixTracks: soundMixTracks,
+        customSoundPresets: customPresets
       };
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `parse settings failed: ${JSON.stringify(err)}`);
@@ -150,7 +201,6 @@ export class StorageService {
   }
 
   loadDemoSeedFromRawfile(): MaterializedDemoData | null {
-    // Only available in Debug builds; Release packaging physically strips demo_seed.json
     if (!BuildProfile.DEBUG) {
       return null;
     }
@@ -186,7 +236,6 @@ export class StorageService {
       if (!Array.isArray(parsed)) {
         return [];
       }
-      // In Release builds, automatically purge any leftover demo tasks
       if (!BuildProfile.DEBUG) {
         const cleaned = stripDemoTasks(parsed);
         if (cleaned.length !== parsed.length) {
@@ -215,7 +264,6 @@ export class StorageService {
       if (!Array.isArray(parsed)) {
         return [];
       }
-      // In Release builds, automatically purge any leftover demo records
       if (!BuildProfile.DEBUG) {
         const cleaned = stripDemoRecords(parsed);
         if (cleaned.length !== parsed.length) {

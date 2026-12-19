@@ -110,6 +110,15 @@ export struct TaskPickerSheet {
                   Text(getCategoryMeta(task.category).label)
                     .fontSize(11)
                     .fontColor(getCategoryMeta(task.category).color)
+                  if (task.isDailyRepeat) {
+                    Text('每日')
+                      .fontSize(10)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor('#1A9E86')
+                      .padding({ left: 6, right: 6, top: 1, bottom: 1 })
+                      .borderRadius(6)
+                      .backgroundColor('#1A1A9E86')
+                  }
                   Text(`进度 ${task.completedPomodoros}/${task.estimatedPomodoros} 番茄`)
                     .fontSize(11)
                     .fontColor($r('app.color.text_secondary'))

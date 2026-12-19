@@ -10,6 +10,7 @@
     { "name": "tab_focus", "value": "专注" },
     { "name": "tab_tasks", "value": "任务" },
     { "name": "tab_stats", "value": "统计" },
-    { "name": "tab_settings", "value": "设置" }
+    { "name": "tab_settings", "value": "设置" },
+    { "name": "perm_distributed_reason", "value": "用于在您的多台鸿蒙设备之间实时同步番茄专注计时与任务进度" }
   ]
 }

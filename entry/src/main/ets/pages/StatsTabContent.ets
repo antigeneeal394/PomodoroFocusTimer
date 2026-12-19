@@ -1,21 +1,34 @@
 import {
   CategoryStat,
   DailyStat,
+  FocusMoodTag,
   FocusRecord,
   formatMinutesReadable,
   formatTimeHM,
-  getCategoryMeta
+  getCategoryMeta,
+  getMoodMeta,
+  HeatmapCell,
+  QualitySummary
 } from '../model/PomodoroModels';
+import { DailyGoalProgress } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { WeeklyBarChart } from '../components/WeeklyBarChart';
+import { FocusHeatmapCard } from '../components/FocusHeatmapCard';
 
 @Component
 export struct StatsTabContent {
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
+  @StorageProp(StoreKeys.DAILY_GOAL_MIN) dailyGoalMinutes: number = 120;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
 
   private controller: PomodoroController = PomodoroController.getInstance();
+
+  private getDailyGoalProgress(): DailyGoalProgress {
+    const _v = this.dataVersion;
+    const _g = this.dailyGoalMinutes;
+    return (_v >= 0 && _g > 0) ? this.controller.getDailyGoalProgress() : this.controller.getDailyGoalProgress();
+  }
 
   private getTodayMinutesText(): string {
     const _v = this.dataVersion;
@@ -45,6 +58,21 @@ export struct StatsTabContent {
   private getWeeklyStats(): DailyStat[] {
     const _v = this.dataVersion;
     return _v >= 0 ? this.controller.getWeeklyStats() : [];
+  }
+
+  private getMonthlyStats(): DailyStat[] {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getRangeStats(30) : [];
+  }
+
+  private getHeatmapCells(): HeatmapCell[] {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getHeatmapCells(12) : [];
+  }
+
+  private getQualitySummary(): QualitySummary {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getQualitySummary() : this.controller.getQualitySummary();
   }
 
   private getCategoryStats(): CategoryStat[] {
@@ -102,7 +130,67 @@ export struct StatsTabContent {
         .width('100%')
         .padding({ top: this.topSafeVp + 8 })
 
-        // 2x2 Summary Metrics (auto-sizing layout safe for all font scales)
+        // Daily Focus Goal Ring Hero Card
+        Row({ space: 16 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            Progress({
+              value: this.getDailyGoalProgress().percent,
+              total: 100,
+              type: ProgressType.Ring
+            })
+              .width(72)
+              .height(72)
+              .style({ strokeWidth: 7 })
+              .color(this.getDailyGoalProgress().isAchieved ? '#1A9E86' : '#E54D3C')
+              .backgroundColor($r('app.color.ring_track'))
+
+            Text(`${this.getDailyGoalProgress().percent}%`)
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.getDailyGoalProgress().isAchieved ? '#1A9E86' : $r('app.color.text_primary'))
+              .fontFeature('"tnum" 1')
+          }
+
+          Column({ space: 4 }) {
+            Row({ space: 8 }) {
+              Text('每日专注目标')
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+              if (this.getDailyGoalProgress().isAchieved) {
+                Text('已达标')
+                  .fontSize(10)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor('#1A9E86')
+                  .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+                  .borderRadius(8)
+                  .backgroundColor('#1A1A9E86')
+              }
+            }
+
+            Text(`${this.getDailyGoalProgress().completedMinutes} / ${this.getDailyGoalProgress().goalMinutes} 分钟`)
+              .fontSize(20)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+              .fontFeature('"tnum" 1')
+
+            Text(this.getDailyGoalProgress().isAchieved
+              ? '今日目标已达成，保持节奏进入深度心流！'
+              : `距今日目标还差 ${this.getDailyGoalProgress().remainingMinutes} 分钟`)
+              .fontSize(12)
+              .fontColor($r('app.color.text_tertiary'))
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+        }
+        .width('100%')
+        .padding(18)
+        .borderRadius(24)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+        // 2x2 Summary Metrics
         Column({ space: 12 }) {
           Row({ space: 12 }) {
             Column() {
@@ -132,8 +220,97 @@ export struct StatsTabContent {
         }
         .width('100%')
 
-        // Weekly Interactive Trend Chart
-        WeeklyBarChart({ stats: this.getWeeklyStats() })
+        // 7-day / 30-day Interactive Trend Chart
+        WeeklyBarChart({
+          stats: this.getWeeklyStats(),
+          monthStats: this.getMonthlyStats()
+        })
+
+        // 12-Week Focus Calendar Heatmap
+        FocusHeatmapCard({ cells: this.getHeatmapCells() })
+
+        // Focus Quality & Interruption Insights Card
+        Column({ space: 12 }) {
+          Row() {
+            Text('专注质量分析')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Blank()
+            Text(this.getQualitySummary().taggedTotal > 0
+              ? `高效专注率 ${this.getQualitySummary().flowRatePercent}%`
+              : '完成复盘后生成')
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#1A9E86')
+          }
+          .width('100%')
+
+          Row({ space: 10 }) {
+            Column({ space: 4 }) {
+              Text(`${this.getQualitySummary().flowCount}`)
+                .fontSize(20)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#1A9E86')
+                .fontFeature('"tnum" 1')
+              Text('心流满满')
+                .fontSize(11)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .layoutWeight(1)
+            .padding({ top: 12, bottom: 12 })
+            .borderRadius(16)
+            .backgroundColor('#141A9E86')
+
+            Column({ space: 4 }) {
+              Text(`${this.getQualitySummary().steadyCount}`)
+                .fontSize(20)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#316CE6')
+                .fontFeature('"tnum" 1')
+              Text('平稳专注')
+                .fontSize(11)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .layoutWeight(1)
+            .padding({ top: 12, bottom: 12 })
+            .borderRadius(16)
+            .backgroundColor('#14316CE6')
+
+            Column({ space: 4 }) {
+              Text(`${this.getQualitySummary().distractedCount}`)
+                .fontSize(20)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#EA580C')
+                .fontFeature('"tnum" 1')
+              Text('略有分心')
+                .fontSize(11)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .layoutWeight(1)
+            .padding({ top: 12, bottom: 12 })
+            .borderRadius(16)
+            .backgroundColor('#14EA580C')
+          }
+          .width('100%')
+
+          Row() {
+            Text(`累计记录切出中断：${this.getQualitySummary().totalInterruptions} 次`)
+              .fontSize(12)
+              .fontColor($r('app.color.text_tertiary'))
+            Blank()
+            Text(`已复盘 ${this.getQualitySummary().taggedTotal} 轮`)
+              .fontSize(12)
+              .fontColor($r('app.color.text_tertiary'))
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding(18)
+        .borderRadius(24)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Category Breakdown Card
         if (this.getCategoryStats().length > 0) {
@@ -220,16 +397,39 @@ export struct StatsTabContent {
                     .borderRadius(5)
                     .backgroundColor(getCategoryMeta(rec.category).color)
 
-                  Column({ space: 2 }) {
-                    Text(rec.taskTitle)
-                      .fontSize(14)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor($r('app.color.text_primary'))
-                      .maxLines(1)
-                      .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    Text(`${rec.dateKey} · ${formatTimeHM(rec.completedAt)} · ${getCategoryMeta(rec.category).label}`)
+                  Column({ space: 3 }) {
+                    Row({ space: 6 }) {
+                      Text(rec.taskTitle)
+                        .fontSize(14)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor($r('app.color.text_primary'))
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        .layoutWeight(1)
+
+                      if (rec.moodTag && rec.moodTag !== FocusMoodTag.NONE && getMoodMeta(rec.moodTag)) {
+                        Text(getMoodMeta(rec.moodTag)!.label)
+                          .fontSize(10)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(getMoodMeta(rec.moodTag)!.color)
+                          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                          .borderRadius(8)
+                          .backgroundColor(getMoodMeta(rec.moodTag)!.softBg)
+                      }
+                    }
+                    .width('100%')
+
+                    Text(`${rec.dateKey} · ${formatTimeHM(rec.completedAt)} · ${getCategoryMeta(rec.category).label}${rec.interruptions && rec.interruptions > 0 ? ` · 中断 ${rec.interruptions} 次` : ''}`)
                       .fontSize(11)
                       .fontColor($r('app.color.text_tertiary'))
+
+                    if (rec.reflectionNote && rec.reflectionNote.length > 0) {
+                      Text(rec.reflectionNote)
+                        .fontSize(12)
+                        .fontColor($r('app.color.text_secondary'))
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    }
                   }
                   .alignItems(HorizontalAlign.Start)
                   .layoutWeight(1)
@@ -252,7 +452,7 @@ export struct StatsTabContent {
                     .strokeWidth(0.5)
                 }
               }
-            }, (rec: FocusRecord) => rec.id)
+            }, (rec: FocusRecord) => `${rec.id}_${rec.moodTag || ''}_${rec.reflectionNote || ''}`)
           }
         }
         .width('100%')
