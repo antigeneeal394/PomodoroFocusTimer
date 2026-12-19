@@ -1,6 +1,6 @@
 import {
   formatSeconds,
-  formatTimeHM,
+  formatTimeHMS,
   getClockStyleLabel,
   getPhaseAccentHex,
   getPhaseEndHex,
@@ -47,7 +47,7 @@ struct ImmersivePage {
   @State viewportWidth: number = 360;
   @State burnInOffsetX: number = 0;
   @State burnInOffsetY: number = 0;
-  @State wallClockTime: string = formatTimeHM(Date.now());
+  @State wallClockTime: string = formatTimeHMS(Date.now());
   @State wallClockDate: string = '';
 
   private controller: PomodoroController = PomodoroController.getInstance();
@@ -103,16 +103,23 @@ struct ImmersivePage {
 
   private updateWallClock(): void {
     const now = new Date();
-    this.wallClockTime = formatTimeHM(now.getTime());
-    this.wallClockDate = `${now.getMonth() + 1}月${now.getDate()}日 · ${getWeekdayShort(now)}`;
+    const nextTime = formatTimeHMS(now.getTime());
+    if (nextTime !== this.wallClockTime) {
+      this.wallClockTime = nextTime;
+    }
+    const nextDate = `${now.getMonth() + 1}月${now.getDate()}日 · ${getWeekdayShort(now)}`;
+    if (nextDate !== this.wallClockDate) {
+      this.wallClockDate = nextDate;
+    }
   }
 
   private startCompanionTimers(): void {
     this.stopCompanionTimers();
     this.updateWallClock();
+    // 250ms polling with change guard guarantees crisp second transitions without phase drift
     this.wallClockTimer = setInterval(() => {
       this.updateWallClock();
-    }, 1000);
+    }, 250);
     // OLED anti-burn-in gentle pixel micro-shift every 60 seconds
     this.burnInTimer = setInterval(() => {
       this.burnInIndex = (this.burnInIndex + 1) % this.burnInPoints.length;
@@ -281,11 +288,21 @@ struct ImmersivePage {
     }
   }
 
+  private getTileUnitLabel(partCount: number, idx: number): string {
+    if (partCount > 2) {
+      if (idx === 0) {
+        return '时';
+      }
+      return idx === 1 ? '分' : '秒';
+    }
+    return idx === 0 ? '分' : '秒';
+  }
+
   // Style 1: FLIP (Classic Flip-Clock Frosted Tiles)
   @Builder
   landscapeFlipView() {
     Column({ space: 10 }) {
-      Row({ space: 6 }) {
+      Row({ space: 8 }) {
         Column()
           .width(7)
           .height(7)
@@ -296,6 +313,14 @@ struct ImmersivePage {
           .fontWeight(FontWeight.Medium)
           .fontColor('#B3FFFFFF')
           .letterSpacing(1.2)
+        Text('·')
+          .fontSize(12)
+          .fontColor('#4DFFFFFF')
+        Text(this.wallClockTime)
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#CCFFFFFF')
+          .fontFeature('"tnum" 1')
       }
       .padding({ left: 14, right: 14, top: 4, bottom: 4 })
       .borderRadius(14)
@@ -322,6 +347,12 @@ struct ImmersivePage {
                 .color('#14000000')
                 .strokeWidth(1.5)
                 .width('100%')
+
+              Text(this.getTileUnitLabel(splitClockParts(this.getDisplaySeconds()).length, idx))
+                .fontSize(10)
+                .fontColor('#59FFFFFF')
+                .position({ x: '100%', y: '100%' })
+                .markAnchor({ x: 20, y: 20 })
             }
             .width(this.getTileWidth(splitClockParts(this.getDisplaySeconds()).length))
             .height(this.getTileHeight(splitClockParts(this.getDisplaySeconds()).length))
@@ -346,25 +377,25 @@ struct ImmersivePage {
     .hitTestBehavior(HitTestMode.None)
   }
 
-  // Style 2: DUAL (Left System Wall Clock + Right Focus Timer)
+  // Style 2: DUAL (Left System Wall Clock HH:MM:SS + Right Focus Timer)
   @Builder
   landscapeDualView() {
-    Row({ space: 22 }) {
-      // Left: System Wall Clock & Date
+    Row({ space: 18 }) {
+      // Left: System Wall Clock & Date (precise to seconds)
       Column({ space: 6 }) {
         Text('当前时间')
           .fontSize(12)
           .fontColor('#66FFFFFF')
           .letterSpacing(1.5)
         Text(this.wallClockTime)
-          .fontSize(58)
-          .minFontSize(34)
-          .maxFontSize(58)
+          .fontSize(48)
+          .minFontSize(26)
+          .maxFontSize(48)
           .maxLines(1)
           .fontWeight(FontWeight.Lighter)
-          .fontColor('#CCFFFFFF')
+          .fontColor('#E6FFFFFF')
           .fontFeature('"tnum" 1')
-          .letterSpacing(2)
+          .letterSpacing(1.5)
         Text(this.wallClockDate)
           .fontSize(13)
           .fontColor('#80FFFFFF')
@@ -396,17 +427,18 @@ struct ImmersivePage {
         .backgroundColor('#14FFFFFF')
 
         Text(formatSeconds(this.getDisplaySeconds()))
-          .fontSize(this.getDisplaySeconds() >= 3600 ? 52 : 68)
-          .minFontSize(34)
-          .maxFontSize(68)
+          .fontSize(this.getDisplaySeconds() >= 3600 ? 48 : 62)
+          .minFontSize(28)
+          .maxFontSize(62)
           .maxLines(1)
           .fontWeight(FontWeight.Medium)
           .fontColor('#FFFFFFFF')
           .fontFeature('"tnum" 1')
-          .letterSpacing(2)
+          .letterSpacing(1.5)
 
         Progress({ value: this.getProgressPercent(), total: 100, type: ProgressType.Linear })
-          .width(180)
+          .width('78%')
+          .constraintSize({ maxWidth: 190 })
           .height(4)
           .color(getPhaseAccentHex(this.getCurrentPhase()))
           .backgroundColor('#1AFFFFFF')
@@ -420,8 +452,8 @@ struct ImmersivePage {
       .alignItems(HorizontalAlign.Center)
       .layoutWeight(1)
     }
-    .width('88%')
-    .padding({ left: 20, right: 20, top: 20, bottom: 20 })
+    .width('90%')
+    .padding({ left: 18, right: 18, top: 20, bottom: 20 })
     .borderRadius(28)
     .backgroundColor('#0DFFFFFF')
     .border({ width: 0.8, color: '#1AFFFFFF' })
@@ -434,12 +466,13 @@ struct ImmersivePage {
   landscapeAuroraView() {
     Column({ space: 12 }) {
       Text(this.getCurrentPhase() === TimerPhase.COUNT_UP
-        ? 'AURORA · 正计时心流'
-        : `AURORA · ${getPhaseLabel(this.getCurrentPhase())}`)
+        ? `AURORA · 正计时心流 · ${this.wallClockTime}`
+        : `AURORA · ${getPhaseLabel(this.getCurrentPhase())} · ${this.wallClockTime}`)
         .fontSize(12)
         .fontWeight(FontWeight.Medium)
         .fontColor(getPhaseEndHex(this.getCurrentPhase()))
-        .letterSpacing(2.5)
+        .fontFeature('"tnum" 1')
+        .letterSpacing(2)
 
       Text(formatSeconds(this.getDisplaySeconds()))
         .fontSize(this.getDisplaySeconds() >= 3600 ? 74 : 98)

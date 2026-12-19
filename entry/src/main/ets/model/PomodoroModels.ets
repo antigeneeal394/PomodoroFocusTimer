@@ -628,6 +628,17 @@ export function formatTimeHM(timestampMs: number): string {
   return `${hStr}:${mStr}`;
 }
 
+export function formatTimeHMS(timestampMs: number): string {
+  const d = new Date(timestampMs);
+  const h = d.getHours();
+  const m = d.getMinutes();
+  const s = d.getSeconds();
+  const hStr = h < 10 ? `0${h}` : `${h}`;
+  const mStr = m < 10 ? `0${m}` : `${m}`;
+  const sStr = s < 10 ? `0${s}` : `${s}`;
+  return `${hStr}:${mStr}:${sStr}`;
+}
+
 export function materializeDemoSeed(seed: DemoSeedPayload, nowDate: Date): MaterializedDemoData {
   const nowMs = nowDate.getTime();
   const todayKey = formatDateKey(nowDate);
