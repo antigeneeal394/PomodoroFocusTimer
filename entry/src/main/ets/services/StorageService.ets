@@ -1,34 +1,66 @@
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import BuildProfile from 'BuildProfile';
 import {
+  AmbientSoundId,
   createDefaultSettings,
-  createStarterTasks,
+  DemoSeedPayload,
   FocusRecord,
   FocusTask,
+  LandscapeClockMode,
+  MaterializedDemoData,
+  materializeDemoSeed,
+  normalizePhase,
   PersistedTimerState,
   TimerPhase,
   TimerSettings,
   WidgetPayload
 } from '../model/PomodoroModels';
+import { stripDemoRecords, stripDemoTasks } from '../model/PomodoroAnalytics';
 
 const DOMAIN = 0x0001;
 const TAG = 'StorageService';
 
 export const PREF_STORE_NAME = 'pomodoro_focus_store';
-const KEY_SETTINGS = 'timer_settings_v1';
+const KEY_SETTINGS = 'timer_settings_v2';
+const KEY_SETTINGS_LEGACY = 'timer_settings_v1';
 const KEY_TASKS = 'focus_tasks_v1';
 const KEY_RECORDS = 'focus_records_v1';
-const KEY_TIMER_STATE = 'timer_state_v1';
+const KEY_TIMER_STATE = 'timer_state_v2';
 const KEY_FORM_IDS = 'widget_form_ids_v1';
 const KEY_WIDGET_PAYLOAD = 'widget_payload_v1';
-const KEY_INITIALIZED = 'app_initialized_v1';
+const KEY_DEMO_SEEDED = 'demo_seeded_v1';
+
+interface LegacyTimerSettings {
+  focusMinutes?: number;
+  breakMinutes?: number;
+  shortBreakMinutes?: number;
+  autoStartBreak?: boolean;
+  autoStartFocus?: boolean;
+  soundEnabled?: boolean;
+  vibrationEnabled?: boolean;
+  keepScreenOn?: boolean;
+  pauseSoundWithTimer?: boolean;
+  reminderEnabled?: boolean;
+  liveViewEnabled?: boolean;
+  dndEnabled?: boolean;
+  dndHideStatusBar?: boolean;
+  dndMuteInteractiveFeedback?: boolean;
+  landscapeClockEnabled?: boolean;
+  landscapeClockMode?: LandscapeClockMode;
+  selectedSound?: AmbientSoundId;
+  soundVolume?: number;
+}
 
 export class StorageService {
   private pref: preferences.Preferences | null = null;
+  private context: common.Context | null = null;
   private memoryFallback: Map<string, string> = new Map();
 
   init(context: common.Context): void {
+    this.context = context;
     try {
       this.pref = preferences.getPreferencesSync(context, { name: PREF_STORE_NAME });
       hilog.info(DOMAIN, TAG, 'Preferences initialized');
@@ -36,6 +68,10 @@ export class StorageService {
       hilog.warn(DOMAIN, TAG, `Preferences init fallback to memory: ${JSON.stringify(err)}`);
       this.pref = null;
     }
+  }
+
+  isDebugBuild(): boolean {
+    return BuildProfile.DEBUG;
   }
 
   private readString(key: string, defaultVal: string): string {
@@ -68,18 +104,19 @@ export class StorageService {
   }
 
   loadSettings(): TimerSettings {
-    const raw = this.readString(KEY_SETTINGS, '');
+    const raw = this.readString(KEY_SETTINGS, '') || this.readString(KEY_SETTINGS_LEGACY, '');
     const defaults = createDefaultSettings();
     if (!raw) {
       return defaults;
     }
     try {
-      const parsed = JSON.parse(raw) as Partial<TimerSettings>;
+      const parsed = JSON.parse(raw) as LegacyTimerSettings;
+      const migratedBreak = typeof parsed.breakMinutes === 'number'
+        ? parsed.breakMinutes
+        : (typeof parsed.shortBreakMinutes === 'number' ? parsed.shortBreakMinutes : defaults.breakMinutes);
       return {
         focusMinutes: typeof parsed.focusMinutes === 'number' ? parsed.focusMinutes : defaults.focusMinutes,
-        shortBreakMinutes: typeof parsed.shortBreakMinutes === 'number' ? parsed.shortBreakMinutes : defaults.shortBreakMinutes,
-        longBreakMinutes: typeof parsed.longBreakMinutes === 'number' ? parsed.longBreakMinutes : defaults.longBreakMinutes,
-        longBreakInterval: typeof parsed.longBreakInterval === 'number' ? parsed.longBreakInterval : defaults.longBreakInterval,
+        breakMinutes: migratedBreak,
         autoStartBreak: typeof parsed.autoStartBreak === 'boolean' ? parsed.autoStartBreak : defaults.autoStartBreak,
         autoStartFocus: typeof parsed.autoStartFocus === 'boolean' ? parsed.autoStartFocus : defaults.autoStartFocus,
         soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : defaults.soundEnabled,
@@ -93,6 +130,12 @@ export class StorageService {
         dndMuteInteractiveFeedback: typeof parsed.dndMuteInteractiveFeedback === 'boolean'
           ? parsed.dndMuteInteractiveFeedback
           : defaults.dndMuteInteractiveFeedback,
+        landscapeClockEnabled: typeof parsed.landscapeClockEnabled === 'boolean'
+          ? parsed.landscapeClockEnabled
+          : defaults.landscapeClockEnabled,
+        landscapeClockMode: parsed.landscapeClockMode === LandscapeClockMode.COUNT_UP
+          ? LandscapeClockMode.COUNT_UP
+          : LandscapeClockMode.COUNTDOWN,
         selectedSound: parsed.selectedSound !== undefined ? parsed.selectedSound : defaults.selectedSound,
         soundVolume: typeof parsed.soundVolume === 'number' ? parsed.soundVolume : defaults.soundVolume
       };
@@ -106,21 +149,52 @@ export class StorageService {
     this.writeString(KEY_SETTINGS, JSON.stringify(settings));
   }
 
-  loadTasks(): FocusTask[] {
-    const initialized = this.readString(KEY_INITIALIZED, '');
-    const raw = this.readString(KEY_TASKS, '');
-    if (!initialized && !raw) {
-      const starters = createStarterTasks();
-      this.writeString(KEY_INITIALIZED, '1');
-      this.saveTasks(starters);
-      return starters;
+  loadDemoSeedFromRawfile(): MaterializedDemoData | null {
+    // Only available in Debug builds; Release packaging physically strips demo_seed.json
+    if (!BuildProfile.DEBUG) {
+      return null;
     }
+    try {
+      if (this.context) {
+        const bytes: Uint8Array = this.context.resourceManager.getRawFileContentSync('demo_seed.json');
+        const decoder = util.TextDecoder.create('utf-8');
+        const jsonText = decoder.decodeToString(bytes);
+        const parsed = JSON.parse(jsonText) as DemoSeedPayload;
+        return materializeDemoSeed(parsed, new Date());
+      }
+    } catch (err) {
+      hilog.debug(DOMAIN, TAG, `demo_seed.json unavailable in rawfile: ${JSON.stringify(err)}`);
+    }
+    return null;
+  }
+
+  hasSeededDemoBefore(): boolean {
+    return this.readString(KEY_DEMO_SEEDED, '') === '1';
+  }
+
+  markDemoSeeded(): void {
+    this.writeString(KEY_DEMO_SEEDED, '1');
+  }
+
+  loadTasks(): FocusTask[] {
+    const raw = this.readString(KEY_TASKS, '');
     if (!raw) {
       return [];
     }
     try {
       const parsed = JSON.parse(raw) as FocusTask[];
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      // In Release builds, automatically purge any leftover demo tasks
+      if (!BuildProfile.DEBUG) {
+        const cleaned = stripDemoTasks(parsed);
+        if (cleaned.length !== parsed.length) {
+          this.saveTasks(cleaned);
+        }
+        return cleaned;
+      }
+      return parsed;
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `parse tasks failed: ${JSON.stringify(err)}`);
       return [];
@@ -128,7 +202,6 @@ export class StorageService {
   }
 
   saveTasks(tasks: FocusTask[]): void {
-    this.writeString(KEY_INITIALIZED, '1');
     this.writeString(KEY_TASKS, JSON.stringify(tasks));
   }
 
@@ -139,7 +212,18 @@ export class StorageService {
     }
     try {
       const parsed = JSON.parse(raw) as FocusRecord[];
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      // In Release builds, automatically purge any leftover demo records
+      if (!BuildProfile.DEBUG) {
+        const cleaned = stripDemoRecords(parsed);
+        if (cleaned.length !== parsed.length) {
+          this.saveRecords(cleaned);
+        }
+        return cleaned;
+      }
+      return parsed;
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `parse records failed: ${JSON.stringify(err)}`);
       return [];
@@ -157,7 +241,8 @@ export class StorageService {
       remainingSeconds: defaultFocusMinutes * 60,
       totalSeconds: defaultFocusMinutes * 60,
       targetEndTimeMs: 0,
-      completedCyclesInSet: 0,
+      elapsedSeconds: 0,
+      countUpStartTimeMs: 0,
       activeTaskId: ''
     };
     const raw = this.readString(KEY_TIMER_STATE, '');
@@ -166,13 +251,15 @@ export class StorageService {
     }
     try {
       const parsed = JSON.parse(raw) as Partial<PersistedTimerState>;
+      const normalized = typeof parsed.phase === 'string' ? normalizePhase(parsed.phase) : fallback.phase;
       return {
-        phase: parsed.phase !== undefined ? parsed.phase : fallback.phase,
+        phase: normalized,
         isRunning: typeof parsed.isRunning === 'boolean' ? parsed.isRunning : false,
         remainingSeconds: typeof parsed.remainingSeconds === 'number' ? parsed.remainingSeconds : fallback.remainingSeconds,
         totalSeconds: typeof parsed.totalSeconds === 'number' ? parsed.totalSeconds : fallback.totalSeconds,
         targetEndTimeMs: typeof parsed.targetEndTimeMs === 'number' ? parsed.targetEndTimeMs : 0,
-        completedCyclesInSet: typeof parsed.completedCyclesInSet === 'number' ? parsed.completedCyclesInSet : 0,
+        elapsedSeconds: typeof parsed.elapsedSeconds === 'number' ? parsed.elapsedSeconds : 0,
+        countUpStartTimeMs: typeof parsed.countUpStartTimeMs === 'number' ? parsed.countUpStartTimeMs : 0,
         activeTaskId: typeof parsed.activeTaskId === 'string' ? parsed.activeTaskId : ''
       };
     } catch (err) {

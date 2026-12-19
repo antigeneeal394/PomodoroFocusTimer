@@ -58,7 +58,7 @@ export class LiveViewService {
 
   async startOrUpdate(
     phase: TimerPhase,
-    remainingSeconds: number,
+    displaySeconds: number,
     totalSeconds: number,
     isRunning: boolean,
     taskTitle: string
@@ -71,11 +71,14 @@ export class LiveViewService {
       }
 
       this.sequence += 1;
-      const elapsed = Math.max(0, totalSeconds - remainingSeconds);
-      const progress = totalSeconds > 0 ? Math.min(100, Math.max(0, Math.round((elapsed / totalSeconds) * 100))) : 0;
+      const isCountdown = phase !== TimerPhase.COUNT_UP;
+      const progress = isCountdown
+        ? (totalSeconds > 0 ? Math.min(100, Math.max(0, Math.round(((totalSeconds - displaySeconds) / totalSeconds) * 100))) : 0)
+        : Math.min(100, Math.round(((displaySeconds % 3600) / 3600) * 100));
       const accentArgb = this.buildArgbColor(getPhaseAccentHex(phase));
       const phaseTitle = isRunning ? getPhaseLabel(phase) : `${getPhaseLabel(phase)} · 已暂停`;
-      const subtitleText = taskTitle ? `${taskTitle} · 剩余 ` : '剩余时间 ';
+      const timePrefix = isCountdown ? '剩余 ' : '已计时 ';
+      const subtitleText = taskTitle ? `${taskTitle} · ${timePrefix}` : timePrefix;
       const clickAction = await this.buildClickWantAgent();
 
       const progressLayout: liveViewManager.ProgressLayout = {
@@ -86,14 +89,15 @@ export class LiveViewService {
         lineType: liveViewManager.LineType.LINE_TYPE_NORMAL_SOLID_LINE
       };
 
+      const capsuleLabel = phase === TimerPhase.BREAK ? '休息' : (phase === TimerPhase.COUNT_UP ? '正计时' : '专注');
       const capsule: liveViewManager.TimerCapsule = {
         type: liveViewManager.CapsuleType.CAPSULE_TYPE_TIMER,
         status: 1,
         icon: 'liveview_tomato.png',
         backgroundColor: accentArgb,
-        content: phase === TimerPhase.FOCUS ? '专注' : '休息',
-        time: Math.max(0, remainingSeconds) * 1000,
-        isCountdown: true,
+        content: capsuleLabel,
+        time: Math.max(0, displaySeconds) * 1000,
+        isCountdown: isCountdown,
         isPaused: !isRunning
       };
 
@@ -103,8 +107,8 @@ export class LiveViewService {
         sequence: this.sequence,
         isMute: true,
         timer: {
-          time: Math.max(0, remainingSeconds) * 1000,
-          isCountdown: true,
+          time: Math.max(0, displaySeconds) * 1000,
+          isCountdown: isCountdown,
           isPaused: !isRunning
         },
         liveViewData: {

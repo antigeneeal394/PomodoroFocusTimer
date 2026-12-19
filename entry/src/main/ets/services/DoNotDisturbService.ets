@@ -97,6 +97,7 @@ export class DoNotDisturbService {
     active: boolean,
     hideStatusBar: boolean,
     isInImmersivePage: boolean,
+    preferLandscape: boolean,
     win: window.Window | null
   ): void {
     this.isDndActive = active;
@@ -106,11 +107,18 @@ export class DoNotDisturbService {
     try {
       if (isInImmersivePage) {
         win.setWindowSystemBarEnable([]).catch(() => {});
-      } else if (active && hideStatusBar) {
-        // Hide top status bar during active Focus DND to block notification icons/banners
-        win.setWindowSystemBarEnable(['navigation']).catch(() => {});
+        const targetOrientation = preferLandscape
+          ? window.Orientation.AUTO_ROTATION_LANDSCAPE
+          : window.Orientation.PORTRAIT;
+        win.setPreferredOrientation(targetOrientation).catch(() => {});
       } else {
-        win.setWindowSystemBarEnable(['status', 'navigation']).catch(() => {});
+        win.setPreferredOrientation(window.Orientation.PORTRAIT).catch(() => {});
+        if (active && hideStatusBar) {
+          // Hide top status bar during active Focus DND to block notification icons/banners
+          win.setWindowSystemBarEnable(['navigation']).catch(() => {});
+        } else {
+          win.setWindowSystemBarEnable(['status', 'navigation']).catch(() => {});
+        }
       }
     } catch (err) {
       hilog.debug(DOMAIN, TAG, `applyWindowDndState skipped: ${JSON.stringify(err)}`);

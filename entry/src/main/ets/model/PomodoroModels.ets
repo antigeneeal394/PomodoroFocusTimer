@@ -1,7 +1,12 @@
 export enum TimerPhase {
   FOCUS = 'focus',
-  SHORT_BREAK = 'short_break',
-  LONG_BREAK = 'long_break'
+  BREAK = 'break',
+  COUNT_UP = 'count_up'
+}
+
+export enum LandscapeClockMode {
+  COUNTDOWN = 'countdown',
+  COUNT_UP = 'count_up'
 }
 
 export enum AmbientSoundId {
@@ -23,9 +28,7 @@ export enum TaskCategory {
 
 export interface TimerSettings {
   focusMinutes: number;
-  shortBreakMinutes: number;
-  longBreakMinutes: number;
-  longBreakInterval: number;
+  breakMinutes: number;
   autoStartBreak: boolean;
   autoStartFocus: boolean;
   soundEnabled: boolean;
@@ -37,6 +40,8 @@ export interface TimerSettings {
   dndEnabled: boolean;
   dndHideStatusBar: boolean;
   dndMuteInteractiveFeedback: boolean;
+  landscapeClockEnabled: boolean;
+  landscapeClockMode: LandscapeClockMode;
   selectedSound: AmbientSoundId;
   soundVolume: number;
 }
@@ -50,6 +55,7 @@ export interface FocusTask {
   completedPomodoros: number;
   isCompleted: boolean;
   createdAt: number;
+  isDemo?: boolean;
 }
 
 export interface FocusRecord {
@@ -60,6 +66,7 @@ export interface FocusRecord {
   durationMinutes: number;
   completedAt: number;
   dateKey: string;
+  isDemo?: boolean;
 }
 
 export interface PersistedTimerState {
@@ -68,7 +75,8 @@ export interface PersistedTimerState {
   remainingSeconds: number;
   totalSeconds: number;
   targetEndTimeMs: number;
-  completedCyclesInSet: number;
+  elapsedSeconds: number;
+  countUpStartTimeMs: number;
   activeTaskId: string;
 }
 
@@ -116,6 +124,33 @@ export interface WidgetPayload {
   todayMinutes: number;
   accentHex: string;
   updatedAt: string;
+}
+
+export interface DemoTaskSeed {
+  id: string;
+  title: string;
+  note: string;
+  category: string;
+  estimatedPomodoros: number;
+  completedPomodoros: number;
+  isCompleted: boolean;
+  hoursAgo: number;
+}
+
+export interface DemoRecordSeed {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  category: string;
+  durationMinutes: number;
+  daysAgo: number;
+  hour: number;
+  minute: number;
+}
+
+export interface DemoSeedPayload {
+  tasks: DemoTaskSeed[];
+  records: DemoRecordSeed[];
 }
 
 export const AMBIENT_SOUNDS: AmbientSoundOption[] = [
@@ -174,9 +209,7 @@ export const CATEGORY_LIST: CategoryMeta[] = [
 export function createDefaultSettings(): TimerSettings {
   return {
     focusMinutes: 25,
-    shortBreakMinutes: 5,
-    longBreakMinutes: 15,
-    longBreakInterval: 4,
+    breakMinutes: 5,
     autoStartBreak: false,
     autoStartFocus: false,
     soundEnabled: true,
@@ -188,6 +221,8 @@ export function createDefaultSettings(): TimerSettings {
     dndEnabled: true,
     dndHideStatusBar: true,
     dndMuteInteractiveFeedback: true,
+    landscapeClockEnabled: false,
+    landscapeClockMode: LandscapeClockMode.COUNTDOWN,
     selectedSound: AmbientSoundId.NONE,
     soundVolume: 0.65
   };
@@ -196,9 +231,7 @@ export function createDefaultSettings(): TimerSettings {
 export function cloneSettings(src: TimerSettings): TimerSettings {
   return {
     focusMinutes: src.focusMinutes,
-    shortBreakMinutes: src.shortBreakMinutes,
-    longBreakMinutes: src.longBreakMinutes,
-    longBreakInterval: src.longBreakInterval,
+    breakMinutes: src.breakMinutes,
     autoStartBreak: src.autoStartBreak,
     autoStartFocus: src.autoStartFocus,
     soundEnabled: src.soundEnabled,
@@ -210,45 +243,37 @@ export function cloneSettings(src: TimerSettings): TimerSettings {
     dndEnabled: src.dndEnabled,
     dndHideStatusBar: src.dndHideStatusBar,
     dndMuteInteractiveFeedback: src.dndMuteInteractiveFeedback,
+    landscapeClockEnabled: src.landscapeClockEnabled,
+    landscapeClockMode: src.landscapeClockMode,
     selectedSound: src.selectedSound,
     soundVolume: src.soundVolume
   };
 }
 
-export function createStarterTasks(): FocusTask[] {
-  const now = Date.now();
-  return [
-    {
-      id: 'task_welcome_1',
-      title: '完成今日核心工作规划',
-      note: '拆解最重要的 3 件事项并排定优先级',
-      category: TaskCategory.WORK,
-      estimatedPomodoros: 3,
-      completedPomodoros: 1,
-      isCompleted: false,
-      createdAt: now - 3600000
-    },
-    {
-      id: 'task_welcome_2',
-      title: '深度阅读 30 分钟',
-      note: '放下手机，保持连续心流状态',
-      category: TaskCategory.READING,
-      estimatedPomodoros: 2,
-      completedPomodoros: 0,
-      isCompleted: false,
-      createdAt: now - 1800000
-    },
-    {
-      id: 'task_welcome_3',
-      title: '学习 ArkTS 与鸿蒙动效设计',
-      note: '整理笔记并编写示例页面',
-      category: TaskCategory.STUDY,
-      estimatedPomodoros: 4,
-      completedPomodoros: 0,
-      isCompleted: false,
-      createdAt: now - 600000
-    }
-  ];
+export function normalizeCategory(raw: string): TaskCategory {
+  if (raw === TaskCategory.STUDY) {
+    return TaskCategory.STUDY;
+  }
+  if (raw === TaskCategory.READING) {
+    return TaskCategory.READING;
+  }
+  if (raw === TaskCategory.CREATION) {
+    return TaskCategory.CREATION;
+  }
+  if (raw === TaskCategory.FITNESS) {
+    return TaskCategory.FITNESS;
+  }
+  return TaskCategory.WORK;
+}
+
+export function normalizePhase(raw: string): TimerPhase {
+  if (raw === TimerPhase.BREAK || raw === 'short_break' || raw === 'long_break') {
+    return TimerPhase.BREAK;
+  }
+  if (raw === TimerPhase.COUNT_UP) {
+    return TimerPhase.COUNT_UP;
+  }
+  return TimerPhase.FOCUS;
 }
 
 export function getCategoryMeta(category: TaskCategory): CategoryMeta {
@@ -270,40 +295,40 @@ export function getAmbientSoundOption(id: AmbientSoundId): AmbientSoundOption {
 }
 
 export function getPhaseLabel(phase: TimerPhase): string {
-  if (phase === TimerPhase.SHORT_BREAK) {
-    return '短休息';
+  if (phase === TimerPhase.BREAK) {
+    return '休息中';
   }
-  if (phase === TimerPhase.LONG_BREAK) {
-    return '长休息';
+  if (phase === TimerPhase.COUNT_UP) {
+    return '正计时';
   }
   return '专注中';
 }
 
 export function getPhaseTabLabel(phase: TimerPhase): string {
-  if (phase === TimerPhase.SHORT_BREAK) {
-    return '短休';
+  if (phase === TimerPhase.BREAK) {
+    return '休息';
   }
-  if (phase === TimerPhase.LONG_BREAK) {
-    return '长休';
+  if (phase === TimerPhase.COUNT_UP) {
+    return '正计时';
   }
   return '专注';
 }
 
 export function getPhaseAccentHex(phase: TimerPhase): string {
-  if (phase === TimerPhase.SHORT_BREAK) {
+  if (phase === TimerPhase.BREAK) {
     return '#1A9E86';
   }
-  if (phase === TimerPhase.LONG_BREAK) {
+  if (phase === TimerPhase.COUNT_UP) {
     return '#316CE6';
   }
   return '#E54D3C';
 }
 
 export function getPhaseEndHex(phase: TimerPhase): string {
-  if (phase === TimerPhase.SHORT_BREAK) {
+  if (phase === TimerPhase.BREAK) {
     return '#42CCA8';
   }
-  if (phase === TimerPhase.LONG_BREAK) {
+  if (phase === TimerPhase.COUNT_UP) {
     return '#659BFF';
   }
   return '#FF7E5F';
@@ -311,11 +336,29 @@ export function getPhaseEndHex(phase: TimerPhase): string {
 
 export function formatSeconds(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
-  const mins = Math.floor(safe / 60);
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
   const secs = safe % 60;
   const mStr = mins < 10 ? `0${mins}` : `${mins}`;
   const sStr = secs < 10 ? `0${secs}` : `${secs}`;
+  if (hours > 0) {
+    return `${hours}:${mStr}:${sStr}`;
+  }
   return `${mStr}:${sStr}`;
+}
+
+export function splitClockParts(totalSeconds: number): string[] {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const mStr = mins < 10 ? `0${mins}` : `${mins}`;
+  const sStr = secs < 10 ? `0${secs}` : `${secs}`;
+  if (hours > 0) {
+    const hStr = hours < 10 ? `0${hours}` : `${hours}`;
+    return [hStr, mStr, sStr];
+  }
+  return [mStr, sStr];
 }
 
 export function formatMinutesReadable(totalMinutes: number): string {
@@ -363,4 +406,49 @@ export function formatTimeHM(timestampMs: number): string {
   const hStr = h < 10 ? `0${h}` : `${h}`;
   const mStr = m < 10 ? `0${m}` : `${m}`;
   return `${hStr}:${mStr}`;
+}
+
+export function materializeDemoSeed(seed: DemoSeedPayload, nowDate: Date): MaterializedDemoData {
+  const nowMs = nowDate.getTime();
+  const tasks: FocusTask[] = [];
+  for (let i = 0; i < seed.tasks.length; i++) {
+    const item = seed.tasks[i];
+    tasks.push({
+      id: item.id,
+      title: item.title,
+      note: item.note,
+      category: normalizeCategory(item.category),
+      estimatedPomodoros: item.estimatedPomodoros,
+      completedPomodoros: item.completedPomodoros,
+      isCompleted: item.isCompleted,
+      createdAt: Math.round(nowMs - item.hoursAgo * 3600000),
+      isDemo: true
+    });
+  }
+
+  const records: FocusRecord[] = [];
+  for (let i = 0; i < seed.records.length; i++) {
+    const rec = seed.records[i];
+    const d = new Date(nowDate.getTime());
+    d.setDate(d.getDate() - rec.daysAgo);
+    d.setHours(rec.hour, rec.minute, 0, 0);
+    records.push({
+      id: rec.id,
+      taskId: rec.taskId,
+      taskTitle: rec.taskTitle,
+      category: normalizeCategory(rec.category),
+      durationMinutes: rec.durationMinutes,
+      completedAt: d.getTime(),
+      dateKey: formatDateKey(d),
+      isDemo: true
+    });
+  }
+
+  records.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
+  return { tasks, records };
+}
+
+export interface MaterializedDemoData {
+  tasks: FocusTask[];
+  records: FocusRecord[];
 }

@@ -1,5 +1,5 @@
-import { cloneSettings, TimerSettings } from '../model/PomodoroModels';
-import { stepFocusMinutesValue } from '../model/PomodoroAnalytics';
+import { cloneSettings, LandscapeClockMode, TimerSettings } from '../model/PomodoroModels';
+import { stepBreakMinutesValue, stepFocusMinutesValue } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
 @Component
@@ -14,6 +14,8 @@ export struct SettingsTabContent {
   @StorageProp(StoreKeys.DND_ENABLED) dndEnabled: boolean = true;
   @StorageProp(StoreKeys.DND_ACTIVE) dndActive: boolean = false;
   @StorageProp(StoreKeys.DND_RINGER_STATUS) dndRingerStatus: string = '未检测';
+  @StorageProp(StoreKeys.IS_DEBUG_BUILD) isDebugBuild: boolean = false;
+  @StorageProp(StoreKeys.HAS_DEMO_DATA) hasDemoData: boolean = false;
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
@@ -127,7 +129,7 @@ export struct SettingsTabContent {
         // Header
         Column({ space: 3 }) {
           Text('偏好设置')
-            .fontSize(26)
+            .fontSize(24)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
           Text(`外观自动适配系统（当前：${this.isDark ? '深色模式' : '浅色模式'}）`)
@@ -138,7 +140,7 @@ export struct SettingsTabContent {
         .width('100%')
         .padding({ top: this.topSafeVp + 8 })
 
-        // Section 1: Duration Settings
+        // Section 1: Duration Settings (Unified Focus + Break)
         Column() {
           Text('时长与节奏')
             .fontSize(13)
@@ -148,7 +150,7 @@ export struct SettingsTabContent {
             .padding({ bottom: 4 })
 
           this.stepperRow(
-            '单次专注时长',
+            '专注时长',
             '推荐 25 ~ 45 分钟保持高效心流',
             `${this.currentSettings().focusMinutes} 分钟`,
             () => {
@@ -165,51 +167,17 @@ export struct SettingsTabContent {
           )
 
           this.stepperRow(
-            '短休息时长',
-            '每个番茄后放松双眼与肩颈',
-            `${this.currentSettings().shortBreakMinutes} 分钟`,
+            '休息时长',
+            '专注结束后的统一恢复休息时长',
+            `${this.currentSettings().breakMinutes} 分钟`,
             () => {
               this.patchSettings((d: TimerSettings) => {
-                d.shortBreakMinutes = Math.max(1, d.shortBreakMinutes - 1);
+                d.breakMinutes = stepBreakMinutesValue(d.breakMinutes, false);
               });
             },
             () => {
               this.patchSettings((d: TimerSettings) => {
-                d.shortBreakMinutes = Math.min(30, d.shortBreakMinutes + 1);
-              });
-            },
-            true
-          )
-
-          this.stepperRow(
-            '长休息时长',
-            '完成一组循环后的深度恢复',
-            `${this.currentSettings().longBreakMinutes} 分钟`,
-            () => {
-              this.patchSettings((d: TimerSettings) => {
-                d.longBreakMinutes = Math.max(5, d.longBreakMinutes - 5);
-              });
-            },
-            () => {
-              this.patchSettings((d: TimerSettings) => {
-                d.longBreakMinutes = Math.min(60, d.longBreakMinutes + 5);
-              });
-            },
-            true
-          )
-
-          this.stepperRow(
-            '长休息间隔',
-            '每完成多少个番茄触发长休息',
-            `${this.currentSettings().longBreakInterval} 轮`,
-            () => {
-              this.patchSettings((d: TimerSettings) => {
-                d.longBreakInterval = Math.max(2, d.longBreakInterval - 1);
-              });
-            },
-            () => {
-              this.patchSettings((d: TimerSettings) => {
-                d.longBreakInterval = Math.min(8, d.longBreakInterval + 1);
+                d.breakMinutes = stepBreakMinutesValue(d.breakMinutes, true);
               });
             },
             false
@@ -217,6 +185,109 @@ export struct SettingsTabContent {
         }
         .width('100%')
         .padding({ left: 18, right: 18, top: 16, bottom: 8 })
+        .borderRadius(24)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+        // Section 1.5: Landscape Desk Clock (Countdown or Count-Up)
+        Column() {
+          Row() {
+            Text('横屏专注时钟')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+            Blank()
+            Text(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP ? '正计时模式' : '倒计时模式')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#316CE6')
+          }
+          .width('100%')
+          .padding({ bottom: 4 })
+
+          this.toggleRow(
+            '默认以横屏进入全屏时钟',
+            '点击专注页全屏按钮时自动切换横屏翻页大钟',
+            this.currentSettings().landscapeClockEnabled,
+            (val: boolean) => {
+              if (val !== this.controller.getSettings().landscapeClockEnabled) {
+                this.patchSettings((d: TimerSettings) => { d.landscapeClockEnabled = val; });
+              }
+            },
+            true
+          )
+
+          // Mode Selector: Countdown vs Count-Up
+          Column({ space: 8 }) {
+            Row() {
+              Text('横屏默认计时方式')
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+              Blank()
+            }
+            .width('100%')
+
+            Row({ space: 6 }) {
+              Button('倒计时')
+                .layoutWeight(1)
+                .height(34)
+                .fontSize(13)
+                .fontWeight(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNTDOWN
+                  ? FontWeight.Medium : FontWeight.Regular)
+                .fontColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNTDOWN
+                  ? '#FFFFFF' : $r('app.color.text_secondary'))
+                .backgroundColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNTDOWN
+                  ? '#E54D3C' : $r('app.color.surface_pill'))
+                .borderRadius(17)
+                .onClick(() => {
+                  this.patchSettings((d: TimerSettings) => {
+                    d.landscapeClockMode = LandscapeClockMode.COUNTDOWN;
+                  });
+                })
+
+              Button('正计时')
+                .layoutWeight(1)
+                .height(34)
+                .fontSize(13)
+                .fontWeight(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP
+                  ? FontWeight.Medium : FontWeight.Regular)
+                .fontColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP
+                  ? '#FFFFFF' : $r('app.color.text_secondary'))
+                .backgroundColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP
+                  ? '#316CE6' : $r('app.color.surface_pill'))
+                .borderRadius(17)
+                .onClick(() => {
+                  this.patchSettings((d: TimerSettings) => {
+                    d.landscapeClockMode = LandscapeClockMode.COUNT_UP;
+                  });
+                })
+            }
+            .width('100%')
+
+            Button('立即开启横屏时钟')
+              .width('100%')
+              .height(40)
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#316CE6')
+              .backgroundColor('#1A316CE6')
+              .borderRadius(20)
+              .margin({ top: 4 })
+              .onClick(() => {
+                this.controller.prepareLandscapeClockEntry();
+                this.getUIContext().getRouter().pushUrl({
+                  url: 'pages/ImmersivePage',
+                  params: { forceLandscape: true }
+                }).catch(() => {});
+              })
+          }
+          .width('100%')
+          .padding({ top: 10, bottom: 10 })
+        }
+        .width('100%')
+        .padding({ left: 18, right: 18, top: 16, bottom: 10 })
         .borderRadius(24)
         .backgroundColor($r('app.color.surface_card'))
         .backgroundBlurStyle(BlurStyle.Thin)
@@ -257,7 +328,7 @@ export struct SettingsTabContent {
 
           this.toggleRow(
             '自动开始休息',
-            '专注结束后自动启动倒计时休息',
+            '专注结束后自动启动休息倒计时',
             this.currentSettings().autoStartBreak,
             (val: boolean) => {
               if (val !== this.controller.getSettings().autoStartBreak) {
@@ -281,7 +352,7 @@ export struct SettingsTabContent {
 
           this.toggleRow(
             '专注时屏幕常亮',
-            '倒计时运行期间避免自动息屏',
+            '倒计时或正计时运行期间避免自动息屏',
             this.currentSettings().keepScreenOn,
             (val: boolean) => {
               if (val !== this.controller.getSettings().keepScreenOn) {
@@ -328,7 +399,7 @@ export struct SettingsTabContent {
 
           this.toggleRow(
             '使用时自动启动免打扰',
-            '开始专注倒计时后自动开启，暂停或休息自动恢复',
+            '开始专注或正计时后自动开启，暂停或休息自动恢复',
             this.currentSettings().dndEnabled,
             (val: boolean) => {
               if (val !== this.controller.getSettings().dndEnabled) {
@@ -437,7 +508,6 @@ export struct SettingsTabContent {
             true
           )
 
-          // Desktop Service Widget Sync Status Row
           Row() {
             Column({ space: 2 }) {
               Text('桌面万能服务卡片')
@@ -474,6 +544,63 @@ export struct SettingsTabContent {
         .backgroundColor($r('app.color.surface_card'))
         .backgroundBlurStyle(BlurStyle.Thin)
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+        // Debug-only Demo Data Manager (automatically hidden & stripped in Release packages)
+        if (this.isDebugBuild) {
+          Column({ space: 10 }) {
+            Row() {
+              Text('演示数据（仅调试版可见）')
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+              Blank()
+              Text(this.hasDemoData ? '已载入' : '未载入')
+                .fontSize(11)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.hasDemoData ? '#1A9E86' : $r('app.color.text_tertiary'))
+            }
+            .width('100%')
+
+            Text('用于预览任务分类与 7 日统计趋势；在 Release 正式打包时会自动剔除演示资源并清除演示数据。')
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+              .lineHeight(17)
+              .width('100%')
+
+            Row({ space: 10 }) {
+              Button('载入演示数据')
+                .layoutWeight(1)
+                .height(38)
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#1A9E86')
+                .backgroundColor('#1A1A9E86')
+                .borderRadius(19)
+                .onClick(() => {
+                  this.controller.reloadDemoData();
+                })
+
+              Button('清除演示数据')
+                .layoutWeight(1)
+                .height(38)
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+                .backgroundColor($r('app.color.surface_pill'))
+                .borderRadius(19)
+                .onClick(() => {
+                  this.controller.clearDemoData();
+                })
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .padding(18)
+          .borderRadius(24)
+          .backgroundColor($r('app.color.surface_card'))
+          .backgroundBlurStyle(BlurStyle.Thin)
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+        }
 
         // Section 4: Maintenance & Reset
         Column({ space: 10 }) {

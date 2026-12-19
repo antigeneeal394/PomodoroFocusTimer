@@ -29,7 +29,11 @@ struct Index {
   ];
 
   aboutToAppear(): void {
-    this.controller.initFallbackForPreview();
+    try {
+      this.controller.initFallbackForPreview(this.getUIContext().getHostContext());
+    } catch (err) {
+      this.controller.initFallbackForPreview();
+    }
     if (this.requestedTab >= 0 && this.requestedTab <= 3) {
       this.currentIndex = this.requestedTab;
     }

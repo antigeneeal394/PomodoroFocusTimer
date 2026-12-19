@@ -18,7 +18,7 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.RUNNING) isRunning: boolean = false;
   @StorageProp(StoreKeys.REMAINING_SEC) remainingSeconds: number = 1500;
   @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
-  @StorageProp(StoreKeys.CYCLES) completedCycles: number = 0;
+  @StorageProp(StoreKeys.ELAPSED_SEC) elapsedSeconds: number = 0;
   @StorageProp(StoreKeys.ACTIVE_TASK_TITLE) activeTaskTitle: string = '';
   @StorageProp(StoreKeys.SELECTED_SOUND) selectedSound: string = AmbientSoundId.NONE;
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
@@ -27,31 +27,76 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   @StorageProp(StoreKeys.DND_ENABLED) dndEnabled: boolean = true;
   @StorageProp(StoreKeys.DND_ACTIVE) dndActive: boolean = false;
+  @StorageProp(StoreKeys.LANDSCAPE_ENABLED) landscapeEnabled: boolean = false;
 
   @State showSoundSheet: boolean = false;
   @State showTaskPicker: boolean = false;
   @State showDndSheet: boolean = false;
 
   private controller: PomodoroController = PomodoroController.getInstance();
-  private readonly phases: TimerPhase[] = [TimerPhase.FOCUS, TimerPhase.SHORT_BREAK, TimerPhase.LONG_BREAK];
+  private readonly phases: TimerPhase[] = [TimerPhase.FOCUS, TimerPhase.BREAK, TimerPhase.COUNT_UP];
   private readonly quickPresets: number[] = [15, 25, 45, 60];
 
   private getCurrentPhase(): TimerPhase {
-    if (this.phase === TimerPhase.SHORT_BREAK) {
-      return TimerPhase.SHORT_BREAK;
+    if (this.phase === TimerPhase.BREAK) {
+      return TimerPhase.BREAK;
     }
-    if (this.phase === TimerPhase.LONG_BREAK) {
-      return TimerPhase.LONG_BREAK;
+    if (this.phase === TimerPhase.COUNT_UP) {
+      return TimerPhase.COUNT_UP;
     }
     return TimerPhase.FOCUS;
   }
 
+  private getDisplaySeconds(): number {
+    return this.getCurrentPhase() === TimerPhase.COUNT_UP ? this.elapsedSeconds : this.remainingSeconds;
+  }
+
   private getProgress(): number {
+    if (this.getCurrentPhase() === TimerPhase.COUNT_UP) {
+      if (this.elapsedSeconds <= 0) {
+        return 0;
+      }
+      const mod = this.elapsedSeconds % 60;
+      return mod === 0 ? 1 : mod / 60;
+    }
     if (this.totalSeconds <= 0) {
       return 0;
     }
     const elapsed = Math.max(0, this.totalSeconds - this.remainingSeconds);
     return Math.min(1, elapsed / this.totalSeconds);
+  }
+
+  private getDialCaption(): string {
+    const _v = this.dataVersion;
+    const cur = this.getCurrentPhase();
+    if (cur === TimerPhase.BREAK) {
+      return '放松双眼与肩颈，恢复专注能量';
+    }
+    if (cur === TimerPhase.COUNT_UP) {
+      return this.elapsedSeconds >= 60 ? '点击右下角 ✓ 即可结束并入账' : '正计时满 1 分钟可计入专注统计';
+    }
+    const todayCount = _v >= 0 ? this.controller.getTodayPomodoros() : 0;
+    return todayCount > 0 ? `今日已完成 ${todayCount} 个番茄` : '开启今天第一段深度专注';
+  }
+
+  private getPrimaryButtonText(): string {
+    const cur = this.getCurrentPhase();
+    if (this.isRunning) {
+      if (cur === TimerPhase.BREAK) {
+        return '暂停休息';
+      }
+      if (cur === TimerPhase.COUNT_UP) {
+        return '暂停计时';
+      }
+      return '暂停专注';
+    }
+    if (cur === TimerPhase.COUNT_UP) {
+      return this.elapsedSeconds > 0 ? '继续正计时' : '开始正计时';
+    }
+    if (cur === TimerPhase.BREAK) {
+      return this.remainingSeconds < this.totalSeconds ? '继续休息' : '开始休息';
+    }
+    return this.remainingSeconds < this.totalSeconds ? '继续专注' : '开始专注';
   }
 
   private getTodayPomodoroLabel(): string {
@@ -64,11 +109,6 @@ export struct FocusTabContent {
     return count > 0 ? `今日 ${count} 番茄 · ${mins} 分钟` : '今日尚未开始';
   }
 
-  private getLongBreakInterval(): number {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getSettings().longBreakInterval : 4;
-  }
-
   private getFocusMinutes(): number {
     const _v = this.dataVersion;
     return _v >= 0 ? this.controller.getSettings().focusMinutes : 25;
@@ -79,10 +119,10 @@ export struct FocusTabContent {
       return '#4D000000';
     }
     const cur = this.getCurrentPhase();
-    if (cur === TimerPhase.SHORT_BREAK) {
+    if (cur === TimerPhase.BREAK) {
       return '#331A9E86';
     }
-    if (cur === TimerPhase.LONG_BREAK) {
+    if (cur === TimerPhase.COUNT_UP) {
       return '#33316CE6';
     }
     return '#33E54D3C';
@@ -224,7 +264,7 @@ export struct FocusTabContent {
                 }
               }
 
-              // Immersive fullscreen button
+              // Immersive / Landscape fullscreen button
               Button({ type: ButtonType.Circle }) {
                 Image($r('app.media.ic_fullscreen'))
                   .width(19)
@@ -237,7 +277,10 @@ export struct FocusTabContent {
               .backgroundBlurStyle(BlurStyle.Thin)
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
               .onClick(() => {
-                this.getUIContext().getRouter().pushUrl({ url: 'pages/ImmersivePage' }).catch(() => {
+                this.getUIContext().getRouter().pushUrl({
+                  url: 'pages/ImmersivePage',
+                  params: { forceLandscape: this.landscapeEnabled }
+                }).catch(() => {
                   // Ignore navigation errors in previewer
                 });
               })
@@ -246,7 +289,7 @@ export struct FocusTabContent {
           .width('100%')
           .padding({ top: this.topSafeVp + 8 })
 
-          // Segmented frosted phase capsule
+          // Segmented frosted mode capsule: 专注 | 休息 | 正计时
           Row({ space: 4 }) {
             ForEach(this.phases, (item: TimerPhase) => {
               Button(getPhaseTabLabel(item))
@@ -313,14 +356,13 @@ export struct FocusTabContent {
               phase: this.phase,
               isDark: this.isDark,
               isRunning: this.isRunning,
-              remainingSeconds: this.remainingSeconds,
-              completedCycles: this.completedCycles,
-              longBreakInterval: this.getLongBreakInterval(),
+              displaySeconds: this.getDisplaySeconds(),
+              captionText: this.getDialCaption(),
               dialSize: 248
             })
 
-            // Ambient sound & quick preset row
-            if (!this.isRunning && this.phase === TimerPhase.FOCUS) {
+            // Contextual pills row inside dial card
+            if (!this.isRunning && this.getCurrentPhase() === TimerPhase.FOCUS) {
               Row({ space: 8 }) {
                 ForEach(this.quickPresets, (mins: number) => {
                   Button(`${mins}分`)
@@ -385,17 +427,34 @@ export struct FocusTabContent {
                   })
                 }
 
-                Button('+5 分钟')
-                  .height(30)
-                  .fontSize(12)
-                  .fontColor($r('app.color.text_secondary'))
-                  .backgroundColor($r('app.color.surface_pill'))
-                  .borderRadius(15)
-                  .padding({ left: 12, right: 12 })
-                  .margin({ left: 4, right: 4, top: 2, bottom: 2 })
-                  .onClick(() => {
-                    this.controller.extendCurrentTimer(5);
-                  })
+                if (this.getCurrentPhase() !== TimerPhase.COUNT_UP) {
+                  Button('+5 分钟')
+                    .height(30)
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_secondary'))
+                    .backgroundColor($r('app.color.surface_pill'))
+                    .borderRadius(15)
+                    .padding({ left: 12, right: 12 })
+                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                    .onClick(() => {
+                      this.controller.extendCurrentTimer(5);
+                    })
+                } else {
+                  Button('横屏大钟')
+                    .height(30)
+                    .fontSize(12)
+                    .fontColor(getPhaseAccentHex(TimerPhase.COUNT_UP))
+                    .backgroundColor('#1A316CE6')
+                    .borderRadius(15)
+                    .padding({ left: 12, right: 12 })
+                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                    .onClick(() => {
+                      this.getUIContext().getRouter().pushUrl({
+                        url: 'pages/ImmersivePage',
+                        params: { forceLandscape: true }
+                      }).catch(() => {});
+                    })
+                }
               }
               .width('100%')
             }
@@ -433,7 +492,7 @@ export struct FocusTabContent {
                   .width(22)
                   .height(22)
                   .fillColor('#FFFFFF')
-                Text(this.isRunning ? '暂停专注' : (this.remainingSeconds < this.totalSeconds ? '继续专注' : '开始专注'))
+                Text(this.getPrimaryButtonText())
                   .fontSize(17)
                   .fontWeight(FontWeight.Medium)
                   .fontColor('#FFFFFF')
@@ -459,21 +518,41 @@ export struct FocusTabContent {
               this.controller.toggleStartPause();
             })
 
-            // Skip Phase
-            Button({ type: ButtonType.Circle }) {
-              Image($r('app.media.ic_skip'))
-                .width(22)
-                .height(22)
-                .fillColor($r('app.color.text_secondary'))
+            // Right Action: Finish & Save (for Count-Up) or Skip Phase (for Countdown)
+            if (this.getCurrentPhase() === TimerPhase.COUNT_UP) {
+              Button({ type: ButtonType.Circle }) {
+                Image($r('app.media.ic_check'))
+                  .width(22)
+                  .height(22)
+                  .fillColor(this.elapsedSeconds >= 60 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+              }
+              .width(54)
+              .height(54)
+              .backgroundColor(this.elapsedSeconds >= 60 ? '#1A9E86' : $r('app.color.surface_card'))
+              .backgroundBlurStyle(BlurStyle.Thin)
+              .border({
+                width: 0.5,
+                color: this.elapsedSeconds >= 60 ? '#1A9E86' : $r('app.color.border_hairline')
+              })
+              .onClick(() => {
+                this.controller.finishCountUpSession();
+              })
+            } else {
+              Button({ type: ButtonType.Circle }) {
+                Image($r('app.media.ic_skip'))
+                  .width(22)
+                  .height(22)
+                  .fillColor($r('app.color.text_secondary'))
+              }
+              .width(54)
+              .height(54)
+              .backgroundColor($r('app.color.surface_card'))
+              .backgroundBlurStyle(BlurStyle.Thin)
+              .border({ width: 0.5, color: $r('app.color.border_hairline') })
+              .onClick(() => {
+                this.controller.skipToNextPhase();
+              })
             }
-            .width(54)
-            .height(54)
-            .backgroundColor($r('app.color.surface_card'))
-            .backgroundBlurStyle(BlurStyle.Thin)
-            .border({ width: 0.5, color: $r('app.color.border_hairline') })
-            .onClick(() => {
-              this.controller.skipToNextPhase();
-            })
           }
           .width('100%')
           .alignItems(VerticalAlign.Center)

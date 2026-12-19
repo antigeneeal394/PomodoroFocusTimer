@@ -4,6 +4,7 @@ import { PomodoroController } from '../viewmodel/PomodoroController';
 @Component
 export struct TaskEditorSheet {
   editingTask: FocusTask | null = null;
+  defaultCategory: TaskCategory = TaskCategory.WORK;
   onClose?: () => void;
 
   @State titleInput: string = '';
@@ -19,6 +20,8 @@ export struct TaskEditorSheet {
       this.noteInput = this.editingTask.note;
       this.selectedCategory = this.editingTask.category;
       this.estimatedPomodoros = this.editingTask.estimatedPomodoros;
+    } else {
+      this.selectedCategory = this.defaultCategory;
     }
   }
 

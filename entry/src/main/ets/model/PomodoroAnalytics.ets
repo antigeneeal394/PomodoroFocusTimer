@@ -3,21 +3,24 @@ import {
   CategoryStat,
   DailyStat,
   FocusRecord,
+  FocusTask,
   formatDateKey,
   getWeekdayShort,
+  TaskCategory,
   TimerPhase,
   TimerSettings
 } from './PomodoroModels';
 
-export interface NextPhaseTransition {
-  nextPhase: TimerPhase;
-  nextCyclesInSet: number;
-  isLongBreak: boolean;
-}
-
 export interface TodaySummary {
   pomodoros: number;
   minutes: number;
+}
+
+export interface TaskCategoryGroup {
+  category: TaskCategory;
+  label: string;
+  color: string;
+  tasks: FocusTask[];
 }
 
 export function shouldActivateDnd(
@@ -25,7 +28,7 @@ export function shouldActivateDnd(
   phase: TimerPhase,
   isRunning: boolean
 ): boolean {
-  return settings.dndEnabled && isRunning && phase === TimerPhase.FOCUS;
+  return settings.dndEnabled && isRunning && (phase === TimerPhase.FOCUS || phase === TimerPhase.COUNT_UP);
 }
 
 export function stepFocusMinutesValue(current: number, increase: boolean): number {
@@ -41,24 +44,17 @@ export function stepFocusMinutesValue(current: number, increase: boolean): numbe
   return current - 5;
 }
 
-export function computeNextPhaseAfterFocus(
-  completedCyclesInSet: number,
-  longBreakInterval: number
-): NextPhaseTransition {
-  const safeInterval = Math.max(2, longBreakInterval);
-  const nextCount = completedCyclesInSet + 1;
-  if (nextCount >= safeInterval) {
-    return {
-      nextPhase: TimerPhase.LONG_BREAK,
-      nextCyclesInSet: 0,
-      isLongBreak: true
-    };
+export function stepBreakMinutesValue(current: number, increase: boolean): number {
+  if (increase) {
+    if (current < 5) {
+      return current + 1;
+    }
+    return Math.min(60, current + 5);
   }
-  return {
-    nextPhase: TimerPhase.SHORT_BREAK,
-    nextCyclesInSet: nextCount,
-    isLongBreak: false
-  };
+  if (current <= 5) {
+    return Math.max(1, current - 1);
+  }
+  return current - 5;
 }
 
 export function computeRemainingSeconds(targetEndTimeMs: number, nowMs: number): number {
@@ -67,6 +63,44 @@ export function computeRemainingSeconds(targetEndTimeMs: number, nowMs: number):
   }
   const diffMs = targetEndTimeMs - nowMs;
   return Math.max(0, Math.ceil(diffMs / 1000));
+}
+
+export function computeElapsedSeconds(startTimeMs: number, nowMs: number): number {
+  if (startTimeMs <= 0) {
+    return 0;
+  }
+  const diffMs = nowMs - startTimeMs;
+  return Math.max(0, Math.floor(diffMs / 1000));
+}
+
+export function groupTasksByCategory(tasks: FocusTask[]): TaskCategoryGroup[] {
+  const groups: TaskCategoryGroup[] = [];
+  for (let c = 0; c < CATEGORY_LIST.length; c++) {
+    const meta = CATEGORY_LIST[c];
+    const matched: FocusTask[] = [];
+    for (let i = 0; i < tasks.length; i++) {
+      if (tasks[i].category === meta.id) {
+        matched.push(tasks[i]);
+      }
+    }
+    if (matched.length > 0) {
+      groups.push({
+        category: meta.id,
+        label: meta.label,
+        color: meta.color,
+        tasks: matched
+      });
+    }
+  }
+  return groups;
+}
+
+export function stripDemoTasks(tasks: FocusTask[]): FocusTask[] {
+  return tasks.filter((t: FocusTask) => t.isDemo !== true);
+}
+
+export function stripDemoRecords(records: FocusRecord[]): FocusRecord[] {
+  return records.filter((r: FocusRecord) => r.isDemo !== true);
 }
 
 export function computeTodaySummary(records: FocusRecord[], todayKey: string): TodaySummary {

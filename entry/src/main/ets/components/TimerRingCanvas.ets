@@ -6,21 +6,20 @@ export struct TimerRingCanvas {
   @Prop @Watch('drawDial') phase: string = TimerPhase.FOCUS;
   @Prop @Watch('drawDial') isDark: boolean = false;
   @Prop @Watch('drawDial') isRunning: boolean = false;
-  @Prop remainingSeconds: number = 1500;
-  @Prop completedCycles: number = 0;
-  @Prop longBreakInterval: number = 4;
-  @Prop dialSize: number = 276;
+  @Prop displaySeconds: number = 1500;
+  @Prop captionText: string = '';
+  @Prop dialSize: number = 248;
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private canvasReady: boolean = false;
 
   private getCurrentPhase(): TimerPhase {
-    if (this.phase === TimerPhase.SHORT_BREAK) {
-      return TimerPhase.SHORT_BREAK;
+    if (this.phase === TimerPhase.BREAK) {
+      return TimerPhase.BREAK;
     }
-    if (this.phase === TimerPhase.LONG_BREAK) {
-      return TimerPhase.LONG_BREAK;
+    if (this.phase === TimerPhase.COUNT_UP) {
+      return TimerPhase.COUNT_UP;
     }
     return TimerPhase.FOCUS;
   }
@@ -68,7 +67,7 @@ export struct TimerRingCanvas {
     // 2. Soft recessed background track ring
     this.ctx.beginPath();
     this.ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-    this.ctx.lineWidth = 12;
+    this.ctx.lineWidth = 11;
     this.ctx.strokeStyle = this.isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.08)';
     this.ctx.stroke();
 
@@ -86,7 +85,7 @@ export struct TimerRingCanvas {
       this.ctx.save();
       this.ctx.beginPath();
       this.ctx.arc(cx, cy, ringR, startAngle, endAngle, false);
-      this.ctx.lineWidth = 18;
+      this.ctx.lineWidth = 17;
       this.ctx.lineCap = 'round';
       this.ctx.globalAlpha = this.isDark ? 0.24 : 0.16;
       this.ctx.strokeStyle = startHex;
@@ -96,7 +95,7 @@ export struct TimerRingCanvas {
       // Main crisp gradient arc
       this.ctx.beginPath();
       this.ctx.arc(cx, cy, ringR, startAngle, endAngle, false);
-      this.ctx.lineWidth = 12;
+      this.ctx.lineWidth = 11;
       this.ctx.lineCap = 'round';
       this.ctx.strokeStyle = grad;
       this.ctx.stroke();
@@ -105,7 +104,7 @@ export struct TimerRingCanvas {
       const tipX = cx + Math.cos(endAngle) * ringR;
       const tipY = cy + Math.sin(endAngle) * ringR;
       this.ctx.beginPath();
-      this.ctx.arc(tipX, tipY, 5.5, 0, Math.PI * 2);
+      this.ctx.arc(tipX, tipY, 5, 0, Math.PI * 2);
       this.ctx.fillStyle = '#FFFFFF';
       this.ctx.fill();
       this.ctx.lineWidth = 2.5;
@@ -114,13 +113,15 @@ export struct TimerRingCanvas {
     }
   }
 
-  private getCycleDots(): number[] {
-    const count = Math.max(2, Math.min(8, this.longBreakInterval));
-    const arr: number[] = [];
-    for (let i = 0; i < count; i++) {
-      arr.push(i);
+  private getStatusBadgeText(): string {
+    const cur = this.getCurrentPhase();
+    if (this.isRunning) {
+      return getPhaseLabel(cur);
     }
-    return arr;
+    if (cur === TimerPhase.COUNT_UP && this.displaySeconds > 0) {
+      return '正计时 · 已暂停';
+    }
+    return `${getPhaseLabel(cur)} · 待开始`;
   }
 
   build() {
@@ -133,7 +134,7 @@ export struct TimerRingCanvas {
           this.drawDial();
         })
 
-      Column({ space: 8 }) {
+      Column({ space: 6 }) {
         // Phase status badge
         Row({ space: 6 }) {
           Column()
@@ -143,36 +144,30 @@ export struct TimerRingCanvas {
             .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
             .opacity(this.isRunning ? 1 : 0.45)
 
-          Text(this.isRunning ? getPhaseLabel(this.getCurrentPhase()) : `${getPhaseLabel(this.getCurrentPhase())} · 待开始`)
+          Text(this.getStatusBadgeText())
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_secondary'))
         }
-        .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+        .padding({ left: 12, right: 12, top: 4, bottom: 4 })
         .borderRadius(16)
         .backgroundColor($r('app.color.surface_pill'))
 
-        // Crisp tabular countdown
-        Text(formatSeconds(this.remainingSeconds))
-          .fontSize(54)
+        // Crisp tabular time display (auto-adjusts font size when showing H:MM:SS)
+        Text(formatSeconds(this.displaySeconds))
+          .fontSize(this.displaySeconds >= 3600 ? 40 : 52)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .fontFeature('"tnum" 1')
           .letterSpacing(1)
+          .maxLines(1)
 
-        // Cycle progress dots toward long break
-        Row({ space: 7 }) {
-          ForEach(this.getCycleDots(), (idx: number) => {
-            Column()
-              .width(idx < this.completedCycles ? 8 : 6)
-              .height(idx < this.completedCycles ? 8 : 6)
-              .borderRadius(4)
-              .backgroundColor(idx < this.completedCycles
-                ? getPhaseAccentHex(this.getCurrentPhase())
-                : $r('app.color.ring_track'))
-          }, (idx: number) => `cycle_${idx}`)
+        if (this.captionText.length > 0) {
+          Text(this.captionText)
+            .fontSize(11)
+            .fontColor($r('app.color.text_tertiary'))
+            .maxLines(1)
         }
-        .margin({ top: 4 })
       }
       .alignItems(HorizontalAlign.Center)
     }
