@@ -47,6 +47,20 @@
             "resource": "$profile:form_config"
           }
         ]
+      },
+      {
+        "name": "PomodoroBackupAbility",
+        "srcEntry": "./ets/backupability/PomodoroBackupAbility.ets",
+        "label": "$string:BackupAbility_label",
+        "description": "$string:BackupAbility_desc",
+        "type": "backup",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.backup",
+            "resource": "$profile:backup_config"
+          }
+        ]
       }
     ],
     "requestPermissions": [

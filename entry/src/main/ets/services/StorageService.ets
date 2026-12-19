@@ -43,6 +43,8 @@ const KEY_TIMER_STATE = 'timer_state_v2';
 const KEY_FORM_IDS = 'widget_form_ids_v1';
 const KEY_WIDGET_PAYLOAD = 'widget_payload_v1';
 const KEY_DEMO_SEEDED = 'demo_seeded_v2';
+const KEY_CLOUD_BACKUP_AT = 'cloud_backup_last_at_v1';
+const KEY_CLOUD_RESTORE_AT = 'cloud_restore_last_at_v1';
 
 interface LegacyTimerSettings {
   focusMinutes?: number;
@@ -87,6 +89,27 @@ export class StorageService {
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `Preferences init fallback to memory: ${JSON.stringify(err)}`);
       this.pref = null;
+    }
+  }
+
+  reloadFromDisk(context: common.Context): void {
+    this.context = context;
+    try {
+      preferences.removePreferencesFromCacheSync(context, PREF_STORE_NAME);
+    } catch (err) {
+      hilog.debug(DOMAIN, TAG, `removePreferencesFromCacheSync skipped: ${JSON.stringify(err)}`);
+    }
+    this.init(context);
+  }
+
+  async flushNow(): Promise<void> {
+    if (!this.pref) {
+      return;
+    }
+    try {
+      await this.pref.flush();
+    } catch (err) {
+      hilog.warn(DOMAIN, TAG, `flushNow failed: ${JSON.stringify(err)}`);
     }
   }
 
@@ -357,6 +380,30 @@ export class StorageService {
 
   saveTimerState(state: PersistedTimerState): void {
     this.writeString(KEY_TIMER_STATE, JSON.stringify(state));
+  }
+
+  clearTimerState(): void {
+    this.writeString(KEY_TIMER_STATE, '');
+  }
+
+  clearFormIds(): void {
+    this.writeString(KEY_FORM_IDS, '[]');
+  }
+
+  saveCloudBackupAt(timeLabel: string): void {
+    this.writeString(KEY_CLOUD_BACKUP_AT, timeLabel);
+  }
+
+  loadCloudBackupAt(): string {
+    return this.readString(KEY_CLOUD_BACKUP_AT, '');
+  }
+
+  saveCloudRestoreAt(timeLabel: string): void {
+    this.writeString(KEY_CLOUD_RESTORE_AT, timeLabel);
+  }
+
+  loadCloudRestoreAt(): string {
+    return this.readString(KEY_CLOUD_RESTORE_AT, '');
   }
 
   loadFormIds(): string[] {

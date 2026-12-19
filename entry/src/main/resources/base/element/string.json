@@ -5,6 +5,8 @@
     { "name": "EntryAbility_label", "value": "番茄专注" },
     { "name": "EntryFormAbility_label", "value": "番茄专注卡片" },
     { "name": "EntryFormAbility_desc", "value": "展示专注进度、今日番茄数并支持一键开启专注" },
+    { "name": "BackupAbility_label", "value": "番茄专注数据备份" },
+    { "name": "BackupAbility_desc", "value": "支持鸿蒙手机克隆与系统整机云备份恢复专注数据" },
     { "name": "widget_display_name", "value": "番茄专注" },
     { "name": "widget_desc", "value": "随时查看专注倒计时、绑定任务与今日专注成果" },
     { "name": "tab_focus", "value": "专注" },

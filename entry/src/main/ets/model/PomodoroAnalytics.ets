@@ -1,7 +1,11 @@
 import {
+  BackupArchive,
+  buildSoftBgHex,
   CATEGORY_LIST,
   CategoryMeta,
   CategoryStat,
+  cloneCategories,
+  cloneSettings,
   DailyStat,
   FocusMoodTag,
   FocusRecord,
@@ -12,6 +16,8 @@ import {
   getMoodMeta,
   getWeekdayShort,
   HeatmapCell,
+  normalizeCategory,
+  normalizeMoodTag,
   QualitySummary,
   TimerPhase,
   TimerSettings
@@ -424,4 +430,185 @@ export function buildRecordsCsv(
     ].join(','));
   }
   return lines.join('\r\n');
+}
+
+export interface SanitizedBackupData {
+  settings: TimerSettings;
+  categories: CategoryMeta[];
+  tasks: FocusTask[];
+  records: FocusRecord[];
+}
+
+export function buildCleanBackupArchive(
+  settings: TimerSettings,
+  categories: CategoryMeta[],
+  tasks: FocusTask[],
+  records: FocusRecord[]
+): BackupArchive {
+  return {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    settings: cloneSettings(settings),
+    categories: cloneCategories(categories),
+    tasks: stripDemoTasks(tasks),
+    records: stripDemoRecords(records)
+  };
+}
+
+export function sanitizeRestoredBackupArchive(
+  parsed: Partial<BackupArchive>,
+  fallbackSettings: TimerSettings,
+  fallbackCategories: CategoryMeta[],
+  stripDemo: boolean = true
+): SanitizedBackupData | null {
+  if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.records)) {
+    return null;
+  }
+
+  const restoredCategories: CategoryMeta[] = [];
+  const seenCatIds: Set<string> = new Set();
+  if (Array.isArray(parsed.categories) && parsed.categories.length > 0) {
+    for (let i = 0; i < parsed.categories.length; i++) {
+      const c = parsed.categories[i];
+      if (c && typeof c.id === 'string' && c.id.trim().length > 0
+        && typeof c.label === 'string' && c.label.trim().length > 0) {
+        const cid = c.id.trim();
+        if (!seenCatIds.has(cid)) {
+          seenCatIds.add(cid);
+          const color = typeof c.color === 'string' && c.color.startsWith('#') ? c.color : '#316CE6';
+          restoredCategories.push({
+            id: cid,
+            label: c.label.trim(),
+            color: color,
+            softBg: typeof c.softBg === 'string' && c.softBg.startsWith('#') ? c.softBg : buildSoftBgHex(color),
+            isSystem: c.isSystem
+          });
+        }
+      }
+    }
+  }
+  const finalCategories = restoredCategories.length > 0
+    ? restoredCategories
+    : cloneCategories(fallbackCategories);
+
+  const restoredTasks: FocusTask[] = [];
+  const seenTaskIds: Set<string> = new Set();
+  for (let i = 0; i < parsed.tasks.length; i++) {
+    const t = parsed.tasks[i];
+    if (!t || (stripDemo && t.isDemo === true)) {
+      continue;
+    }
+    const tid = typeof t.id === 'string' && t.id.trim().length > 0 ? t.id.trim() : `task_restore_${i}`;
+    if (seenTaskIds.has(tid)) {
+      continue;
+    }
+    seenTaskIds.add(tid);
+    restoredTasks.push({
+      id: tid,
+      title: typeof t.title === 'string' && t.title.trim().length > 0 ? t.title.trim() : '未命名任务',
+      note: typeof t.note === 'string' ? t.note : '',
+      category: normalizeCategory(typeof t.category === 'string' ? t.category : '', finalCategories),
+      estimatedPomodoros: typeof t.estimatedPomodoros === 'number'
+        ? Math.max(1, Math.min(16, Math.round(t.estimatedPomodoros)))
+        : 2,
+      completedPomodoros: typeof t.completedPomodoros === 'number' ? Math.max(0, Math.round(t.completedPomodoros)) : 0,
+      isCompleted: t.isCompleted === true,
+      createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now(),
+      isDailyRepeat: t.isDailyRepeat === true,
+      lastResetDateKey: typeof t.lastResetDateKey === 'string' ? t.lastResetDateKey : undefined,
+      isDemo: false
+    });
+  }
+
+  const restoredRecords: FocusRecord[] = [];
+  const seenRecIds: Set<string> = new Set();
+  for (let i = 0; i < parsed.records.length; i++) {
+    const r = parsed.records[i];
+    if (!r || (stripDemo && r.isDemo === true)) {
+      continue;
+    }
+    const rid = typeof r.id === 'string' && r.id.trim().length > 0 ? r.id.trim() : `rec_restore_${i}`;
+    if (seenRecIds.has(rid)) {
+      continue;
+    }
+    seenRecIds.add(rid);
+    const completedAt = typeof r.completedAt === 'number' ? r.completedAt : Date.now();
+    restoredRecords.push({
+      id: rid,
+      taskId: typeof r.taskId === 'string' ? r.taskId : '',
+      taskTitle: typeof r.taskTitle === 'string' && r.taskTitle.trim().length > 0 ? r.taskTitle.trim() : '自由专注',
+      category: normalizeCategory(typeof r.category === 'string' ? r.category : '', finalCategories),
+      durationMinutes: typeof r.durationMinutes === 'number' ? Math.max(1, Math.round(r.durationMinutes)) : 25,
+      completedAt: completedAt,
+      dateKey: typeof r.dateKey === 'string' && r.dateKey.length >= 8 ? r.dateKey : formatDateKey(new Date(completedAt)),
+      moodTag: normalizeMoodTag(r.moodTag),
+      reflectionNote: typeof r.reflectionNote === 'string' ? r.reflectionNote : '',
+      interruptions: typeof r.interruptions === 'number' ? Math.max(0, Math.round(r.interruptions)) : 0,
+      isDemo: false
+    });
+  }
+  restoredRecords.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
+
+  return {
+    settings: parsed.settings ? parsed.settings : cloneSettings(fallbackSettings),
+    categories: finalCategories,
+    tasks: restoredTasks,
+    records: restoredRecords
+  };
+}
+
+export function mergeRestoredBackupData(
+  existingCategories: CategoryMeta[],
+  existingTasks: FocusTask[],
+  existingRecords: FocusRecord[],
+  restored: SanitizedBackupData
+): SanitizedBackupData {
+  // Categories: keep restored list first, append any non-duplicate real local categories
+  const mergedCategories: CategoryMeta[] = cloneCategories(restored.categories);
+  const catIdSet: Set<string> = new Set();
+  for (let i = 0; i < mergedCategories.length; i++) {
+    catIdSet.add(mergedCategories[i].id);
+  }
+  for (let i = 0; i < existingCategories.length; i++) {
+    if (!catIdSet.has(existingCategories[i].id)) {
+      catIdSet.add(existingCategories[i].id);
+      mergedCategories.push(existingCategories[i]);
+    }
+  }
+
+  // Tasks: keep restored tasks, preserve non-demo local tasks with distinct IDs
+  const mergedTasks: FocusTask[] = restored.tasks.slice();
+  const taskIdSet: Set<string> = new Set();
+  for (let i = 0; i < mergedTasks.length; i++) {
+    taskIdSet.add(mergedTasks[i].id);
+  }
+  const cleanLocalTasks = stripDemoTasks(existingTasks);
+  for (let i = 0; i < cleanLocalTasks.length; i++) {
+    if (!taskIdSet.has(cleanLocalTasks[i].id)) {
+      taskIdSet.add(cleanLocalTasks[i].id);
+      mergedTasks.push(cleanLocalTasks[i]);
+    }
+  }
+
+  // Records: union by ID, newest first
+  const mergedRecords: FocusRecord[] = restored.records.slice();
+  const recIdSet: Set<string> = new Set();
+  for (let i = 0; i < mergedRecords.length; i++) {
+    recIdSet.add(mergedRecords[i].id);
+  }
+  const cleanLocalRecords = stripDemoRecords(existingRecords);
+  for (let i = 0; i < cleanLocalRecords.length; i++) {
+    if (!recIdSet.has(cleanLocalRecords[i].id)) {
+      recIdSet.add(cleanLocalRecords[i].id);
+      mergedRecords.push(cleanLocalRecords[i]);
+    }
+  }
+  mergedRecords.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
+
+  return {
+    settings: restored.settings,
+    categories: mergedCategories,
+    tasks: mergedTasks,
+    records: mergedRecords
+  };
 }

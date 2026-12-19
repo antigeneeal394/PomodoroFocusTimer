@@ -28,7 +28,6 @@ import {
   LandscapeClockMode,
   LandscapeClockStyle,
   normalizeCategory,
-  normalizeMoodTag,
   normalizePhase,
   PersistedTimerState,
   QualitySummary,
@@ -52,6 +51,7 @@ import {
   computeWeeklyStats,
   DailyGoalProgress,
   resetDailyRepeatTasksForDate,
+  sanitizeRestoredBackupArchive,
   shouldActivateDnd,
   stripDemoRecords,
   stripDemoTasks
@@ -109,6 +109,7 @@ export class StoreKeys {
   static readonly LANDSCAPE_STYLE = 'pomo_landscape_style';
   static readonly FLIP_STATUS = 'pomo_flip_status';
   static readonly DIST_SYNC_STATUS = 'pomo_dist_sync_status';
+  static readonly CLOUD_BACKUP_INFO = 'pomo_cloud_backup_info';
   static readonly IS_DEBUG_BUILD = 'pomo_is_debug_build';
   static readonly HAS_DEMO_DATA = 'pomo_has_demo_data';
 }
@@ -152,6 +153,7 @@ export class PomodoroController {
   private deferredReflectionRecord: FocusRecord | null = null;
   private lastLocalPublishAt: number = 0;
   private isApplyingRemoteSync: boolean = false;
+  private lastSeenCloudRestoreAt: string = '';
 
   private tickTimerId: number = -1;
   private bannerTimerId: number = -1;
@@ -200,6 +202,7 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.LANDSCAPE_STYLE, this.settings.landscapeClockStyle);
     AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, '未开启');
     AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, '未开启');
+    AppStorage.setOrCreate<string>(StoreKeys.CLOUD_BACKUP_INFO, '已接入 · 随系统云备份与手机克隆自动迁移');
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
     AppStorage.setOrCreate<boolean>(StoreKeys.HAS_DEMO_DATA, false);
   }
@@ -221,6 +224,7 @@ export class PomodoroController {
     this.categories = this.storage.loadCategories();
     this.tasks = this.storage.loadTasks();
     this.records = this.storage.loadRecords();
+    this.lastSeenCloudRestoreAt = this.storage.loadCloudRestoreAt();
     this.haptic.setEnabled(this.settings.vibrationEnabled);
 
     // Seed rich demonstration data in Debug builds only (automatically stripped on Release packaging)
@@ -455,7 +459,46 @@ export class PomodoroController {
     this.bumpDataVersion();
   }
 
+  private buildCloudBackupStatusText(): string {
+    const restoreAt = this.storage.loadCloudRestoreAt();
+    const backupAt = this.storage.loadCloudBackupAt();
+    if (backupAt.length > 0 && restoreAt.length > 0) {
+      return `最近备份 ${backupAt} · 最近恢复 ${restoreAt}`;
+    }
+    if (backupAt.length > 0) {
+      return `最近系统/克隆备份：${backupAt}`;
+    }
+    if (restoreAt.length > 0) {
+      return `已从系统/克隆恢复（${restoreAt}）`;
+    }
+    return '已接入 · 随系统云备份与手机克隆自动迁移';
+  }
+
+  private checkSystemBackupOrRestoreChanges(): void {
+    if (!this.abilityContext || this.isRunning) {
+      return;
+    }
+    this.storage.reloadFromDisk(this.abilityContext);
+    const latestRestoreAt = this.storage.loadCloudRestoreAt();
+    if (latestRestoreAt.length > 0 && latestRestoreAt !== this.lastSeenCloudRestoreAt) {
+      this.lastSeenCloudRestoreAt = latestRestoreAt;
+      this.settings = this.storage.loadSettings();
+      this.categories = this.storage.loadCategories();
+      this.tasks = this.storage.loadTasks();
+      this.records = this.storage.loadRecords();
+      this.resetDailyRepeatTasksIfNeeded();
+      this.ensureValidActiveTask();
+      this.totalSeconds = this.getDurationForPhase(this.phase);
+      this.remainingSeconds = this.totalSeconds;
+      this.syncFlipFocusService();
+      this.pushReactiveState();
+      this.showBanner('已自动加载手机克隆/系统云备份恢复的数据');
+    }
+    AppStorage.setOrCreate<string>(StoreKeys.CLOUD_BACKUP_INFO, this.buildCloudBackupStatusText());
+  }
+
   onAppForeground(): void {
+    this.checkSystemBackupOrRestoreChanges();
     this.resetDailyRepeatTasksIfNeeded();
     if (this.backgroundEnteredAtMs > 0) {
       const awaySec = Math.floor((Date.now() - this.backgroundEnteredAtMs) / 1000);
@@ -1490,55 +1533,19 @@ export class PomodoroController {
       this.showBanner(res.message);
       return;
     }
+    const sanitized = sanitizeRestoredBackupArchive(res.archive, this.settings, this.categories, false);
+    if (!sanitized) {
+      this.showBanner('所选文件不是有效的番茄专注备份文件');
+      return;
+    }
     // Persist imported settings then reload through StorageService for full schema normalization
-    this.storage.saveSettings(res.archive.settings);
+    this.storage.saveSettings(sanitized.settings);
     this.settings = this.storage.loadSettings();
-
-    if (Array.isArray(res.archive.categories) && res.archive.categories.length > 0) {
-      this.storage.saveCategories(res.archive.categories);
-      this.categories = this.storage.loadCategories();
-    }
-
-    const restoredTasks: FocusTask[] = [];
-    for (let i = 0; i < res.archive.tasks.length; i++) {
-      const t = res.archive.tasks[i];
-      restoredTasks.push({
-        id: t.id || `task_imp_${i}`,
-        title: t.title || '未命名任务',
-        note: t.note || '',
-        category: normalizeCategory(t.category, this.categories),
-        estimatedPomodoros: typeof t.estimatedPomodoros === 'number' ? t.estimatedPomodoros : 2,
-        completedPomodoros: typeof t.completedPomodoros === 'number' ? t.completedPomodoros : 0,
-        isCompleted: t.isCompleted === true,
-        createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now(),
-        isDailyRepeat: t.isDailyRepeat === true,
-        lastResetDateKey: t.lastResetDateKey,
-        isDemo: false
-      });
-    }
-
-    const restoredRecords: FocusRecord[] = [];
-    for (let i = 0; i < res.archive.records.length; i++) {
-      const r = res.archive.records[i];
-      restoredRecords.push({
-        id: r.id || `rec_imp_${i}`,
-        taskId: r.taskId || '',
-        taskTitle: r.taskTitle || '自由专注',
-        category: normalizeCategory(r.category, this.categories),
-        durationMinutes: typeof r.durationMinutes === 'number' ? r.durationMinutes : 25,
-        completedAt: typeof r.completedAt === 'number' ? r.completedAt : Date.now(),
-        dateKey: r.dateKey || getTodayDateKey(),
-        moodTag: normalizeMoodTag(r.moodTag),
-        reflectionNote: r.reflectionNote || '',
-        interruptions: typeof r.interruptions === 'number' ? r.interruptions : 0,
-        isDemo: false
-      });
-    }
-    restoredRecords.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
-
-    this.tasks = restoredTasks;
-    this.records = restoredRecords;
+    this.categories = sanitized.categories;
+    this.tasks = sanitized.tasks;
+    this.records = sanitized.records;
     this.resetDailyRepeatTasksIfNeeded();
+    this.storage.saveCategories(this.categories);
     this.storage.saveTasks(this.tasks);
     this.storage.saveRecords(this.records);
     this.ensureValidActiveTask();
@@ -1916,6 +1923,7 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.LANDSCAPE_STYLE, this.settings.landscapeClockStyle);
     AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, this.flipFocus.getStatusText());
     AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
+    AppStorage.setOrCreate<string>(StoreKeys.CLOUD_BACKUP_INFO, this.buildCloudBackupStatusText());
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
     AppStorage.setOrCreate<boolean>(StoreKeys.HAS_DEMO_DATA, this.hasDemoData());
   }

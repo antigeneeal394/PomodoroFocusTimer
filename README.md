@@ -31,6 +31,7 @@
    - 接入 `@kit.CoreFileKit` 系统文件选择器，支持完整本地数据 **JSON 一键导出与导入恢复**，以及带 UTF-8 BOM 的 **CSV 专注历史表格导出**。
 
 7. **鸿蒙原生特色能力**
+   - **原生整机云备份 & 手机克隆（`@kit.CoreFileKit` `BackupExtensionAbility`）**：注册 `PomodoroBackupAbility` 与 `backup_config.json`（仅纳入 `el2` 合法路径），实现 `onBackup/onBackupEx`、`onRestore/onRestoreEx` 与 `onProcess`，自动导出无演示数据的便携快照，并在新机恢复时智能合并任务/分类/专注记录、清理旧设备桌面卡片 ID 与过时计时状态。
    - **翻转手机自动专注（`@kit.SensorServiceKit`）**：扣放桌面经防抖确认自动开始专注，拿起手机自动暂停。
    - **跨设备分布式同步（`@kit.ArkData` `distributedDataObject`）**：同华为账号鸿蒙设备间实时同步当前专注计时与任务状态。
    - **桌面万能卡片（`@kit.FormKit`）**：支持 `2×2` 与 `2×4` 动态卡片，展示实时进度、绑定任务与今日番茄数，支持一键拉起并开启专注及手动刷新。

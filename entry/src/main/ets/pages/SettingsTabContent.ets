@@ -26,6 +26,7 @@ export struct SettingsTabContent {
   @StorageProp(StoreKeys.DND_RINGER_STATUS) dndRingerStatus: string = '未检测';
   @StorageProp(StoreKeys.FLIP_STATUS) flipStatus: string = '未开启';
   @StorageProp(StoreKeys.DIST_SYNC_STATUS) distSyncStatus: string = '未开启';
+  @StorageProp(StoreKeys.CLOUD_BACKUP_INFO) cloudBackupInfo: string = '已接入 · 随系统云备份与手机克隆自动迁移';
   @StorageProp(StoreKeys.IS_DEBUG_BUILD) isDebugBuild: boolean = false;
   @StorageProp(StoreKeys.HAS_DEMO_DATA) hasDemoData: boolean = false;
 
@@ -650,15 +651,50 @@ export struct SettingsTabContent {
         .backgroundBlurStyle(BlurStyle.Thin)
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
-        // Section 3.5: Local Backup & Export (JSON / CSV)
-        Column({ space: 10 }) {
-          Text('数据备份与导出')
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
+        // Section 3.5: Native System Cloud Backup / Phone Clone + Local JSON/CSV Export
+        Column({ space: 12 }) {
+          Row() {
+            Text('数据备份与迁移')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+            Blank()
+            Text('BackupExtensionAbility')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#1A9E86')
+          }
+          .width('100%')
 
-          Text('所有任务、统计历史与偏好设置均支持本地 JSON 一键备份恢复，亦可导出 CSV 用于表格复盘分析。')
+          Row({ space: 10 }) {
+            Column({ space: 3 }) {
+              Text('鸿蒙整机云备份 & 手机克隆')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+              Text(this.cloudBackupInfo)
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+                .lineHeight(17)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Text('已就绪')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#1A9E86')
+              .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+              .borderRadius(10)
+              .backgroundColor('#1A1A9E86')
+          }
+          .width('100%')
+
+          Divider()
+            .color($r('app.color.divider_subtle'))
+            .strokeWidth(0.5)
+
+          Text('除自动随系统换机克隆与云空间备份外，也可手动导出 JSON 完整备份或 CSV 统计表格。')
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
             .lineHeight(17)

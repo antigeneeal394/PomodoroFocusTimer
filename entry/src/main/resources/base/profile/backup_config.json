@@ -1,0 +1,13 @@
+{
+  "allowToBackupRestore": true,
+  "includes": [
+    "/data/storage/el2/base/haps/entry/preferences/",
+    "/data/storage/el2/base/haps/entry/files/backup_snapshot/"
+  ],
+  "excludes": [
+    "/data/storage/el2/base/haps/entry/cache/",
+    "/data/storage/el2/base/haps/entry/temp/"
+  ],
+  "fullBackupOnly": false,
+  "restoreDeps": ""
+}
