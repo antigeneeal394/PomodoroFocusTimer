@@ -1,0 +1,413 @@
+import { cloneSettings, TimerSettings } from '../model/PomodoroModels';
+import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
+
+@Component
+export struct SettingsTabContent {
+  @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
+  @StorageProp(StoreKeys.REMINDER_STATUS) reminderStatus: string = '待检测';
+  @StorageProp(StoreKeys.LIVE_VIEW_STATUS) liveViewStatus: string = '未检测';
+  @StorageProp(StoreKeys.WIDGET_COUNT) widgetCount: number = 0;
+  @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
+  @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
+
+  private controller: PomodoroController = PomodoroController.getInstance();
+
+  private currentSettings(): TimerSettings {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getSettings() : this.controller.getSettings();
+  }
+
+  private patchSettings(mutator: (draft: TimerSettings) => void): void {
+    const next = cloneSettings(this.controller.getSettings());
+    mutator(next);
+    this.controller.updateSettings(next);
+  }
+
+  @Builder
+  stepperRow(title: string, subtitle: string, valueText: string, onMinus: () => void, onPlus: () => void, showDivider: boolean) {
+    Column() {
+      Row() {
+        Column({ space: 2 }) {
+          Text(title)
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+          Text(subtitle)
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+
+        Row({ space: 10 }) {
+          Button('-')
+            .width(32)
+            .height(32)
+            .fontSize(17)
+            .fontColor($r('app.color.text_primary'))
+            .backgroundColor($r('app.color.surface_pill'))
+            .borderRadius(16)
+            .onClick(onMinus)
+
+          Text(valueText)
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+            .fontFeature('"tnum" 1')
+            .width(52)
+            .textAlign(TextAlign.Center)
+
+          Button('+')
+            .width(32)
+            .height(32)
+            .fontSize(17)
+            .fontColor($r('app.color.text_primary'))
+            .backgroundColor($r('app.color.surface_pill'))
+            .borderRadius(16)
+            .onClick(onPlus)
+        }
+      }
+      .width('100%')
+      .padding({ top: 12, bottom: 12 })
+
+      if (showDivider) {
+        Divider()
+          .color($r('app.color.divider_subtle'))
+          .strokeWidth(0.5)
+      }
+    }
+  }
+
+  @Builder
+  toggleRow(title: string, subtitle: string, checked: boolean, onChange: (val: boolean) => void, showDivider: boolean) {
+    Column() {
+      Row() {
+        Column({ space: 2 }) {
+          Text(title)
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+          Text(subtitle)
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        .padding({ right: 12 })
+
+        Toggle({ type: ToggleType.Switch, isOn: checked })
+          .selectedColor($r('app.color.accent_focus'))
+          .onChange((val: boolean) => {
+            onChange(val);
+          })
+      }
+      .width('100%')
+      .padding({ top: 12, bottom: 12 })
+
+      if (showDivider) {
+        Divider()
+          .color($r('app.color.divider_subtle'))
+          .strokeWidth(0.5)
+      }
+    }
+  }
+
+  build() {
+    Scroll() {
+      Column({ space: 16 }) {
+        // Header
+        Column({ space: 3 }) {
+          Text('偏好设置')
+            .fontSize(26)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+          Text(`外观自动适配系统（当前：${this.isDark ? '深色模式' : '浅色模式'}）`)
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .padding({ top: this.topSafeVp + 8 })
+
+        // Section 1: Duration Settings
+        Column() {
+          Text('时长与节奏')
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+            .padding({ bottom: 4 })
+
+          this.stepperRow(
+            '单次专注时长',
+            '推荐 25 ~ 45 分钟保持高效心流',
+            `${this.currentSettings().focusMinutes} 分钟`,
+            () => {
+              this.patchSettings((d: TimerSettings) => {
+                d.focusMinutes = Math.max(1, d.focusMinutes - 5);
+              });
+            },
+            () => {
+              this.patchSettings((d: TimerSettings) => {
+                d.focusMinutes = Math.min(90, d.focusMinutes + 5);
+              });
+            },
+            true
+          )
+
+          this.stepperRow(
+            '短休息时长',
+            '每个番茄后放松双眼与肩颈',
+            `${this.currentSettings().shortBreakMinutes} 分钟`,
+            () => {
+              this.patchSettings((d: TimerSettings) => {
+                d.shortBreakMinutes = Math.max(1, d.shortBreakMinutes - 1);
+              });
+            },
+            () => {
+              this.patchSettings((d: TimerSettings) => {
+                d.shortBreakMinutes = Math.min(30, d.shortBreakMinutes + 1);
+              });
+            },
+            true
+          )
+
+          this.stepperRow(
+            '长休息时长',
+            '完成一组循环后的深度恢复',
+            `${this.currentSettings().longBreakMinutes} 分钟`,
+            () => {
+              this.patchSettings((d: TimerSettings) => {
+                d.longBreakMinutes = Math.max(5, d.longBreakMinutes - 5);
+              });
+            },
+            () => {
+              this.patchSettings((d: TimerSettings) => {
+                d.longBreakMinutes = Math.min(60, d.longBreakMinutes + 5);
+              });
+            },
+            true
+          )
+
+          this.stepperRow(
+            '长休息间隔',
+            '每完成多少个番茄触发长休息',
+            `${this.currentSettings().longBreakInterval} 轮`,
+            () => {
+              this.patchSettings((d: TimerSettings) => {
+                d.longBreakInterval = Math.max(2, d.longBreakInterval - 1);
+              });
+            },
+            () => {
+              this.patchSettings((d: TimerSettings) => {
+                d.longBreakInterval = Math.min(8, d.longBreakInterval + 1);
+              });
+            },
+            false
+          )
+        }
+        .width('100%')
+        .padding({ left: 18, right: 18, top: 16, bottom: 8 })
+        .borderRadius(24)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+        // Section 2: Focus Experience
+        Column() {
+          Text('专注体验')
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+            .padding({ bottom: 4 })
+
+          this.toggleRow(
+            '完成提示音',
+            '专注或休息结束时播放钵音提示',
+            this.currentSettings().soundEnabled,
+            (val: boolean) => {
+              this.patchSettings((d: TimerSettings) => { d.soundEnabled = val; });
+            },
+            true
+          )
+
+          this.toggleRow(
+            '触感震动反馈',
+            '操作按钮与结束时刻提供清晰震动',
+            this.currentSettings().vibrationEnabled,
+            (val: boolean) => {
+              this.patchSettings((d: TimerSettings) => { d.vibrationEnabled = val; });
+            },
+            true
+          )
+
+          this.toggleRow(
+            '自动开始休息',
+            '专注结束后自动启动倒计时休息',
+            this.currentSettings().autoStartBreak,
+            (val: boolean) => {
+              this.patchSettings((d: TimerSettings) => { d.autoStartBreak = val; });
+            },
+            true
+          )
+
+          this.toggleRow(
+            '自动开始下一轮专注',
+            '休息结束后无缝进入下一番茄钟',
+            this.currentSettings().autoStartFocus,
+            (val: boolean) => {
+              this.patchSettings((d: TimerSettings) => { d.autoStartFocus = val; });
+            },
+            true
+          )
+
+          this.toggleRow(
+            '专注时屏幕常亮',
+            '倒计时运行期间避免自动息屏',
+            this.currentSettings().keepScreenOn,
+            (val: boolean) => {
+              this.patchSettings((d: TimerSettings) => { d.keepScreenOn = val; });
+            },
+            true
+          )
+
+          this.toggleRow(
+            '暂停时静音白噪音',
+            '暂停或结束专注时同步暂停背景环境音',
+            this.currentSettings().pauseSoundWithTimer,
+            (val: boolean) => {
+              this.patchSettings((d: TimerSettings) => { d.pauseSoundWithTimer = val; });
+            },
+            false
+          )
+        }
+        .width('100%')
+        .padding({ left: 18, right: 18, top: 16, bottom: 8 })
+        .borderRadius(24)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+        // Section 3: HarmonyOS NEXT Native Capabilities
+        Column() {
+          Text('鸿蒙特色能力')
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+            .padding({ bottom: 4 })
+
+          this.toggleRow(
+            '后台代理倒计时提醒',
+            `BackgroundTasksKit · ${this.reminderStatus}`,
+            this.currentSettings().reminderEnabled,
+            (val: boolean) => {
+              this.patchSettings((d: TimerSettings) => { d.reminderEnabled = val; });
+            },
+            true
+          )
+
+          this.toggleRow(
+            '状态栏实况窗胶囊',
+            `LiveViewKit · ${this.liveViewStatus}`,
+            this.currentSettings().liveViewEnabled,
+            (val: boolean) => {
+              this.patchSettings((d: TimerSettings) => { d.liveViewEnabled = val; });
+            },
+            true
+          )
+
+          // Desktop Service Widget Sync Status Row
+          Row() {
+            Column({ space: 2 }) {
+              Text('桌面万能服务卡片')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+              Text(`支持 2×2 / 2×4 规格 · 当前已添加 ${this.widgetCount} 张卡片`)
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Button('立即同步')
+              .height(32)
+              .fontSize(12)
+              .fontColor($r('app.color.accent_focus'))
+              .backgroundColor($r('app.color.accent_focus_soft'))
+              .borderRadius(16)
+              .padding({ left: 12, right: 12 })
+              .onClick(() => {
+                this.controller.refreshSystemStatuses();
+                this.controller.syncWidgetsNow().then((count: number) => {
+                  this.controller.showBanner(count > 0 ? `已刷新 ${count} 张桌面卡片` : '卡片数据已更新，可在桌面长按图标添加卡片');
+                });
+              })
+          }
+          .width('100%')
+          .padding({ top: 12, bottom: 12 })
+        }
+        .width('100%')
+        .padding({ left: 18, right: 18, top: 16, bottom: 8 })
+        .borderRadius(24)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+        // Section 4: Maintenance & Reset
+        Column({ space: 10 }) {
+          Button('恢复默认时长与体验设置')
+            .width('100%')
+            .height(44)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+            .backgroundColor($r('app.color.surface_card'))
+            .borderRadius(18)
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .onClick(() => {
+              this.controller.resetSettingsToDefault();
+            })
+
+          Button('清空专注历史统计数据')
+            .width('100%')
+            .height(44)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.danger'))
+            .backgroundColor($r('app.color.surface_card'))
+            .borderRadius(18)
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .onClick(() => {
+              this.getUIContext().showAlertDialog({
+                title: '清空历史记录',
+                message: '确定要清空所有已记录的专注时长与趋势统计吗？任务列表不会被删除。',
+                primaryButton: {
+                  value: '取消',
+                  action: () => {}
+                },
+                secondaryButton: {
+                  value: '清空',
+                  fontColor: '#E03E3E',
+                  action: () => {
+                    this.controller.clearAllRecords();
+                  }
+                }
+              });
+            })
+        }
+        .width('100%')
+        .padding({ bottom: 112 })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20 })
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.page_bg'))
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+}

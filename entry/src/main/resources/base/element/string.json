@@ -1,0 +1,15 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "番茄专注钟 HarmonyOS NEXT 主模块" },
+    { "name": "EntryAbility_desc", "value": "番茄专注钟主入口" },
+    { "name": "EntryAbility_label", "value": "番茄专注" },
+    { "name": "EntryFormAbility_label", "value": "番茄专注卡片" },
+    { "name": "EntryFormAbility_desc", "value": "展示专注进度、今日番茄数并支持一键开启专注" },
+    { "name": "widget_display_name", "value": "番茄专注" },
+    { "name": "widget_desc", "value": "随时查看专注倒计时、绑定任务与今日专注成果" },
+    { "name": "tab_focus", "value": "专注" },
+    { "name": "tab_tasks", "value": "任务" },
+    { "name": "tab_stats", "value": "统计" },
+    { "name": "tab_settings", "value": "设置" }
+  ]
+}

@@ -1,0 +1,55 @@
+import { vibrator } from '@kit.SensorServiceKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+
+const DOMAIN = 0x0001;
+const TAG = 'HapticService';
+
+export class HapticService {
+  private enabled: boolean = true;
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+  }
+
+  tapLight(): void {
+    if (!this.enabled) {
+      return;
+    }
+    this.vibrateMs(18);
+  }
+
+  tapMedium(): void {
+    if (!this.enabled) {
+      return;
+    }
+    this.vibrateMs(38);
+  }
+
+  celebrateCompletion(): void {
+    if (!this.enabled) {
+      return;
+    }
+    this.vibrateMs(120);
+    setTimeout(() => {
+      this.vibrateMs(180);
+    }, 240);
+  }
+
+  private vibrateMs(duration: number): void {
+    try {
+      const effect: vibrator.VibrateTime = {
+        type: 'time',
+        duration: duration
+      };
+      const attr: vibrator.VibrateAttribute = {
+        id: 0,
+        usage: 'touch'
+      };
+      vibrator.startVibration(effect, attr).catch((err: Error) => {
+        hilog.debug(DOMAIN, TAG, `vibrate ignored: ${err.message}`);
+      });
+    } catch (err) {
+      hilog.debug(DOMAIN, TAG, `vibrator unavailable: ${JSON.stringify(err)}`);
+    }
+  }
+}

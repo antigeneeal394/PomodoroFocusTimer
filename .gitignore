@@ -1,0 +1,21 @@
+# HarmonyOS / DevEco Studio build outputs & caches
+.hvigor/
+.idea/
+.cxx/
+.preview/
+.test/
+build/
+**/build/
+oh_modules/
+**/oh_modules/
+local.properties
+*.hap
+*.hsp
+*.har
+*.app
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

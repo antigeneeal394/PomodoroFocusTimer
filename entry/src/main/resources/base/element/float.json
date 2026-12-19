@@ -1,0 +1,8 @@
+{
+  "float": [
+    { "name": "page_padding", "value": "20vp" },
+    { "name": "card_radius", "value": "24vp" },
+    { "name": "card_radius_sm", "value": "16vp" },
+    { "name": "pill_radius", "value": "22vp" }
+  ]
+}

@@ -1,0 +1,175 @@
+import { liveViewManager } from '@kit.LiveViewKit';
+import { wantAgent, WantAgent } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { getPhaseAccentHex, getPhaseLabel, TimerPhase } from '../model/PomodoroModels';
+
+const DOMAIN = 0x0001;
+const TAG = 'LiveViewService';
+const LIVE_VIEW_ID = 202601;
+
+export class LiveViewService {
+  private isActive: boolean = false;
+  private sequence: number = 0;
+  private statusText: string = '未检测';
+
+  getStatusText(): string {
+    return this.statusText;
+  }
+
+  async checkEnabled(): Promise<boolean> {
+    try {
+      const enabled = await liveViewManager.isLiveViewEnabled();
+      this.statusText = enabled ? '系统实况窗已启用' : '系统实况窗未开启';
+      return enabled;
+    } catch (err) {
+      const bizErr = err as BusinessError;
+      this.statusText = `需真机签名权限 (${bizErr.code})`;
+      hilog.debug(DOMAIN, TAG, `isLiveViewEnabled unavailable: ${bizErr.code} ${bizErr.message}`);
+      return false;
+    }
+  }
+
+  private async buildClickWantAgent(): Promise<WantAgent | undefined> {
+    try {
+      const info: wantAgent.WantAgentInfo = {
+        wants: [
+          {
+            bundleName: 'com.purefocus.pomodoro',
+            abilityName: 'EntryAbility'
+          }
+        ],
+        actionType: wantAgent.OperationType.START_ABILITY,
+        requestCode: 1001,
+        actionFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
+      };
+      return await wantAgent.getWantAgent(info);
+    } catch (err) {
+      return undefined;
+    }
+  }
+
+  private buildArgbColor(hex6: string): string {
+    if (hex6.startsWith('#') && hex6.length === 7) {
+      return `#FF${hex6.substring(1)}`;
+    }
+    return '#FFE54D3C';
+  }
+
+  async startOrUpdate(
+    phase: TimerPhase,
+    remainingSeconds: number,
+    totalSeconds: number,
+    isRunning: boolean,
+    taskTitle: string
+  ): Promise<void> {
+    try {
+      const enabled = await liveViewManager.isLiveViewEnabled();
+      if (!enabled) {
+        this.statusText = '系统实况窗未开启';
+        return;
+      }
+
+      this.sequence += 1;
+      const elapsed = Math.max(0, totalSeconds - remainingSeconds);
+      const progress = totalSeconds > 0 ? Math.min(100, Math.max(0, Math.round((elapsed / totalSeconds) * 100))) : 0;
+      const accentArgb = this.buildArgbColor(getPhaseAccentHex(phase));
+      const phaseTitle = isRunning ? getPhaseLabel(phase) : `${getPhaseLabel(phase)} · 已暂停`;
+      const subtitleText = taskTitle ? `${taskTitle} · 剩余 ` : '剩余时间 ';
+      const clickAction = await this.buildClickWantAgent();
+
+      const progressLayout: liveViewManager.ProgressLayout = {
+        layoutType: liveViewManager.LayoutType.LAYOUT_TYPE_PROGRESS,
+        progress: progress,
+        color: accentArgb,
+        backgroundColor: '#1F000000',
+        lineType: liveViewManager.LineType.LINE_TYPE_NORMAL_SOLID_LINE
+      };
+
+      const capsule: liveViewManager.TimerCapsule = {
+        type: liveViewManager.CapsuleType.CAPSULE_TYPE_TIMER,
+        status: 1,
+        icon: 'liveview_tomato.png',
+        backgroundColor: accentArgb,
+        content: phase === TimerPhase.FOCUS ? '专注' : '休息',
+        time: Math.max(0, remainingSeconds) * 1000,
+        isCountdown: true,
+        isPaused: !isRunning
+      };
+
+      const liveView: liveViewManager.LiveView = {
+        id: LIVE_VIEW_ID,
+        event: 'TIMER',
+        sequence: this.sequence,
+        isMute: true,
+        timer: {
+          time: Math.max(0, remainingSeconds) * 1000,
+          isCountdown: true,
+          isPaused: !isRunning
+        },
+        liveViewData: {
+          primary: {
+            title: phaseTitle,
+            content: [
+              { text: subtitleText },
+              { text: '${placeholder.timer}', textColor: accentArgb }
+            ],
+            keepTime: 0,
+            clickAction: clickAction,
+            layoutData: progressLayout
+          },
+          capsule: capsule
+        }
+      };
+
+      if (!this.isActive) {
+        await liveViewManager.startLiveView(liveView);
+        this.isActive = true;
+      } else {
+        await liveViewManager.updateLiveView(liveView);
+      }
+      this.statusText = isRunning ? '实况窗实时同步中' : '实况窗已暂停同步';
+    } catch (err) {
+      const bizErr = err as BusinessError;
+      this.statusText = `真机签名后自动激活 (${bizErr.code})`;
+      hilog.debug(DOMAIN, TAG, `LiveView startOrUpdate skipped: ${bizErr.code} ${bizErr.message}`);
+    }
+  }
+
+  async stop(completed: boolean, phase: TimerPhase): Promise<void> {
+    if (!this.isActive) {
+      return;
+    }
+    this.isActive = false;
+    this.sequence += 1;
+    try {
+      const accentArgb = this.buildArgbColor(getPhaseAccentHex(phase));
+      const endLiveView: liveViewManager.LiveView = {
+        id: LIVE_VIEW_ID,
+        event: 'TIMER',
+        sequence: this.sequence,
+        isMute: true,
+        liveViewData: {
+          primary: {
+            title: completed ? '本轮番茄已完成' : '专注已结束',
+            content: [
+              { text: completed ? '太棒了，继续保持专注节奏' : '随时可重新开启专注' }
+            ],
+            keepTime: completed ? 15 : 0
+          },
+          capsule: {
+            type: liveViewManager.CapsuleType.CAPSULE_TYPE_TEXT,
+            status: -1,
+            icon: 'liveview_tomato.png',
+            backgroundColor: accentArgb,
+            title: completed ? '已完成' : '已结束'
+          }
+        }
+      };
+      await liveViewManager.stopLiveView(endLiveView);
+      this.statusText = '系统实况窗已启用';
+    } catch (err) {
+      hilog.debug(DOMAIN, TAG, `stopLiveView ignored: ${JSON.stringify(err)}`);
+    }
+  }
+}

@@ -1,0 +1,99 @@
+import { reminderAgentManager } from '@kit.BackgroundTasksKit';
+import { notificationManager } from '@kit.NotificationKit';
+import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { TimerPhase } from '../model/PomodoroModels';
+
+const DOMAIN = 0x0001;
+const TAG = 'ReminderService';
+
+export class ReminderService {
+  private activeReminderId: number = -1;
+  private notificationGranted: boolean = false;
+  private statusText: string = '待检测';
+
+  getStatusText(): string {
+    return this.statusText;
+  }
+
+  async ensureNotificationPermission(context: common.UIAbilityContext): Promise<boolean> {
+    try {
+      const enabled = await notificationManager.isNotificationEnabled();
+      if (enabled) {
+        this.notificationGranted = true;
+        this.statusText = '已就绪（通知已授权）';
+        return true;
+      }
+      await notificationManager.requestEnableNotification(context);
+      this.notificationGranted = true;
+      this.statusText = '已就绪（通知已授权）';
+      return true;
+    } catch (err) {
+      const bizErr = err as BusinessError;
+      this.notificationGranted = false;
+      this.statusText = `未授权 (${bizErr.code})`;
+      hilog.warn(DOMAIN, TAG, `requestEnableNotification failed: ${bizErr.code} ${bizErr.message}`);
+      return false;
+    }
+  }
+
+  async scheduleTimerReminder(seconds: number, phase: TimerPhase, taskTitle: string): Promise<void> {
+    await this.cancelActiveReminder();
+    if (seconds <= 1) {
+      return;
+    }
+
+    const title = phase === TimerPhase.FOCUS ? '专注时段已完成' : '休息结束，准备开始专注';
+    const content = phase === TimerPhase.FOCUS
+      ? (taskTitle ? `「${taskTitle}」完成了一个番茄钟，休息片刻吧` : '已完成一个完整番茄钟，起身活动一下吧')
+      : '休息时间已到，点击回到番茄专注继续下一轮';
+
+    const timerRequest: reminderAgentManager.ReminderRequestTimer = {
+      reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_TIMER,
+      triggerTimeInSeconds: Math.max(2, Math.floor(seconds)),
+      title: title,
+      content: content,
+      expiredContent: '番茄倒计时已结束',
+      ringDuration: 4,
+      snoozeTimes: 0,
+      slotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
+      actionButton: [
+        {
+          title: '知道了',
+          type: reminderAgentManager.ActionButtonType.ACTION_BUTTON_TYPE_CLOSE
+        }
+      ],
+      wantAgent: {
+        pkgName: 'com.purefocus.pomodoro',
+        abilityName: 'EntryAbility'
+      }
+    };
+
+    try {
+      const id = await reminderAgentManager.publishReminder(timerRequest);
+      this.activeReminderId = id;
+      this.statusText = `后台代理提醒运行中 (#${id})`;
+      hilog.info(DOMAIN, TAG, `Published background timer reminder id=${id}, sec=${seconds}`);
+    } catch (err) {
+      const bizErr = err as BusinessError;
+      this.statusText = this.notificationGranted ? '当前设备受限' : '需开启通知权限';
+      hilog.warn(DOMAIN, TAG, `publishReminder failed: ${bizErr.code} ${bizErr.message}`);
+    }
+  }
+
+  async cancelActiveReminder(): Promise<void> {
+    if (this.activeReminderId < 0) {
+      return;
+    }
+    const id = this.activeReminderId;
+    this.activeReminderId = -1;
+    try {
+      await reminderAgentManager.cancelReminder(id);
+      this.statusText = this.notificationGranted ? '已就绪（通知已授权）' : '待授权';
+      hilog.info(DOMAIN, TAG, `Cancelled background reminder id=${id}`);
+    } catch (err) {
+      hilog.debug(DOMAIN, TAG, `cancelReminder ignored: ${JSON.stringify(err)}`);
+    }
+  }
+}

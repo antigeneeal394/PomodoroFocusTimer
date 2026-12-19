@@ -1,0 +1,398 @@
+import {
+  AmbientSoundId,
+  getAmbientSoundOption,
+  getPhaseAccentHex,
+  getPhaseEndHex,
+  getPhaseTabLabel,
+  TimerPhase
+} from '../model/PomodoroModels';
+import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
+import { TimerRingCanvas } from '../components/TimerRingCanvas';
+import { SoundMixerSheet } from '../components/SoundMixerSheet';
+import { TaskPickerSheet } from '../components/TaskPickerSheet';
+
+@Component
+export struct FocusTabContent {
+  @StorageProp(StoreKeys.PHASE) phase: string = TimerPhase.FOCUS;
+  @StorageProp(StoreKeys.RUNNING) isRunning: boolean = false;
+  @StorageProp(StoreKeys.REMAINING_SEC) remainingSeconds: number = 1500;
+  @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
+  @StorageProp(StoreKeys.CYCLES) completedCycles: number = 0;
+  @StorageProp(StoreKeys.ACTIVE_TASK_TITLE) activeTaskTitle: string = '';
+  @StorageProp(StoreKeys.SELECTED_SOUND) selectedSound: string = AmbientSoundId.NONE;
+  @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
+  @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
+  @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
+
+  @State showSoundSheet: boolean = false;
+  @State showTaskPicker: boolean = false;
+
+  private controller: PomodoroController = PomodoroController.getInstance();
+  private readonly phases: TimerPhase[] = [TimerPhase.FOCUS, TimerPhase.SHORT_BREAK, TimerPhase.LONG_BREAK];
+  private readonly quickPresets: number[] = [15, 25, 45, 60];
+
+  private getCurrentPhase(): TimerPhase {
+    if (this.phase === TimerPhase.SHORT_BREAK) {
+      return TimerPhase.SHORT_BREAK;
+    }
+    if (this.phase === TimerPhase.LONG_BREAK) {
+      return TimerPhase.LONG_BREAK;
+    }
+    return TimerPhase.FOCUS;
+  }
+
+  private getProgress(): number {
+    if (this.totalSeconds <= 0) {
+      return 0;
+    }
+    const elapsed = Math.max(0, this.totalSeconds - this.remainingSeconds);
+    return Math.min(1, elapsed / this.totalSeconds);
+  }
+
+  private getTodayPomodoroLabel(): string {
+    const _v = this.dataVersion;
+    const count = this.controller.getTodayPomodoros();
+    const mins = this.controller.getTodayMinutes();
+    if (_v < 0) {
+      return '';
+    }
+    return count > 0 ? `今日 ${count} 番茄 · ${mins} 分钟` : '今日尚未开始';
+  }
+
+  private getLongBreakInterval(): number {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getSettings().longBreakInterval : 4;
+  }
+
+  private getFocusMinutes(): number {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getSettings().focusMinutes : 25;
+  }
+
+  @Builder
+  soundSheetBuilder() {
+    SoundMixerSheet({
+      onClose: () => {
+        this.showSoundSheet = false;
+      }
+    })
+  }
+
+  @Builder
+  taskPickerBuilder() {
+    TaskPickerSheet({
+      onClose: () => {
+        this.showTaskPicker = false;
+      }
+    })
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Top }) {
+      // Subtle ambient radial halo matching current phase
+      Column()
+        .width('100%')
+        .height(340)
+        .linearGradient({
+          angle: 180,
+          colors: [
+            [getPhaseAccentHex(this.getCurrentPhase()), 0.0],
+            ['#00000000', 1.0]
+          ]
+        })
+        .opacity(this.isDark ? 0.16 : 0.10)
+
+      Scroll() {
+        Column({ space: 18 }) {
+          // Top header bar
+          Row() {
+            Column({ space: 3 }) {
+              Text('番茄专注')
+                .fontSize(26)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+              Text(this.getTodayPomodoroLabel())
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .alignItems(HorizontalAlign.Start)
+
+            Blank()
+
+            Row({ space: 10 }) {
+              // White noise button
+              Stack({ alignContent: Alignment.TopEnd }) {
+                Button({ type: ButtonType.Circle }) {
+                  Image(this.selectedSound === AmbientSoundId.NONE ? $r('app.media.ic_sound_off') : $r('app.media.ic_sound'))
+                    .width(20)
+                    .height(20)
+                    .fillColor(this.selectedSound === AmbientSoundId.NONE
+                      ? $r('app.color.text_primary')
+                      : getPhaseAccentHex(this.getCurrentPhase()))
+                }
+                .width(42)
+                .height(42)
+                .backgroundColor($r('app.color.surface_card'))
+                .backgroundBlurStyle(BlurStyle.Thin)
+                .border({ width: 0.5, color: $r('app.color.border_hairline') })
+                .onClick(() => {
+                  this.showSoundSheet = true;
+                })
+                .bindSheet($$this.showSoundSheet, this.soundSheetBuilder(), {
+                  detents: [SheetSize.MEDIUM],
+                  backgroundColor: $r('app.color.page_bg'),
+                  blurStyle: BlurStyle.Thick,
+                  showClose: false
+                })
+
+                if (this.selectedSound !== AmbientSoundId.NONE) {
+                  Column()
+                    .width(8)
+                    .height(8)
+                    .borderRadius(4)
+                    .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
+                    .margin({ top: 3, right: 3 })
+                }
+              }
+
+              // Immersive fullscreen button
+              Button({ type: ButtonType.Circle }) {
+                Image($r('app.media.ic_fullscreen'))
+                  .width(20)
+                  .height(20)
+                  .fillColor($r('app.color.text_primary'))
+              }
+              .width(42)
+              .height(42)
+              .backgroundColor($r('app.color.surface_card'))
+              .backgroundBlurStyle(BlurStyle.Thin)
+              .border({ width: 0.5, color: $r('app.color.border_hairline') })
+              .onClick(() => {
+                this.getUIContext().getRouter().pushUrl({ url: 'pages/ImmersivePage' }).catch(() => {
+                  // Ignore navigation errors in previewer
+                });
+              })
+            }
+          }
+          .width('100%')
+          .padding({ top: this.topSafeVp + 8 })
+
+          // Segmented frosted phase capsule
+          Row({ space: 4 }) {
+            ForEach(this.phases, (item: TimerPhase) => {
+              Button(getPhaseTabLabel(item))
+                .layoutWeight(1)
+                .height(38)
+                .fontSize(14)
+                .fontWeight(this.phase === item ? FontWeight.Medium : FontWeight.Regular)
+                .fontColor(this.phase === item ? '#FFFFFF' : $r('app.color.text_secondary'))
+                .backgroundColor(this.phase === item ? getPhaseAccentHex(item) : Color.Transparent)
+                .borderRadius(19)
+                .onClick(() => {
+                  this.controller.switchPhase(item);
+                })
+            }, (item: TimerPhase) => item)
+          }
+          .width('100%')
+          .padding(4)
+          .borderRadius(23)
+          .backgroundColor($r('app.color.surface_card'))
+          .backgroundBlurStyle(BlurStyle.Thin)
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+          // Bound task selector pill
+          Row({ space: 10 }) {
+            Column()
+              .width(8)
+              .height(8)
+              .borderRadius(4)
+              .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
+
+            Text(this.activeTaskTitle ? this.activeTaskTitle : '点击关联一个专注任务')
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.activeTaskTitle ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+
+            Image($r('app.media.ic_chevron_right'))
+              .width(16)
+              .height(16)
+              .fillColor($r('app.color.text_tertiary'))
+          }
+          .width('100%')
+          .padding({ left: 16, right: 14, top: 12, bottom: 12 })
+          .borderRadius(20)
+          .backgroundColor($r('app.color.surface_card'))
+          .backgroundBlurStyle(BlurStyle.Thin)
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .onClick(() => {
+            this.showTaskPicker = true;
+          })
+          .bindSheet($$this.showTaskPicker, this.taskPickerBuilder(), {
+            detents: [SheetSize.MEDIUM],
+            backgroundColor: $r('app.color.page_bg'),
+            blurStyle: BlurStyle.Thick,
+            showClose: false
+          })
+
+          // Center Hero Glass Dial Card
+          Column({ space: 14 }) {
+            TimerRingCanvas({
+              progress: this.getProgress(),
+              phase: this.phase,
+              isDark: this.isDark,
+              isRunning: this.isRunning,
+              remainingSeconds: this.remainingSeconds,
+              completedCycles: this.completedCycles,
+              longBreakInterval: this.getLongBreakInterval(),
+              dialSize: 272
+            })
+
+            // Ambient sound & quick preset row
+            if (!this.isRunning && this.phase === TimerPhase.FOCUS) {
+              Row({ space: 8 }) {
+                ForEach(this.quickPresets, (mins: number) => {
+                  Button(`${mins}分`)
+                    .height(30)
+                    .fontSize(12)
+                    .fontWeight(this.getFocusMinutes() === mins ? FontWeight.Medium : FontWeight.Regular)
+                    .fontColor(this.getFocusMinutes() === mins
+                      ? getPhaseAccentHex(TimerPhase.FOCUS)
+                      : $r('app.color.text_secondary'))
+                    .backgroundColor(this.getFocusMinutes() === mins
+                      ? $r('app.color.accent_focus_soft')
+                      : $r('app.color.surface_pill'))
+                    .borderRadius(15)
+                    .padding({ left: 14, right: 14 })
+                    .onClick(() => {
+                      this.controller.applyQuickFocusMinutes(mins);
+                    })
+                }, (mins: number) => `preset_${mins}`)
+              }
+            } else {
+              Row({ space: 10 }) {
+                if (this.selectedSound !== AmbientSoundId.NONE) {
+                  Row({ space: 5 }) {
+                    Image($r('app.media.ic_sound'))
+                      .width(14)
+                      .height(14)
+                      .fillColor(getPhaseAccentHex(this.getCurrentPhase()))
+                    Text(getAmbientSoundOption(this.selectedSound as AmbientSoundId).name)
+                      .fontSize(12)
+                      .fontColor($r('app.color.text_secondary'))
+                  }
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .borderRadius(14)
+                  .backgroundColor($r('app.color.surface_pill'))
+                  .onClick(() => {
+                    this.showSoundSheet = true;
+                  })
+                }
+
+                Button('+5 分钟')
+                  .height(30)
+                  .fontSize(12)
+                  .fontColor($r('app.color.text_secondary'))
+                  .backgroundColor($r('app.color.surface_pill'))
+                  .borderRadius(15)
+                  .padding({ left: 14, right: 14 })
+                  .onClick(() => {
+                    this.controller.extendCurrentTimer(5);
+                  })
+              }
+            }
+          }
+          .width('100%')
+          .padding({ top: 20, bottom: 20, left: 16, right: 16 })
+          .borderRadius(28)
+          .backgroundColor($r('app.color.surface_card'))
+          .backgroundBlurStyle(BlurStyle.Thin)
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .alignItems(HorizontalAlign.Center)
+
+          // Primary Transport Control Dock
+          Row({ space: 22 }) {
+            // Reset
+            Button({ type: ButtonType.Circle }) {
+              Image($r('app.media.ic_reset'))
+                .width(22)
+                .height(22)
+                .fillColor($r('app.color.text_secondary'))
+            }
+            .width(54)
+            .height(54)
+            .backgroundColor($r('app.color.surface_card'))
+            .backgroundBlurStyle(BlurStyle.Thin)
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .onClick(() => {
+              this.controller.resetTimer();
+            })
+
+            // Play / Pause Hero Pill
+            Button() {
+              Row({ space: 10 }) {
+                Image(this.isRunning ? $r('app.media.ic_pause') : $r('app.media.ic_play'))
+                  .width(22)
+                  .height(22)
+                  .fillColor('#FFFFFF')
+                Text(this.isRunning ? '暂停专注' : (this.remainingSeconds < this.totalSeconds ? '继续专注' : '开始专注'))
+                  .fontSize(17)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor('#FFFFFF')
+              }
+            }
+            .height(60)
+            .layoutWeight(1)
+            .borderRadius(30)
+            .linearGradient({
+              angle: 135,
+              colors: [
+                [getPhaseAccentHex(this.getCurrentPhase()), 0.0],
+                [getPhaseEndHex(this.getCurrentPhase()), 1.0]
+              ]
+            })
+            .shadow({
+              radius: 22,
+              color: this.isDark ? '#4D000000' : '#33E54D3C',
+              offsetX: 0,
+              offsetY: 8
+            })
+            .onClick(() => {
+              this.controller.toggleStartPause();
+            })
+
+            // Skip Phase
+            Button({ type: ButtonType.Circle }) {
+              Image($r('app.media.ic_skip'))
+                .width(22)
+                .height(22)
+                .fillColor($r('app.color.text_secondary'))
+            }
+            .width(54)
+            .height(54)
+            .backgroundColor($r('app.color.surface_card'))
+            .backgroundBlurStyle(BlurStyle.Thin)
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .onClick(() => {
+              this.controller.skipToNextPhase();
+            })
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+          .padding({ top: 4, bottom: 108 })
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20 })
+      }
+      .width('100%')
+      .height('100%')
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.page_bg'))
+  }
+}
