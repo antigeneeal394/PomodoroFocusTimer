@@ -142,6 +142,10 @@ struct ImmersivePage {
     }
   }
 
+  aboutToAppear(): void {
+    this.startCompanionTimers();
+  }
+
   onPageShow(): void {
     let wantLandscape = this.controller.getSettings().landscapeClockEnabled;
     try {
@@ -519,7 +523,24 @@ struct ImmersivePage {
 
   @Builder
   portraitClockView() {
-    Column({ space: 18 }) {
+    Column({ space: 16 }) {
+      // Live System Clock precise to seconds (HH:MM:SS) + Date
+      Column({ space: 4 }) {
+        Text(this.wallClockTime)
+          .fontSize(28)
+          .fontWeight(FontWeight.Lighter)
+          .fontColor('#CCFFFFFF')
+          .fontFeature('"tnum" 1')
+          .letterSpacing(2)
+          .maxLines(1)
+        if (this.wallClockDate.length > 0) {
+          Text(this.wallClockDate)
+            .fontSize(12)
+            .fontColor('#66FFFFFF')
+        }
+      }
+      .alignItems(HorizontalAlign.Center)
+
       Row({ space: 6 }) {
         Column()
           .width(7)
@@ -538,6 +559,9 @@ struct ImmersivePage {
 
       Text(formatSeconds(this.getDisplaySeconds()))
         .fontSize(this.getDisplaySeconds() >= 3600 ? 64 : 84)
+        .minFontSize(42)
+        .maxFontSize(84)
+        .maxLines(1)
         .fontWeight(FontWeight.Lighter)
         .fontColor('#F5FFFFFF')
         .fontFeature('"tnum" 1')
