@@ -1,5 +1,3 @@
-import { window } from '@kit.ArkUI';
-import { common } from '@kit.AbilityKit';
 import {
   AmbientSoundId,
   formatSeconds,
@@ -22,6 +20,8 @@ struct ImmersivePage {
   @StorageProp(StoreKeys.SELECTED_SOUND) selectedSound: string = AmbientSoundId.NONE;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.DND_ENABLED) dndEnabled: boolean = true;
+  @StorageProp(StoreKeys.DND_ACTIVE) dndActive: boolean = false;
 
   @State controlsVisible: boolean = true;
   @State showSoundSheet: boolean = false;
@@ -49,7 +49,7 @@ struct ImmersivePage {
   }
 
   onPageShow(): void {
-    this.setImmersiveSystemBars(true);
+    this.controller.setImmersiveActive(true);
     this.scheduleAutoHideControls();
     this.startBreathAnimation();
   }
@@ -66,25 +66,13 @@ struct ImmersivePage {
   }
 
   onPageHide(): void {
-    this.setImmersiveSystemBars(false);
+    this.controller.setImmersiveActive(false);
     this.clearHideTimer();
   }
 
   aboutToDisappear(): void {
-    this.setImmersiveSystemBars(false);
+    this.controller.setImmersiveActive(false);
     this.clearHideTimer();
-  }
-
-  private setImmersiveSystemBars(immersive: boolean): void {
-    try {
-      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      window.getLastWindow(ctx).then((win: window.Window) => {
-        win.setWindowSystemBarEnable(immersive ? [] : ['status', 'navigation']).catch(() => {});
-        win.setWindowKeepScreenOn(immersive ? true : (this.isRunning && this.controller.getSettings().keepScreenOn)).catch(() => {});
-      }).catch(() => {});
-    } catch (err) {
-      // Ignore in previewer
-    }
   }
 
   private clearHideTimer(): void {
@@ -196,15 +184,30 @@ struct ImmersivePage {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .padding({ left: 32, right: 32 })
 
-        if (this.selectedSound !== AmbientSoundId.NONE) {
-          Row({ space: 6 }) {
-            Image($r('app.media.ic_sound'))
-              .width(13)
-              .height(13)
-              .fillColor('#80FFFFFF')
-            Text(getAmbientSoundOption(this.selectedSound as AmbientSoundId).name)
-              .fontSize(12)
-              .fontColor('#66FFFFFF')
+        if (this.dndActive || this.selectedSound !== AmbientSoundId.NONE) {
+          Row({ space: 14 }) {
+            if (this.dndActive) {
+              Row({ space: 5 }) {
+                Image($r('app.media.ic_dnd'))
+                  .width(13)
+                  .height(13)
+                  .fillColor('#A5B4FC')
+                Text('免打扰中')
+                  .fontSize(12)
+                  .fontColor('#A5B4FC')
+              }
+            }
+            if (this.selectedSound !== AmbientSoundId.NONE) {
+              Row({ space: 5 }) {
+                Image($r('app.media.ic_sound'))
+                  .width(13)
+                  .height(13)
+                  .fillColor('#80FFFFFF')
+                Text(getAmbientSoundOption(this.selectedSound as AmbientSoundId).name)
+                  .fontSize(12)
+                  .fontColor('#66FFFFFF')
+              }
+            }
           }
         }
       }
@@ -214,12 +217,31 @@ struct ImmersivePage {
       // Tap-to-reveal floating controls as independent compact top/bottom bars
       // (occupy only their own height, so middle screen taps reach background layer and button taps never bubble)
       if (this.controlsVisible) {
-        // Top exit bar
+        // Top control bar (DND quick toggle + Exit fullscreen)
         Row() {
-          Text('轻触空白处隐藏控制栏')
-            .fontSize(12)
-            .fontColor('#66FFFFFF')
+          Button() {
+            Row({ space: 6 }) {
+              Image($r('app.media.ic_dnd'))
+                .width(15)
+                .height(15)
+                .fillColor(this.dndEnabled ? '#A5B4FC' : '#99FFFFFF')
+              Text(this.dndEnabled ? '免打扰 已开' : '免打扰 已关')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.dndEnabled ? '#E0E7FF' : '#99FFFFFF')
+            }
+          }
+          .height(36)
+          .padding({ left: 13, right: 14 })
+          .borderRadius(18)
+          .backgroundColor(this.dndEnabled ? '#336366F1' : '#1AFFFFFF')
+          .onClick(() => {
+            this.controller.toggleDndEnabled();
+            this.scheduleAutoHideControls();
+          })
+
           Blank()
+
           Button({ type: ButtonType.Circle }) {
             Image($r('app.media.ic_exit_fullscreen'))
               .width(20)

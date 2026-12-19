@@ -27,7 +27,8 @@ import {
   computeRemainingSeconds,
   computeStreakDays,
   computeTodaySummary,
-  computeWeeklyStats
+  computeWeeklyStats,
+  shouldActivateDnd
 } from '../model/PomodoroAnalytics';
 import { StorageService } from '../services/StorageService';
 import { AmbientAudioService } from '../services/AmbientAudioService';
@@ -35,6 +36,7 @@ import { HapticService } from '../services/HapticService';
 import { ReminderService } from '../services/ReminderService';
 import { LiveViewService } from '../services/LiveViewService';
 import { FormSyncService } from '../services/FormSyncService';
+import { DoNotDisturbService, RingerStatusInfo } from '../services/DoNotDisturbService';
 
 const DOMAIN = 0x0001;
 const TAG = 'PomodoroController';
@@ -58,6 +60,10 @@ export class StoreKeys {
   static readonly TOP_SAFE_VP = 'pomo_top_safe_vp';
   static readonly BOTTOM_SAFE_VP = 'pomo_bottom_safe_vp';
   static readonly REQUESTED_TAB = 'pomo_requested_tab';
+  static readonly DND_ENABLED = 'pomo_dnd_enabled';
+  static readonly DND_ACTIVE = 'pomo_dnd_active';
+  static readonly DND_RINGER_STATUS = 'pomo_dnd_ringer_status';
+  static readonly DND_SYSTEM_QUIET = 'pomo_dnd_system_quiet';
 }
 
 export class PomodoroController {
@@ -69,10 +75,12 @@ export class PomodoroController {
   private reminder: ReminderService = new ReminderService();
   private liveView: LiveViewService = new LiveViewService();
   private formSync: FormSyncService = new FormSyncService(this.storage);
+  private dnd: DoNotDisturbService = new DoNotDisturbService();
 
   private abilityContext: common.UIAbilityContext | null = null;
   private mainWindow: window.Window | null = null;
   private initialized: boolean = false;
+  private isInImmersivePage: boolean = false;
 
   private settings: TimerSettings = createDefaultSettings();
   private tasks: FocusTask[] = [];
@@ -118,6 +126,10 @@ export class PomodoroController {
     AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, 38);
     AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, 24);
     AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, 0);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ENABLED, this.settings.dndEnabled);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, false);
+    AppStorage.setOrCreate<string>(StoreKeys.DND_RINGER_STATUS, '未检测');
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_SYSTEM_QUIET, false);
   }
 
   init(context: common.UIAbilityContext): void {
@@ -128,6 +140,10 @@ export class PomodoroController {
     this.initialized = true;
     this.storage.init(context);
     this.audio.init(context);
+    this.dnd.init((info: RingerStatusInfo) => {
+      AppStorage.setOrCreate<string>(StoreKeys.DND_RINGER_STATUS, info.label);
+      AppStorage.setOrCreate<boolean>(StoreKeys.DND_SYSTEM_QUIET, info.isSilentOrVibrate);
+    });
 
     this.settings = this.storage.loadSettings();
     this.tasks = this.storage.loadTasks();
@@ -160,6 +176,7 @@ export class PomodoroController {
     }
 
     this.pushReactiveState();
+    this.syncWindowAndDndState();
     this.refreshSystemStatuses();
     this.syncWidgetsNow();
   }
@@ -182,7 +199,34 @@ export class PomodoroController {
 
   attachWindow(win: window.Window): void {
     this.mainWindow = win;
-    this.applyKeepScreenOn();
+    this.syncWindowAndDndState();
+  }
+
+  setImmersiveActive(active: boolean): void {
+    this.isInImmersivePage = active;
+    this.syncWindowAndDndState();
+  }
+
+  setDndEnabled(enabled: boolean, showToast: boolean = true): void {
+    if (this.settings.dndEnabled === enabled) {
+      return;
+    }
+    const next = cloneSettings(this.settings);
+    next.dndEnabled = enabled;
+    this.updateSettings(next);
+    if (showToast) {
+      this.showBanner(enabled
+        ? (this.isRunning && this.phase === TimerPhase.FOCUS ? '专注免打扰已启动' : '已开启免打扰，开始专注时自动启用')
+        : '已关闭专注免打扰');
+    }
+  }
+
+  toggleDndEnabled(): void {
+    this.setDndEnabled(!this.settings.dndEnabled);
+  }
+
+  async openSystemDndSettings(): Promise<boolean> {
+    return await this.dnd.openSystemDndSettings(this.abilityContext);
   }
 
   async refreshSystemStatuses(): Promise<void> {
@@ -190,14 +234,21 @@ export class PomodoroController {
       await this.reminder.ensureNotificationPermission(this.abilityContext);
     }
     await this.liveView.checkEnabled();
+    const ringerInfo = this.dnd.refreshRingerStatus();
     AppStorage.setOrCreate<string>(StoreKeys.REMINDER_STATUS, this.reminder.getStatusText());
     AppStorage.setOrCreate<string>(StoreKeys.LIVE_VIEW_STATUS, this.liveView.getStatusText());
     AppStorage.setOrCreate<number>(StoreKeys.WIDGET_COUNT, this.formSync.getActiveWidgetCount());
+    AppStorage.setOrCreate<string>(StoreKeys.DND_RINGER_STATUS, ringerInfo.label);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_SYSTEM_QUIET, ringerInfo.isSilentOrVibrate);
     this.bumpDataVersion();
   }
 
   onAppForeground(): void {
     this.reconcileClock(true);
+    const ringerInfo = this.dnd.refreshRingerStatus();
+    AppStorage.setOrCreate<string>(StoreKeys.DND_RINGER_STATUS, ringerInfo.label);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_SYSTEM_QUIET, ringerInfo.isSilentOrVibrate);
+    this.syncWindowAndDndState();
     this.syncWidgetsNow();
   }
 
@@ -913,10 +964,26 @@ export class PomodoroController {
   }
 
   private applyKeepScreenOn(): void {
+    this.syncWindowAndDndState();
+  }
+
+  private syncWindowAndDndState(): void {
+    const dndActive = shouldActivateDnd(this.settings, this.phase, this.isRunning);
+    this.haptic.setInteractiveMuted(dndActive && this.settings.dndMuteInteractiveFeedback);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ENABLED, this.settings.dndEnabled);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, dndActive);
+
+    this.dnd.applyWindowDndState(
+      dndActive,
+      this.settings.dndHideStatusBar,
+      this.isInImmersivePage,
+      this.mainWindow
+    );
+
     if (!this.mainWindow) {
       return;
     }
-    const shouldKeep = this.isRunning && this.settings.keepScreenOn;
+    const shouldKeep = this.isInImmersivePage || (this.isRunning && this.settings.keepScreenOn);
     try {
       this.mainWindow.setWindowKeepScreenOn(shouldKeep).catch((err: Error) => {
         hilog.debug(DOMAIN, TAG, `setWindowKeepScreenOn skipped: ${err.message}`);
@@ -949,6 +1016,8 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.ACTIVE_TASK_TITLE, this.getActiveTaskTitle());
     AppStorage.setOrCreate<string>(StoreKeys.SELECTED_SOUND, this.settings.selectedSound);
     AppStorage.setOrCreate<number>(StoreKeys.SOUND_VOLUME, this.settings.soundVolume);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ENABLED, this.settings.dndEnabled);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, shouldActivateDnd(this.settings, this.phase, this.isRunning));
   }
 
   private bumpDataVersion(): void {
@@ -959,6 +1028,7 @@ export class PomodoroController {
   async destroy(): Promise<void> {
     this.stopTickLoop();
     this.persistTimerState();
+    this.dnd.release();
     await this.audio.releaseAll();
   }
 }

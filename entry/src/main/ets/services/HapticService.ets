@@ -6,20 +6,25 @@ const TAG = 'HapticService';
 
 export class HapticService {
   private enabled: boolean = true;
+  private interactiveMuted: boolean = false;
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
   }
 
+  setInteractiveMuted(muted: boolean): void {
+    this.interactiveMuted = muted;
+  }
+
   tapLight(): void {
-    if (!this.enabled) {
+    if (!this.enabled || this.interactiveMuted) {
       return;
     }
     this.vibrateMs(18);
   }
 
   tapMedium(): void {
-    if (!this.enabled) {
+    if (!this.enabled || this.interactiveMuted) {
       return;
     }
     this.vibrateMs(38);

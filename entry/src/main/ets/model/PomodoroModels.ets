@@ -34,6 +34,9 @@ export interface TimerSettings {
   pauseSoundWithTimer: boolean;
   reminderEnabled: boolean;
   liveViewEnabled: boolean;
+  dndEnabled: boolean;
+  dndHideStatusBar: boolean;
+  dndMuteInteractiveFeedback: boolean;
   selectedSound: AmbientSoundId;
   soundVolume: number;
 }
@@ -182,6 +185,9 @@ export function createDefaultSettings(): TimerSettings {
     pauseSoundWithTimer: true,
     reminderEnabled: true,
     liveViewEnabled: true,
+    dndEnabled: true,
+    dndHideStatusBar: true,
+    dndMuteInteractiveFeedback: true,
     selectedSound: AmbientSoundId.NONE,
     soundVolume: 0.65
   };
@@ -201,6 +207,9 @@ export function cloneSettings(src: TimerSettings): TimerSettings {
     pauseSoundWithTimer: src.pauseSoundWithTimer,
     reminderEnabled: src.reminderEnabled,
     liveViewEnabled: src.liveViewEnabled,
+    dndEnabled: src.dndEnabled,
+    dndHideStatusBar: src.dndHideStatusBar,
+    dndMuteInteractiveFeedback: src.dndMuteInteractiveFeedback,
     selectedSound: src.selectedSound,
     soundVolume: src.soundVolume
   };

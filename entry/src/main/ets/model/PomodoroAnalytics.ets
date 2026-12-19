@@ -5,7 +5,8 @@ import {
   FocusRecord,
   formatDateKey,
   getWeekdayShort,
-  TimerPhase
+  TimerPhase,
+  TimerSettings
 } from './PomodoroModels';
 
 export interface NextPhaseTransition {
@@ -17,6 +18,14 @@ export interface NextPhaseTransition {
 export interface TodaySummary {
   pomodoros: number;
   minutes: number;
+}
+
+export function shouldActivateDnd(
+  settings: TimerSettings,
+  phase: TimerPhase,
+  isRunning: boolean
+): boolean {
+  return settings.dndEnabled && isRunning && phase === TimerPhase.FOCUS;
 }
 
 export function stepFocusMinutesValue(current: number, increase: boolean): number {

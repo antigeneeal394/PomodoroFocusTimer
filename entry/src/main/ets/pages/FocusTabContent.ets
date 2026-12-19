@@ -10,6 +10,7 @@ import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { TimerRingCanvas } from '../components/TimerRingCanvas';
 import { SoundMixerSheet } from '../components/SoundMixerSheet';
 import { TaskPickerSheet } from '../components/TaskPickerSheet';
+import { DndControlSheet } from '../components/DndControlSheet';
 
 @Component
 export struct FocusTabContent {
@@ -24,9 +25,12 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.DND_ENABLED) dndEnabled: boolean = true;
+  @StorageProp(StoreKeys.DND_ACTIVE) dndActive: boolean = false;
 
   @State showSoundSheet: boolean = false;
   @State showTaskPicker: boolean = false;
+  @State showDndSheet: boolean = false;
 
   private controller: PomodoroController = PomodoroController.getInstance();
   private readonly phases: TimerPhase[] = [TimerPhase.FOCUS, TimerPhase.SHORT_BREAK, TimerPhase.LONG_BREAK];
@@ -102,6 +106,15 @@ export struct FocusTabContent {
     })
   }
 
+  @Builder
+  dndSheetBuilder() {
+    DndControlSheet({
+      onClose: () => {
+        this.showDndSheet = false;
+      }
+    })
+  }
+
   build() {
     Stack({ alignContent: Alignment.Top }) {
       // Subtle ambient radial halo matching current phase (non-interactive)
@@ -124,30 +137,69 @@ export struct FocusTabContent {
           Row() {
             Column({ space: 3 }) {
               Text('番茄专注')
-                .fontSize(26)
+                .fontSize(24)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.text_primary'))
               Text(this.getTodayPomodoroLabel())
                 .fontSize(12)
                 .fontColor($r('app.color.text_secondary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
             .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            .padding({ right: 8 })
 
-            Blank()
+            Row({ space: 8 }) {
+              // Do Not Disturb quick button
+              Stack({ alignContent: Alignment.TopEnd }) {
+                Button({ type: ButtonType.Circle }) {
+                  Image($r('app.media.ic_dnd'))
+                    .width(19)
+                    .height(19)
+                    .fillColor(this.dndEnabled ? '#6366F1' : $r('app.color.text_primary'))
+                }
+                .width(40)
+                .height(40)
+                .backgroundColor(this.dndActive ? '#266366F1' : $r('app.color.surface_card'))
+                .backgroundBlurStyle(BlurStyle.Thin)
+                .border({
+                  width: this.dndActive ? 1.0 : 0.5,
+                  color: this.dndActive ? '#6366F1' : $r('app.color.border_hairline')
+                })
+                .onClick(() => {
+                  this.showDndSheet = true;
+                })
+                .bindSheet($$this.showDndSheet, this.dndSheetBuilder(), {
+                  detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+                  backgroundColor: $r('app.color.page_bg'),
+                  blurStyle: BlurStyle.Thick,
+                  showClose: false
+                })
 
-            Row({ space: 10 }) {
+                if (this.dndEnabled) {
+                  Column()
+                    .width(8)
+                    .height(8)
+                    .borderRadius(4)
+                    .backgroundColor('#6366F1')
+                    .margin({ top: 3, right: 3 })
+                    .hitTestBehavior(HitTestMode.None)
+                }
+              }
+
               // White noise button
               Stack({ alignContent: Alignment.TopEnd }) {
                 Button({ type: ButtonType.Circle }) {
                   Image(this.selectedSound === AmbientSoundId.NONE ? $r('app.media.ic_sound_off') : $r('app.media.ic_sound'))
-                    .width(20)
-                    .height(20)
+                    .width(19)
+                    .height(19)
                     .fillColor(this.selectedSound === AmbientSoundId.NONE
                       ? $r('app.color.text_primary')
                       : getPhaseAccentHex(this.getCurrentPhase()))
                 }
-                .width(42)
-                .height(42)
+                .width(40)
+                .height(40)
                 .backgroundColor($r('app.color.surface_card'))
                 .backgroundBlurStyle(BlurStyle.Thin)
                 .border({ width: 0.5, color: $r('app.color.border_hairline') })
@@ -175,12 +227,12 @@ export struct FocusTabContent {
               // Immersive fullscreen button
               Button({ type: ButtonType.Circle }) {
                 Image($r('app.media.ic_fullscreen'))
-                  .width(20)
-                  .height(20)
+                  .width(19)
+                  .height(19)
                   .fillColor($r('app.color.text_primary'))
               }
-              .width(42)
-              .height(42)
+              .width(40)
+              .height(40)
               .backgroundColor($r('app.color.surface_card'))
               .backgroundBlurStyle(BlurStyle.Thin)
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
@@ -291,7 +343,28 @@ export struct FocusTabContent {
               }
               .width('100%')
             } else {
-              Row({ space: 10 }) {
+              Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
+                if (this.dndActive) {
+                  Row({ space: 5 }) {
+                    Image($r('app.media.ic_dnd'))
+                      .width(13)
+                      .height(13)
+                      .fillColor('#6366F1')
+                    Text('免打扰中')
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor('#6366F1')
+                  }
+                  .height(30)
+                  .padding({ left: 11, right: 11 })
+                  .borderRadius(15)
+                  .backgroundColor('#1F6366F1')
+                  .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                  .onClick(() => {
+                    this.showDndSheet = true;
+                  })
+                }
+
                 if (this.selectedSound !== AmbientSoundId.NONE) {
                   Row({ space: 5 }) {
                     Image($r('app.media.ic_sound'))
@@ -302,9 +375,11 @@ export struct FocusTabContent {
                       .fontSize(12)
                       .fontColor($r('app.color.text_secondary'))
                   }
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .borderRadius(14)
+                  .height(30)
+                  .padding({ left: 11, right: 11 })
+                  .borderRadius(15)
                   .backgroundColor($r('app.color.surface_pill'))
+                  .margin({ left: 4, right: 4, top: 2, bottom: 2 })
                   .onClick(() => {
                     this.showSoundSheet = true;
                   })
@@ -316,11 +391,13 @@ export struct FocusTabContent {
                   .fontColor($r('app.color.text_secondary'))
                   .backgroundColor($r('app.color.surface_pill'))
                   .borderRadius(15)
-                  .padding({ left: 14, right: 14 })
+                  .padding({ left: 12, right: 12 })
+                  .margin({ left: 4, right: 4, top: 2, bottom: 2 })
                   .onClick(() => {
                     this.controller.extendCurrentTimer(5);
                   })
               }
+              .width('100%')
             }
           }
           .width('100%')

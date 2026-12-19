@@ -11,6 +11,9 @@ export struct SettingsTabContent {
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.DND_ENABLED) dndEnabled: boolean = true;
+  @StorageProp(StoreKeys.DND_ACTIVE) dndActive: boolean = false;
+  @StorageProp(StoreKeys.DND_RINGER_STATUS) dndRingerStatus: string = '未检测';
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
@@ -299,6 +302,100 @@ export struct SettingsTabContent {
             },
             false
           )
+        }
+        .width('100%')
+        .padding({ left: 18, right: 18, top: 16, bottom: 8 })
+        .borderRadius(24)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+        // Section 2.5: Focus Do Not Disturb Mode
+        Column() {
+          Row() {
+            Text('专注免打扰')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+            Blank()
+            Text(this.dndActive ? '生效中' : (this.dndEnabled ? '待专注启用' : '已关闭'))
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.dndEnabled ? '#6366F1' : $r('app.color.text_tertiary'))
+          }
+          .width('100%')
+          .padding({ bottom: 4 })
+
+          this.toggleRow(
+            '使用时自动启动免打扰',
+            '开始专注倒计时后自动开启，暂停或休息自动恢复',
+            this.currentSettings().dndEnabled,
+            (val: boolean) => {
+              if (val !== this.controller.getSettings().dndEnabled) {
+                this.controller.setDndEnabled(val);
+              }
+            },
+            true
+          )
+
+          if (this.currentSettings().dndEnabled) {
+            this.toggleRow(
+              '隐藏顶部系统状态栏',
+              '专注期间隔绝消息图标与横幅视觉打扰',
+              this.currentSettings().dndHideStatusBar,
+              (val: boolean) => {
+                if (val !== this.controller.getSettings().dndHideStatusBar) {
+                  this.patchSettings((d: TimerSettings) => { d.dndHideStatusBar = val; });
+                }
+              },
+              true
+            )
+
+            this.toggleRow(
+              '静默非必要交互震动',
+              '专注运行中减少按钮触感打断心流',
+              this.currentSettings().dndMuteInteractiveFeedback,
+              (val: boolean) => {
+                if (val !== this.controller.getSettings().dndMuteInteractiveFeedback) {
+                  this.patchSettings((d: TimerSettings) => { d.dndMuteInteractiveFeedback = val; });
+                }
+              },
+              true
+            )
+          }
+
+          Row() {
+            Column({ space: 2 }) {
+              Text('系统声音与全局免打扰')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+              Text(this.dndRingerStatus)
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            .padding({ right: 12 })
+
+            Button('去设置')
+              .height(32)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#6366F1')
+              .backgroundColor('#1F6366F1')
+              .borderRadius(16)
+              .padding({ left: 14, right: 14 })
+              .onClick(() => {
+                this.controller.openSystemDndSettings().then((ok: boolean) => {
+                  if (!ok) {
+                    this.controller.showBanner('请在系统设置 -> 声音和振动中开启免打扰');
+                  }
+                });
+              })
+          }
+          .width('100%')
+          .padding({ top: 12, bottom: 12 })
         }
         .width('100%')
         .padding({ left: 18, right: 18, top: 16, bottom: 8 })

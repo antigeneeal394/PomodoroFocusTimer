@@ -88,6 +88,11 @@ export class StorageService {
         pauseSoundWithTimer: typeof parsed.pauseSoundWithTimer === 'boolean' ? parsed.pauseSoundWithTimer : defaults.pauseSoundWithTimer,
         reminderEnabled: typeof parsed.reminderEnabled === 'boolean' ? parsed.reminderEnabled : defaults.reminderEnabled,
         liveViewEnabled: typeof parsed.liveViewEnabled === 'boolean' ? parsed.liveViewEnabled : defaults.liveViewEnabled,
+        dndEnabled: typeof parsed.dndEnabled === 'boolean' ? parsed.dndEnabled : defaults.dndEnabled,
+        dndHideStatusBar: typeof parsed.dndHideStatusBar === 'boolean' ? parsed.dndHideStatusBar : defaults.dndHideStatusBar,
+        dndMuteInteractiveFeedback: typeof parsed.dndMuteInteractiveFeedback === 'boolean'
+          ? parsed.dndMuteInteractiveFeedback
+          : defaults.dndMuteInteractiveFeedback,
         selectedSound: parsed.selectedSound !== undefined ? parsed.selectedSound : defaults.selectedSound,
         soundVolume: typeof parsed.soundVolume === 'number' ? parsed.soundVolume : defaults.soundVolume
       };

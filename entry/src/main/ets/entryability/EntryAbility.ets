@@ -97,10 +97,19 @@ export default class EntryAbility extends UIAbility {
     try {
       const uiCtx = win.getUIContext();
       const sysArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      const cutoutArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
       const navArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      const topVp = uiCtx.px2vp(sysArea.topRect.height);
+
+      const sysTopVp = uiCtx.px2vp(sysArea.topRect.height);
+      const cutoutTopVp = cutoutArea.topRect.height > 0
+        ? uiCtx.px2vp(cutoutArea.topRect.top + cutoutArea.topRect.height)
+        : 0;
+      const existingTop = AppStorage.get<number>(StoreKeys.TOP_SAFE_VP) ?? 38;
+      // Preserve cutout / previous status bar clearance when Focus DND temporarily hides the status bar
+      const resolvedTop = Math.max(sysTopVp, cutoutTopVp, sysTopVp === 0 ? existingTop : 0);
+
       const bottomVp = uiCtx.px2vp(navArea.bottomRect.height);
-      AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, topVp > 0 ? topVp : 38);
+      AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, resolvedTop > 0 ? resolvedTop : 38);
       AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, bottomVp > 0 ? bottomVp : 20);
     } catch (err) {
       // Fallback defaults stay intact
