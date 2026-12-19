@@ -5,8 +5,11 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import BuildProfile from 'BuildProfile';
 import {
   AmbientSoundId,
+  buildSoftBgHex,
+  CategoryMeta,
   cloneMixTracks,
   clonePresets,
+  createDefaultCategories,
   createDefaultSettings,
   DemoSeedPayload,
   FocusRecord,
@@ -34,6 +37,7 @@ const KEY_SETTINGS = 'timer_settings_v3';
 const KEY_SETTINGS_LEGACY_V2 = 'timer_settings_v2';
 const KEY_SETTINGS_LEGACY_V1 = 'timer_settings_v1';
 const KEY_TASKS = 'focus_tasks_v1';
+const KEY_CATEGORIES = 'task_categories_v1';
 const KEY_RECORDS = 'focus_records_v1';
 const KEY_TIMER_STATE = 'timer_state_v2';
 const KEY_FORM_IDS = 'widget_form_ids_v1';
@@ -252,6 +256,42 @@ export class StorageService {
 
   saveTasks(tasks: FocusTask[]): void {
     this.writeString(KEY_TASKS, JSON.stringify(tasks));
+  }
+
+  loadCategories(): CategoryMeta[] {
+    const raw = this.readString(KEY_CATEGORIES, '');
+    if (!raw) {
+      return createDefaultCategories();
+    }
+    try {
+      const parsed = JSON.parse(raw) as CategoryMeta[];
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        return createDefaultCategories();
+      }
+      const valid: CategoryMeta[] = [];
+      for (let i = 0; i < parsed.length; i++) {
+        const item = parsed[i];
+        if (item && typeof item.id === 'string' && item.id.trim().length > 0
+          && typeof item.label === 'string' && item.label.trim().length > 0) {
+          const color = typeof item.color === 'string' && item.color.startsWith('#') ? item.color : '#316CE6';
+          valid.push({
+            id: item.id.trim(),
+            label: item.label.trim(),
+            color: color,
+            softBg: typeof item.softBg === 'string' && item.softBg.startsWith('#') ? item.softBg : buildSoftBgHex(color),
+            isSystem: item.isSystem
+          });
+        }
+      }
+      return valid.length > 0 ? valid : createDefaultCategories();
+    } catch (err) {
+      hilog.warn(DOMAIN, TAG, `parse categories failed: ${JSON.stringify(err)}`);
+      return createDefaultCategories();
+    }
+  }
+
+  saveCategories(categories: CategoryMeta[]): void {
+    this.writeString(KEY_CATEGORIES, JSON.stringify(categories));
   }
 
   loadRecords(): FocusRecord[] {

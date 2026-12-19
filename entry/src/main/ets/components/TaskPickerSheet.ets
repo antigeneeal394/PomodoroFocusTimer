@@ -1,10 +1,11 @@
-import { FocusTask, getCategoryMeta } from '../model/PomodoroModels';
+import { CategoryMeta, FocusTask } from '../model/PomodoroModels';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
 @Component
 export struct TaskPickerSheet {
   @StorageProp(StoreKeys.ACTIVE_TASK_ID) activeTaskId: string = '';
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
+  @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   onClose?: () => void;
 
   private controller: PomodoroController = PomodoroController.getInstance();
@@ -12,6 +13,11 @@ export struct TaskPickerSheet {
   private getOpenTasks(): FocusTask[] {
     const _v = this.dataVersion;
     return this.controller.getTasks().filter((t: FocusTask) => !t.isCompleted && _v >= 0);
+  }
+
+  private getCategoryMetaFor(catId: string): CategoryMeta {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getCategoryById(catId) : this.controller.getCategoryById(catId);
   }
 
   build() {
@@ -34,9 +40,9 @@ export struct TaskPickerSheet {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_secondary'))
           .backgroundColor($r('app.color.surface_pill'))
-          .height(32)
+          .height(34)
           .padding({ left: 14, right: 14 })
-          .borderRadius(16)
+          .borderRadius(17)
           .onClick(() => {
             if (this.onClose) {
               this.onClose();
@@ -97,7 +103,7 @@ export struct TaskPickerSheet {
                 .width(10)
                 .height(10)
                 .borderRadius(5)
-                .backgroundColor(getCategoryMeta(task.category).color)
+                .backgroundColor(this.getCategoryMetaFor(task.category).color)
 
               Column({ space: 3 }) {
                 Text(task.title)
@@ -107,9 +113,9 @@ export struct TaskPickerSheet {
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                 Row({ space: 8 }) {
-                  Text(getCategoryMeta(task.category).label)
+                  Text(this.getCategoryMetaFor(task.category).label)
                     .fontSize(11)
-                    .fontColor(getCategoryMeta(task.category).color)
+                    .fontColor(this.getCategoryMetaFor(task.category).color)
                   if (task.isDailyRepeat) {
                     Text('每日')
                       .fontSize(10)
@@ -149,14 +155,20 @@ export struct TaskPickerSheet {
               }
             })
           }
-        }, (task: FocusTask) => `${task.id}_${task.completedPomodoros}_${this.activeTaskId === task.id}`)
+        }, (task: FocusTask) => `${task.id}_${task.completedPomodoros}_${task.category}_${this.activeTaskId === task.id}_${this.dataVersion}`)
       }
       .width('100%')
       .layoutWeight(1)
-      .scrollBar(BarState.Off)
+      .contentEndOffset(Math.max(18, this.bottomSafeVp + 8))
+      .scrollBar(BarState.Auto)
+      .edgeEffect(EdgeEffect.Spring)
+      .nestedScroll({
+        scrollForward: NestedScrollMode.PARENT_FIRST,
+        scrollBackward: NestedScrollMode.SELF_FIRST
+      })
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 20, right: 20, top: 12, bottom: 20 })
+    .padding({ left: 20, right: 20, top: 12 })
   }
 }

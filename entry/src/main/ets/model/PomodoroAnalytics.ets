@@ -1,5 +1,6 @@
 import {
   CATEGORY_LIST,
+  CategoryMeta,
   CategoryStat,
   DailyStat,
   FocusMoodTag,
@@ -12,7 +13,6 @@ import {
   getWeekdayShort,
   HeatmapCell,
   QualitySummary,
-  TaskCategory,
   TimerPhase,
   TimerSettings
 } from './PomodoroModels';
@@ -23,7 +23,7 @@ export interface TodaySummary {
 }
 
 export interface TaskCategoryGroup {
-  category: TaskCategory;
+  category: string;
   label: string;
   color: string;
   tasks: FocusTask[];
@@ -142,10 +142,24 @@ export function filterTasksByQuery(tasks: FocusTask[], query: string): FocusTask
   );
 }
 
-export function groupTasksByCategory(tasks: FocusTask[]): TaskCategoryGroup[] {
+export function filterCategoriesByQuery(categories: CategoryMeta[], query: string): CategoryMeta[] {
+  const q = query.trim().toLowerCase();
+  if (q.length === 0) {
+    return categories;
+  }
+  return categories.filter((c: CategoryMeta) => c.label.toLowerCase().includes(q));
+}
+
+export function groupTasksByCategory(
+  tasks: FocusTask[],
+  categories: CategoryMeta[] = CATEGORY_LIST
+): TaskCategoryGroup[] {
   const groups: TaskCategoryGroup[] = [];
-  for (let c = 0; c < CATEGORY_LIST.length; c++) {
-    const meta = CATEGORY_LIST[c];
+  const knownIds: Set<string> = new Set();
+
+  for (let c = 0; c < categories.length; c++) {
+    const meta = categories[c];
+    knownIds.add(meta.id);
     const matched: FocusTask[] = [];
     for (let i = 0; i < tasks.length; i++) {
       if (tasks[i].category === meta.id) {
@@ -160,6 +174,22 @@ export function groupTasksByCategory(tasks: FocusTask[]): TaskCategoryGroup[] {
         tasks: matched
       });
     }
+  }
+
+  // Fallback bucket for any task referencing a removed category so no task ever disappears
+  const orphanTasks: FocusTask[] = [];
+  for (let i = 0; i < tasks.length; i++) {
+    if (!knownIds.has(tasks[i].category)) {
+      orphanTasks.push(tasks[i]);
+    }
+  }
+  if (orphanTasks.length > 0) {
+    groups.push({
+      category: '_other',
+      label: '其他',
+      color: '#8E95A3',
+      tasks: orphanTasks
+    });
   }
   return groups;
 }
@@ -275,15 +305,20 @@ export function computeHeatmapCells(records: FocusRecord[], referenceDate: Date,
   return cells;
 }
 
-export function computeCategoryStats(records: FocusRecord[]): CategoryStat[] {
+export function computeCategoryStats(
+  records: FocusRecord[],
+  categories: CategoryMeta[] = CATEGORY_LIST
+): CategoryStat[] {
   let totalMins = 0;
+  const knownIds: Set<string> = new Set();
   for (let i = 0; i < records.length; i++) {
     totalMins += records[i].durationMinutes;
   }
 
   const list: CategoryStat[] = [];
-  for (let c = 0; c < CATEGORY_LIST.length; c++) {
-    const meta = CATEGORY_LIST[c];
+  for (let c = 0; c < categories.length; c++) {
+    const meta = categories[c];
+    knownIds.add(meta.id);
     let mins = 0;
     let count = 0;
     for (let i = 0; i < records.length; i++) {
@@ -303,6 +338,27 @@ export function computeCategoryStats(records: FocusRecord[]): CategoryStat[] {
       });
     }
   }
+
+  // Group records whose category was deleted under "其他"
+  let otherMins = 0;
+  let otherCount = 0;
+  for (let i = 0; i < records.length; i++) {
+    if (!knownIds.has(records[i].category)) {
+      otherMins += records[i].durationMinutes;
+      otherCount += 1;
+    }
+  }
+  if (otherMins > 0) {
+    list.push({
+      category: '_other',
+      label: '其他',
+      color: '#8E95A3',
+      totalMinutes: otherMins,
+      pomodoroCount: otherCount,
+      ratio: totalMins > 0 ? otherMins / totalMins : 0
+    });
+  }
+
   list.sort((a: CategoryStat, b: CategoryStat) => b.totalMinutes - a.totalMinutes);
   return list;
 }
@@ -340,7 +396,10 @@ export function computeQualitySummary(records: FocusRecord[]): QualitySummary {
   };
 }
 
-export function buildRecordsCsv(records: FocusRecord[]): string {
+export function buildRecordsCsv(
+  records: FocusRecord[],
+  categories: CategoryMeta[] = CATEGORY_LIST
+): string {
   const escapeCsv = (val: string): string => {
     const safe = val.replace(/"/g, '""');
     return `"${safe}"`;
@@ -348,7 +407,7 @@ export function buildRecordsCsv(records: FocusRecord[]): string {
   const lines: string[] = ['\uFEFF日期,完成时间,任务名称,分类,专注时长(分钟),专注状态,中断次数,备注'];
   for (let i = 0; i < records.length; i++) {
     const r = records[i];
-    const catLabel = getCategoryMeta(r.category).label;
+    const catLabel = getCategoryMeta(r.category, categories).label;
     const moodMeta = r.moodTag ? getMoodMeta(r.moodTag) : null;
     const moodLabel = moodMeta ? moodMeta.label : '';
     const interruptions = typeof r.interruptions === 'number' ? r.interruptions : 0;

@@ -1,31 +1,65 @@
-import { CATEGORY_LIST, CategoryMeta, FocusTask, TaskCategory } from '../model/PomodoroModels';
-import { PomodoroController } from '../viewmodel/PomodoroController';
+import { CATEGORY_COLOR_PALETTE, CategoryMeta, FocusTask, TaskCategory } from '../model/PomodoroModels';
+import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
 @Component
 export struct TaskEditorSheet {
   editingTask: FocusTask | null = null;
-  defaultCategory: TaskCategory = TaskCategory.WORK;
+  defaultCategory: string = TaskCategory.WORK;
   onClose?: () => void;
+
+  @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
+  @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
 
   @State titleInput: string = '';
   @State noteInput: string = '';
-  @State selectedCategory: TaskCategory = TaskCategory.WORK;
+  @State selectedCategory: string = TaskCategory.WORK;
   @State estimatedPomodoros: number = 2;
   @State isDailyRepeat: boolean = false;
+
+  // Inline quick-add category inside editor (avoids nested bindSheet stacking issues)
+  @State showQuickAddCategory: boolean = false;
+  @State newCategoryName: string = '';
+  @State newCategoryColor: string = CATEGORY_COLOR_PALETTE[5];
+  @State categoryErrorTip: string = '';
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
   aboutToAppear(): void {
+    const cats = this.controller.getCategories();
+    const fallbackId = cats.length > 0 ? cats[0].id : TaskCategory.WORK;
     if (this.editingTask) {
       this.titleInput = this.editingTask.title;
       this.noteInput = this.editingTask.note;
-      this.selectedCategory = this.editingTask.category;
+      this.selectedCategory = this.editingTask.category || fallbackId;
       this.estimatedPomodoros = this.editingTask.estimatedPomodoros;
       this.isDailyRepeat = this.editingTask.isDailyRepeat === true;
     } else {
-      this.selectedCategory = this.defaultCategory;
+      const validDefault = cats.some((c: CategoryMeta) => c.id === this.defaultCategory);
+      this.selectedCategory = validDefault ? this.defaultCategory : fallbackId;
       this.isDailyRepeat = false;
     }
+  }
+
+  private getCategories(): CategoryMeta[] {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getCategories() : [];
+  }
+
+  private handleQuickAddCategory(): void {
+    const trimmed = this.newCategoryName.trim();
+    if (!trimmed) {
+      this.categoryErrorTip = '请输入新分类名称';
+      return;
+    }
+    const created = this.controller.addCategory(trimmed, this.newCategoryColor);
+    if (!created) {
+      this.categoryErrorTip = `分类「${trimmed}」已存在`;
+      return;
+    }
+    this.selectedCategory = created.id;
+    this.newCategoryName = '';
+    this.categoryErrorTip = '';
+    this.showQuickAddCategory = false;
   }
 
   private handleSave(): void {
@@ -57,188 +91,323 @@ export struct TaskEditorSheet {
   }
 
   build() {
-    Scroll() {
-      Column({ space: 18 }) {
-        Row() {
-          Text(this.editingTask ? '编辑任务' : '新建专注任务')
-            .fontSize(20)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary'))
-          Blank()
-          Button('取消')
-            .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
-            .backgroundColor(Color.Transparent)
-            .onClick(() => {
-              if (this.onClose) {
-                this.onClose();
-              }
-            })
-        }
-        .width('100%')
+    Column() {
+      // Sticky Top Header
+      Row() {
+        Text(this.editingTask ? '编辑任务' : '新建专注任务')
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+        Blank()
+        Button('取消')
+          .height(34)
+          .fontSize(14)
+          .fontColor($r('app.color.text_secondary'))
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 10, right: 6 })
+          .onClick(() => {
+            if (this.onClose) {
+              this.onClose();
+            }
+          })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 10 })
 
-        // Title input
-        Column({ space: 6 }) {
-          Text('任务名称')
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_secondary'))
-          TextInput({ placeholder: '例如：撰写方案文档、复习高数第三章', text: this.titleInput })
-            .height(48)
-            .fontSize(15)
-            .fontColor($r('app.color.text_primary'))
-            .placeholderColor($r('app.color.text_tertiary'))
-            .backgroundColor($r('app.color.surface_card_solid'))
-            .borderRadius(14)
-            .padding({ left: 14, right: 14 })
-            .onChange((val: string) => {
-              this.titleInput = val;
-            })
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
+      // Scrollable Form Body (constrained via layoutWeight(1) so scrolling ALWAYS works in any sheet detent!)
+      Scroll() {
+        Column({ space: 16 }) {
+          // Title input
+          Column({ space: 6 }) {
+            Text('任务名称')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+            TextInput({ placeholder: '例如：撰写方案文档、复习高数第三章', text: this.titleInput })
+              .height(46)
+              .fontSize(15)
+              .fontColor($r('app.color.text_primary'))
+              .placeholderColor($r('app.color.text_tertiary'))
+              .backgroundColor($r('app.color.surface_card_solid'))
+              .border({ width: 0.5, color: $r('app.color.border_hairline') })
+              .borderRadius(14)
+              .padding({ left: 14, right: 14 })
+              .onChange((val: string) => {
+                this.titleInput = val;
+              })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
 
-        // Note input
-        Column({ space: 6 }) {
-          Text('备注（可选）')
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_secondary'))
-          TextInput({ placeholder: '记录关键目标或拆解步骤', text: this.noteInput })
-            .height(44)
-            .fontSize(14)
-            .fontColor($r('app.color.text_primary'))
-            .placeholderColor($r('app.color.text_tertiary'))
-            .backgroundColor($r('app.color.surface_card_solid'))
-            .borderRadius(14)
-            .padding({ left: 14, right: 14 })
-            .onChange((val: string) => {
-              this.noteInput = val;
-            })
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
+          // Note input
+          Column({ space: 6 }) {
+            Text('备注（可选）')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+            TextInput({ placeholder: '记录关键目标或拆解步骤', text: this.noteInput })
+              .height(44)
+              .fontSize(14)
+              .fontColor($r('app.color.text_primary'))
+              .placeholderColor($r('app.color.text_tertiary'))
+              .backgroundColor($r('app.color.surface_card_solid'))
+              .border({ width: 0.5, color: $r('app.color.border_hairline') })
+              .borderRadius(14)
+              .padding({ left: 14, right: 14 })
+              .onChange((val: string) => {
+                this.noteInput = val;
+              })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
 
-        // Category chips
-        Column({ space: 8 }) {
-          Text('任务分类')
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_secondary'))
-          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
-            ForEach(CATEGORY_LIST, (cat: CategoryMeta) => {
-              Button(cat.label)
-                .height(34)
+          // Dynamic Category Chips + Inline Quick-Add
+          Column({ space: 8 }) {
+            Row() {
+              Text('任务分类')
                 .fontSize(13)
-                .fontWeight(this.selectedCategory === cat.id ? FontWeight.Medium : FontWeight.Regular)
-                .fontColor(this.selectedCategory === cat.id ? '#FFFFFF' : $r('app.color.text_secondary'))
-                .backgroundColor(this.selectedCategory === cat.id ? cat.color : $r('app.color.surface_card_solid'))
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+              Blank()
+              Button(this.showQuickAddCategory ? '收起新建' : '+ 新建分类')
+                .height(32)
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#316CE6')
+                .backgroundColor('#1A316CE6')
+                .borderRadius(16)
+                .padding({ left: 12, right: 12 })
+                .onClick(() => {
+                  this.showQuickAddCategory = !this.showQuickAddCategory;
+                  this.categoryErrorTip = '';
+                })
+            }
+            .width('100%')
+
+            Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+              ForEach(this.getCategories(), (cat: CategoryMeta) => {
+                Button() {
+                  Row({ space: 5 }) {
+                    Column()
+                      .width(7)
+                      .height(7)
+                      .borderRadius(4)
+                      .backgroundColor(this.selectedCategory === cat.id ? '#FFFFFF' : cat.color)
+                    Text(cat.label)
+                      .fontSize(13)
+                      .fontWeight(this.selectedCategory === cat.id ? FontWeight.Medium : FontWeight.Regular)
+                      .fontColor(this.selectedCategory === cat.id ? '#FFFFFF' : $r('app.color.text_primary'))
+                  }
+                }
+                .height(34)
+                .backgroundColor(this.selectedCategory === cat.id ? cat.color : $r('app.color.surface_pill'))
+                .border({
+                  width: 0.5,
+                  color: this.selectedCategory === cat.id ? cat.color : $r('app.color.border_hairline')
+                })
                 .borderRadius(17)
-                .padding({ left: 16, right: 16 })
+                .padding({ left: 12, right: 14 })
                 .margin({ right: 8, bottom: 8 })
                 .onClick(() => {
                   this.selectedCategory = cat.id;
                 })
-            }, (cat: CategoryMeta) => `${cat.id}_${this.selectedCategory === cat.id}`)
+              }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}_${this.selectedCategory === cat.id}`)
+            }
+            .width('100%')
+
+            if (this.showQuickAddCategory) {
+              Column({ space: 10 }) {
+                Row({ space: 8 }) {
+                  TextInput({ placeholder: '新分类名称（最多 10 字）', text: this.newCategoryName })
+                    .layoutWeight(1)
+                    .height(40)
+                    .maxLength(10)
+                    .fontSize(13)
+                    .fontColor($r('app.color.text_primary'))
+                    .placeholderColor($r('app.color.text_tertiary'))
+                    .backgroundColor($r('app.color.surface_pill'))
+                    .borderRadius(12)
+                    .padding({ left: 12, right: 12 })
+                    .onChange((val: string) => {
+                      this.newCategoryName = val;
+                      this.categoryErrorTip = '';
+                    })
+
+                  Button('添加')
+                    .height(40)
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor('#FFFFFF')
+                    .backgroundColor(this.newCategoryName.trim().length > 0 ? this.newCategoryColor : $r('app.color.ring_track'))
+                    .borderRadius(12)
+                    .padding({ left: 14, right: 14 })
+                    .enabled(this.newCategoryName.trim().length > 0)
+                    .onClick(() => {
+                      this.handleQuickAddCategory();
+                    })
+                }
+                .width('100%')
+
+                Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+                  ForEach(CATEGORY_COLOR_PALETTE, (hex: string) => {
+                    Stack({ alignContent: Alignment.Center }) {
+                      Column()
+                        .width(26)
+                        .height(26)
+                        .borderRadius(13)
+                        .backgroundColor(hex)
+                        .border({
+                          width: this.newCategoryColor === hex ? 2 : 0,
+                          color: $r('app.color.text_primary')
+                        })
+                      if (this.newCategoryColor === hex) {
+                        Image($r('app.media.ic_check'))
+                          .width(12)
+                          .height(12)
+                          .fillColor('#FFFFFF')
+                      }
+                    }
+                    .width(34)
+                    .height(34)
+                    .margin({ right: 4 })
+                    .onClick(() => {
+                      this.newCategoryColor = hex;
+                    })
+                  }, (hex: string) => `q_${hex}_${this.newCategoryColor === hex}`)
+                }
+                .width('100%')
+
+                if (this.categoryErrorTip.length > 0) {
+                  Text(this.categoryErrorTip)
+                    .fontSize(12)
+                    .fontColor('#E03E3E')
+                    .width('100%')
+                }
+              }
+              .width('100%')
+              .padding(12)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.surface_card_solid'))
+              .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            }
           }
           .width('100%')
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-
-        // Estimated Pomodoros Stepper
-        Row() {
-          Column({ space: 2 }) {
-            Text('预计番茄数')
-              .fontSize(15)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary'))
-            Text(`约 ${this.estimatedPomodoros * this.controller.getSettings().focusMinutes} 分钟专注时长`)
-              .fontSize(12)
-              .fontColor($r('app.color.text_secondary'))
-          }
           .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
 
-          Row({ space: 14 }) {
-            Button('-')
-              .width(36)
-              .height(36)
-              .padding(0)
-              .fontSize(18)
-              .fontColor($r('app.color.text_primary'))
-              .backgroundColor($r('app.color.surface_pill'))
-              .borderRadius(18)
-              .onClick(() => {
-                if (this.estimatedPomodoros > 1) {
-                  this.estimatedPomodoros -= 1;
-                }
-              })
+          // Estimated Pomodoros Stepper
+          Row() {
+            Column({ space: 2 }) {
+              Text('预计番茄数')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+              Text(`约 ${this.estimatedPomodoros * this.controller.getSettings().focusMinutes} 分钟专注时长`)
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
 
-            Text(`${this.estimatedPomodoros}`)
-              .fontSize(18)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_primary'))
-              .fontFeature('"tnum" 1')
-              .width(28)
-              .textAlign(TextAlign.Center)
+            Row({ space: 14 }) {
+              Button('-')
+                .width(36)
+                .height(36)
+                .padding(0)
+                .fontSize(18)
+                .fontColor($r('app.color.text_primary'))
+                .backgroundColor($r('app.color.surface_pill'))
+                .borderRadius(18)
+                .onClick(() => {
+                  if (this.estimatedPomodoros > 1) {
+                    this.estimatedPomodoros -= 1;
+                  }
+                })
 
-            Button('+')
-              .width(36)
-              .height(36)
-              .padding(0)
-              .fontSize(18)
-              .fontColor($r('app.color.text_primary'))
-              .backgroundColor($r('app.color.surface_pill'))
-              .borderRadius(18)
-              .onClick(() => {
-                if (this.estimatedPomodoros < 12) {
-                  this.estimatedPomodoros += 1;
-                }
+              Text(`${this.estimatedPomodoros}`)
+                .fontSize(18)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+                .fontFeature('"tnum" 1')
+                .width(28)
+                .textAlign(TextAlign.Center)
+
+              Button('+')
+                .width(36)
+                .height(36)
+                .padding(0)
+                .fontSize(18)
+                .fontColor($r('app.color.text_primary'))
+                .backgroundColor($r('app.color.surface_pill'))
+                .borderRadius(18)
+                .onClick(() => {
+                  if (this.estimatedPomodoros < 12) {
+                    this.estimatedPomodoros += 1;
+                  }
+                })
+            }
+          }
+          .width('100%')
+          .padding(14)
+          .borderRadius(16)
+          .backgroundColor($r('app.color.surface_card_solid'))
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+          // Daily Repeat Toggle Card
+          Row({ space: 10 }) {
+            Stack({ alignContent: Alignment.Center }) {
+              Column()
+                .width(34)
+                .height(34)
+                .borderRadius(17)
+                .backgroundColor(this.isDailyRepeat ? '#1F1A9E86' : $r('app.color.surface_pill'))
+              Image($r('app.media.ic_repeat'))
+                .width(16)
+                .height(16)
+                .fillColor(this.isDailyRepeat ? '#1A9E86' : $r('app.color.text_tertiary'))
+            }
+
+            Column({ space: 2 }) {
+              Text('每日重复任务')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+              Text('每天自动重置打卡进度，适合背单词、晨读等习惯')
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Toggle({ type: ToggleType.Switch, isOn: this.isDailyRepeat })
+              .selectedColor('#1A9E86')
+              .onChange((val: boolean) => {
+                this.isDailyRepeat = val;
               })
           }
+          .width('100%')
+          .padding(14)
+          .borderRadius(16)
+          .backgroundColor($r('app.color.surface_card_solid'))
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
         }
         .width('100%')
-        .padding(14)
-        .borderRadius(16)
-        .backgroundColor($r('app.color.surface_card_solid'))
+        .padding({ left: 20, right: 20, top: 4, bottom: 18 })
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .align(Alignment.TopStart)
+      .scrollBar(BarState.Auto)
+      .edgeEffect(EdgeEffect.Spring)
+      .nestedScroll({
+        scrollForward: NestedScrollMode.PARENT_FIRST,
+        scrollBackward: NestedScrollMode.SELF_FIRST
+      })
 
-        // Daily Repeat Toggle Card
-        Row({ space: 10 }) {
-          Stack({ alignContent: Alignment.Center }) {
-            Column()
-              .width(34)
-              .height(34)
-              .borderRadius(17)
-              .backgroundColor(this.isDailyRepeat ? '#1F1A9E86' : $r('app.color.surface_pill'))
-            Image($r('app.media.ic_repeat'))
-              .width(16)
-              .height(16)
-              .fillColor(this.isDailyRepeat ? '#1A9E86' : $r('app.color.text_tertiary'))
-          }
-
-          Column({ space: 2 }) {
-            Text('每日重复任务')
-              .fontSize(15)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary'))
-            Text('每天自动重置打卡进度，适合背单词、晨读等习惯')
-              .fontSize(12)
-              .fontColor($r('app.color.text_secondary'))
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-
-          Toggle({ type: ToggleType.Switch, isOn: this.isDailyRepeat })
-            .selectedColor('#1A9E86')
-            .onChange((val: boolean) => {
-              this.isDailyRepeat = val;
-            })
-        }
-        .width('100%')
-        .padding(14)
-        .borderRadius(16)
-        .backgroundColor($r('app.color.surface_card_solid'))
+      // Sticky Bottom Action Footer (always accessible above gesture bar!)
+      Column() {
+        Divider()
+          .color($r('app.color.divider_subtle'))
+          .strokeWidth(0.5)
 
         Button(this.editingTask ? '保存修改' : '添加任务')
           .width('100%')
@@ -249,14 +418,15 @@ export struct TaskEditorSheet {
           .backgroundColor(this.titleInput.trim().length > 0 ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
           .borderRadius(24)
           .enabled(this.titleInput.trim().length > 0)
+          .margin({ top: 12 })
           .onClick(() => {
             this.handleSave();
           })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 12, bottom: 28 })
+      .padding({ left: 20, right: 20, bottom: Math.max(18, this.bottomSafeVp + 8) })
     }
     .width('100%')
-    .scrollBar(BarState.Off)
+    .height('100%')
   }
 }

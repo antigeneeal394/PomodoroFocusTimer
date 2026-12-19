@@ -3,6 +3,7 @@ import { fileIo, picker } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BackupArchive,
+  CategoryMeta,
   FocusRecord,
   FocusTask,
   getTodayDateKey,
@@ -23,6 +24,7 @@ export class BackupService {
   async exportJsonBackup(
     context: common.UIAbilityContext | null,
     settings: TimerSettings,
+    categories: CategoryMeta[],
     tasks: FocusTask[],
     records: FocusRecord[]
   ): Promise<BackupOpResult> {
@@ -39,9 +41,10 @@ export class BackupService {
       }
 
       const payload: BackupArchive = {
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
         settings: settings,
+        categories: categories,
         tasks: tasks,
         records: records
       };
@@ -90,6 +93,7 @@ export class BackupService {
         version: typeof parsed.version === 'number' ? parsed.version : 1,
         exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '',
         settings: parsed.settings,
+        categories: Array.isArray(parsed.categories) ? parsed.categories : undefined,
         tasks: parsed.tasks,
         records: parsed.records
       };
@@ -106,7 +110,8 @@ export class BackupService {
 
   async exportCsvRecords(
     context: common.UIAbilityContext | null,
-    records: FocusRecord[]
+    records: FocusRecord[],
+    categories: CategoryMeta[]
   ): Promise<BackupOpResult> {
     if (!context) {
       return { success: false, message: '当前预览环境不支持文件选择器导出' };
@@ -120,7 +125,7 @@ export class BackupService {
         return { success: false, message: '已取消导出' };
       }
 
-      const csvText = buildRecordsCsv(records);
+      const csvText = buildRecordsCsv(records, categories);
       const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
       fileIo.writeSync(file.fd, csvText);
       fileIo.closeSync(file.fd);

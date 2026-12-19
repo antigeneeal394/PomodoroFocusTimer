@@ -1,7 +1,8 @@
-import { CATEGORY_LIST, CategoryMeta, FocusTask, getCategoryMeta, TaskCategory } from '../model/PomodoroModels';
+import { CategoryMeta, FocusTask } from '../model/PomodoroModels';
 import { filterTasksByQuery, groupTasksByCategory, TaskCategoryGroup } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { TaskEditorSheet } from '../components/TaskEditorSheet';
+import { CategoryManagerSheet } from '../components/CategoryManagerSheet';
 
 @Component
 export struct TasksTabContent {
@@ -14,9 +15,36 @@ export struct TasksTabContent {
   @State selectedCategory: string = 'all';
   @State searchQuery: string = '';
   @State showEditorSheet: boolean = false;
+  @State showCategoryManager: boolean = false;
   @State editingTask: FocusTask | null = null;
 
   private controller: PomodoroController = PomodoroController.getInstance();
+
+  private getCategories(): CategoryMeta[] {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getCategories() : [];
+  }
+
+  private getCategoryMetaFor(categoryId: string): CategoryMeta {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getCategoryById(categoryId) : this.controller.getCategoryById(categoryId);
+  }
+
+  private getEffectiveSelectedCategory(): string {
+    if (this.selectedCategory === 'all') {
+      return 'all';
+    }
+    const cats = this.getCategories();
+    const exists = cats.some((c: CategoryMeta) => c.id === this.selectedCategory);
+    return exists ? this.selectedCategory : 'all';
+  }
+
+  private ensureSelectedCategoryValid(): void {
+    const effective = this.getEffectiveSelectedCategory();
+    if (effective !== this.selectedCategory) {
+      this.selectedCategory = effective;
+    }
+  }
 
   private getTabScopedTasks(): FocusTask[] {
     const _v = this.dataVersion;
@@ -30,14 +58,15 @@ export struct TasksTabContent {
 
   private getFilteredTasks(): FocusTask[] {
     const scoped = this.getTabScopedTasks();
-    if (this.selectedCategory === 'all') {
+    const activeCat = this.getEffectiveSelectedCategory();
+    if (activeCat === 'all') {
       return scoped;
     }
-    return scoped.filter((t: FocusTask) => t.category === this.selectedCategory);
+    return scoped.filter((t: FocusTask) => t.category === activeCat);
   }
 
   private getGroupedTasks(): TaskCategoryGroup[] {
-    return groupTasksByCategory(this.getFilteredTasks());
+    return groupTasksByCategory(this.getFilteredTasks(), this.getCategories());
   }
 
   private getCategoryCountInTab(catId: string): number {
@@ -64,11 +93,12 @@ export struct TasksTabContent {
     return _v >= 0 ? this.controller.getTasks().filter((t: FocusTask) => t.isCompleted).length : 0;
   }
 
-  private getDefaultCategoryForNewTask(): TaskCategory {
-    if (this.selectedCategory !== 'all') {
-      return this.selectedCategory as TaskCategory;
+  private getDefaultCategoryForNewTask(): string {
+    const activeCat = this.getEffectiveSelectedCategory();
+    if (activeCat !== 'all') {
+      return activeCat;
     }
-    return TaskCategory.WORK;
+    return this.controller.getDefaultCategoryId();
   }
 
   private getProgressDotIndices(count: number): number[] {
@@ -88,6 +118,16 @@ export struct TasksTabContent {
       onClose: () => {
         this.showEditorSheet = false;
         this.editingTask = null;
+      }
+    })
+  }
+
+  @Builder
+  categoryManagerBuilder() {
+    CategoryManagerSheet({
+      onClose: () => {
+        this.showCategoryManager = false;
+        this.ensureSelectedCategoryValid();
       }
     })
   }
@@ -123,10 +163,10 @@ export struct TasksTabContent {
           .width(22)
           .height(22)
           .borderRadius(11)
-          .backgroundColor(task.isCompleted ? getCategoryMeta(task.category).color : Color.Transparent)
+          .backgroundColor(task.isCompleted ? this.getCategoryMetaFor(task.category).color : Color.Transparent)
           .border({
             width: 1.8,
-            color: task.isCompleted ? getCategoryMeta(task.category).color : $r('app.color.text_tertiary')
+            color: task.isCompleted ? this.getCategoryMetaFor(task.category).color : $r('app.color.text_tertiary')
           })
 
         if (task.isCompleted) {
@@ -175,12 +215,12 @@ export struct TasksTabContent {
         }
 
         Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-          Text(getCategoryMeta(task.category).label)
+          Text(this.getCategoryMetaFor(task.category).label)
             .fontSize(11)
-            .fontColor(getCategoryMeta(task.category).color)
+            .fontColor(this.getCategoryMetaFor(task.category).color)
             .padding({ left: 8, right: 8, top: 2, bottom: 2 })
             .borderRadius(8)
-            .backgroundColor(getCategoryMeta(task.category).softBg)
+            .backgroundColor(this.getCategoryMetaFor(task.category).softBg)
             .margin({ right: 6, top: 2, bottom: 2 })
 
           if (task.isDailyRepeat) {
@@ -207,9 +247,9 @@ export struct TasksTabContent {
                 .height(5)
                 .borderRadius(3)
                 .backgroundColor(dotIdx < task.completedPomodoros
-                  ? getCategoryMeta(task.category).color
+                  ? this.getCategoryMetaFor(task.category).color
                   : $r('app.color.ring_track'))
-            }, (dotIdx: number) => `${task.id}_dot_${dotIdx}_${task.completedPomodoros}`)
+            }, (dotIdx: number) => `${task.id}_dot_${dotIdx}_${task.completedPomodoros}_${this.dataVersion}`)
           }
           .margin({ right: 6, top: 2, bottom: 2 })
 
@@ -235,11 +275,11 @@ export struct TasksTabContent {
           Image($r('app.media.ic_play'))
             .width(16)
             .height(16)
-            .fillColor(getCategoryMeta(task.category).color)
+            .fillColor(this.getCategoryMetaFor(task.category).color)
         }
         .width(40)
         .height(40)
-        .backgroundColor(getCategoryMeta(task.category).softBg)
+        .backgroundColor(this.getCategoryMetaFor(task.category).softBg)
         .onClick(() => {
           this.controller.startFocusForTask(task.id);
         })
@@ -282,7 +322,7 @@ export struct TasksTabContent {
   build() {
     Column({ space: 10 }) {
       // Header
-      Row() {
+      Row({ space: 8 }) {
         Column({ space: 3 }) {
           Text('任务清单')
             .fontSize(24)
@@ -291,11 +331,36 @@ export struct TasksTabContent {
           Text(`进行中 ${this.getActiveCount()} 项 · 已完成 ${this.getCompletedCount()} 项`)
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
 
-        Blank()
+        // Category CRUD Manager trigger
+        Button('分类')
+          .height(38)
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+          .backgroundColor($r('app.color.surface_card'))
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .borderRadius(19)
+          .padding({ left: 13, right: 13 })
+          .onClick(() => {
+            this.showCategoryManager = true;
+          })
+          .bindSheet($$this.showCategoryManager, this.categoryManagerBuilder(), {
+            detents: [SheetSize.LARGE, SheetSize.MEDIUM],
+            backgroundColor: $r('app.color.page_bg'),
+            blurStyle: BlurStyle.Thick,
+            showClose: false,
+            onDisappear: () => {
+              this.ensureSelectedCategoryValid();
+            }
+          })
 
+        // New Task trigger
         Button() {
           Row({ space: 5 }) {
             Image($r('app.media.ic_add'))
@@ -309,7 +374,7 @@ export struct TasksTabContent {
           }
         }
         .height(38)
-        .padding({ left: 14, right: 16 })
+        .padding({ left: 13, right: 15 })
         .borderRadius(19)
         .backgroundColor($r('app.color.accent_focus'))
         .onClick(() => {
@@ -317,7 +382,7 @@ export struct TasksTabContent {
           this.showEditorSheet = true;
         })
         .bindSheet($$this.showEditorSheet, this.editorSheetBuilder(), {
-          detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+          detents: [SheetSize.LARGE, SheetSize.MEDIUM],
           backgroundColor: $r('app.color.page_bg'),
           blurStyle: BlurStyle.Thick,
           showClose: false,
@@ -409,20 +474,20 @@ export struct TasksTabContent {
       .width('100%')
       .padding({ left: 20, right: 20 })
 
-      // Horizontal Category Filter Strip
+      // Dynamic Horizontal Category Filter Strip + Manage pill
       Scroll() {
         Row({ space: 8 }) {
           Button(`全部 ${this.getCategoryCountInTab('all')}`)
             .height(34)
             .fontSize(12)
-            .fontWeight(this.selectedCategory === 'all' ? FontWeight.Medium : FontWeight.Regular)
-            .fontColor(this.selectedCategory === 'all' ? '#FFFFFF' : $r('app.color.text_secondary'))
-            .backgroundColor(this.selectedCategory === 'all'
+            .fontWeight(this.getEffectiveSelectedCategory() === 'all' ? FontWeight.Medium : FontWeight.Regular)
+            .fontColor(this.getEffectiveSelectedCategory() === 'all' ? '#FFFFFF' : $r('app.color.text_secondary'))
+            .backgroundColor(this.getEffectiveSelectedCategory() === 'all'
               ? $r('app.color.accent_focus')
               : $r('app.color.surface_card'))
             .border({
               width: 0.5,
-              color: this.selectedCategory === 'all' ? $r('app.color.accent_focus') : $r('app.color.border_hairline')
+              color: this.getEffectiveSelectedCategory() === 'all' ? $r('app.color.accent_focus') : $r('app.color.border_hairline')
             })
             .borderRadius(17)
             .padding({ left: 13, right: 13 })
@@ -430,32 +495,44 @@ export struct TasksTabContent {
               this.selectedCategory = 'all';
             })
 
-          ForEach(CATEGORY_LIST, (cat: CategoryMeta) => {
+          ForEach(this.getCategories(), (cat: CategoryMeta) => {
             Button() {
               Row({ space: 6 }) {
                 Column()
                   .width(7)
                   .height(7)
                   .borderRadius(4)
-                  .backgroundColor(this.selectedCategory === cat.id ? '#FFFFFF' : cat.color)
+                  .backgroundColor(this.getEffectiveSelectedCategory() === cat.id ? '#FFFFFF' : cat.color)
                 Text(`${cat.label} ${this.getCategoryCountInTab(cat.id)}`)
                   .fontSize(12)
-                  .fontWeight(this.selectedCategory === cat.id ? FontWeight.Medium : FontWeight.Regular)
-                  .fontColor(this.selectedCategory === cat.id ? '#FFFFFF' : $r('app.color.text_secondary'))
+                  .fontWeight(this.getEffectiveSelectedCategory() === cat.id ? FontWeight.Medium : FontWeight.Regular)
+                  .fontColor(this.getEffectiveSelectedCategory() === cat.id ? '#FFFFFF' : $r('app.color.text_secondary'))
               }
             }
             .height(34)
-            .backgroundColor(this.selectedCategory === cat.id ? cat.color : $r('app.color.surface_card'))
+            .backgroundColor(this.getEffectiveSelectedCategory() === cat.id ? cat.color : $r('app.color.surface_card'))
             .border({
               width: 0.5,
-              color: this.selectedCategory === cat.id ? cat.color : $r('app.color.border_hairline')
+              color: this.getEffectiveSelectedCategory() === cat.id ? cat.color : $r('app.color.border_hairline')
             })
             .borderRadius(17)
             .padding({ left: 12, right: 12 })
             .onClick(() => {
               this.selectedCategory = cat.id;
             })
-          }, (cat: CategoryMeta) => `${cat.id}_${this.selectedCategory === cat.id}_${this.getCategoryCountInTab(cat.id)}`)
+          }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}_${this.getEffectiveSelectedCategory() === cat.id}_${this.getCategoryCountInTab(cat.id)}`)
+
+          Button('+ 管理')
+            .height(34)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#316CE6')
+            .backgroundColor('#1A316CE6')
+            .borderRadius(17)
+            .padding({ left: 12, right: 12 })
+            .onClick(() => {
+              this.showCategoryManager = true;
+            })
         }
         .padding({ left: 20, right: 20 })
       }
@@ -506,7 +583,7 @@ export struct TasksTabContent {
         .padding({ bottom: 100 })
       } else {
         List({ space: 10 }) {
-          if (this.selectedCategory === 'all') {
+          if (this.getEffectiveSelectedCategory() === 'all') {
             ForEach(this.getGroupedTasks(), (group: TaskCategoryGroup) => {
               ListItemGroup({ header: this.groupHeaderBuilder(group), space: 10 }) {
                 ForEach(group.tasks, (task: FocusTask) => {
@@ -514,16 +591,16 @@ export struct TasksTabContent {
                     this.taskCardItem(task)
                   }
                   .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
-                }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${task.isDailyRepeat ? 1 : 0}_${this.activeTaskId}`)
+                }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${task.isDailyRepeat ? 1 : 0}_${this.activeTaskId}_${this.dataVersion}`)
               }
-            }, (group: TaskCategoryGroup) => `grp_${group.category}_${group.tasks.length}_${this.dataVersion}_${this.activeTaskId}_${this.searchQuery}`)
+            }, (group: TaskCategoryGroup) => `grp_${group.category}_${group.label}_${group.color}_${group.tasks.length}_${this.dataVersion}_${this.activeTaskId}_${this.searchQuery}`)
           } else {
             ForEach(this.getFilteredTasks(), (task: FocusTask) => {
               ListItem() {
                 this.taskCardItem(task)
               }
               .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
-            }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${task.isDailyRepeat ? 1 : 0}_${this.activeTaskId}`)
+            }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${task.isDailyRepeat ? 1 : 0}_${this.activeTaskId}_${this.dataVersion}`)
           }
         }
         .width('100%')

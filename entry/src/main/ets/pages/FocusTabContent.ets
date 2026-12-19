@@ -383,7 +383,7 @@ export struct FocusTabContent {
             this.showTaskPicker = true;
           })
           .bindSheet($$this.showTaskPicker, this.taskPickerBuilder(), {
-            detents: [SheetSize.MEDIUM],
+            detents: [SheetSize.MEDIUM, SheetSize.LARGE],
             backgroundColor: $r('app.color.page_bg'),
             blurStyle: BlurStyle.Thick,
             showClose: false

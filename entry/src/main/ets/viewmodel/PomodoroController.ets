@@ -3,10 +3,14 @@ import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   AmbientSoundId,
+  buildSoftBgHex,
   BUILTIN_SOUND_PRESETS,
+  CategoryMeta,
   CategoryStat,
+  cloneCategories,
   cloneMixTracks,
   cloneSettings,
+  createDefaultCategories,
   createDefaultSettings,
   DailyStat,
   describeSoundMix,
@@ -16,6 +20,7 @@ import {
   formatDateKey,
   formatSeconds,
   formatTimeHM,
+  getCategoryMeta,
   getPhaseAccentHex,
   getPhaseLabel,
   getTodayDateKey,
@@ -129,6 +134,7 @@ export class PomodoroController {
   private immersiveLandscape: boolean = false;
 
   private settings: TimerSettings = createDefaultSettings();
+  private categories: CategoryMeta[] = createDefaultCategories();
   private tasks: FocusTask[] = [];
   private records: FocusRecord[] = [];
 
@@ -212,6 +218,7 @@ export class PomodoroController {
     });
 
     this.settings = this.storage.loadSettings();
+    this.categories = this.storage.loadCategories();
     this.tasks = this.storage.loadTasks();
     this.records = this.storage.loadRecords();
     this.haptic.setEnabled(this.settings.vibrationEnabled);
@@ -260,6 +267,7 @@ export class PomodoroController {
       this.storage.init(hostContext);
     }
     this.settings = this.storage.loadSettings();
+    this.categories = this.storage.loadCategories();
     this.tasks = this.storage.loadTasks();
     this.records = this.storage.loadRecords();
     if (this.storage.isDebugBuild() && this.tasks.length === 0 && this.records.length === 0) {
@@ -500,6 +508,148 @@ export class PomodoroController {
 
   getSettings(): TimerSettings {
     return cloneSettings(this.settings);
+  }
+
+  getCategories(): CategoryMeta[] {
+    return cloneCategories(this.categories);
+  }
+
+  getCategoryById(categoryId: string): CategoryMeta {
+    return getCategoryMeta(categoryId, this.categories);
+  }
+
+  getDefaultCategoryId(): string {
+    return this.categories.length > 0 ? this.categories[0].id : TaskCategory.WORK;
+  }
+
+  getTaskCountByCategory(categoryId: string): number {
+    let count = 0;
+    for (let i = 0; i < this.tasks.length; i++) {
+      if (this.tasks[i].category === categoryId) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  addCategory(rawLabel: string, color: string): CategoryMeta | null {
+    const label = rawLabel.trim();
+    if (!label) {
+      this.showBanner('分类名称不能为空');
+      return null;
+    }
+    const lower = label.toLowerCase();
+    for (let i = 0; i < this.categories.length; i++) {
+      if (this.categories[i].label.trim().toLowerCase() === lower) {
+        this.showBanner(`分类「${label}」已存在`);
+        return null;
+      }
+    }
+    const safeColor = color && color.startsWith('#') ? color : '#316CE6';
+    const created: CategoryMeta = {
+      id: `cat_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      label: label,
+      color: safeColor,
+      softBg: buildSoftBgHex(safeColor),
+      isSystem: false
+    };
+    this.categories = this.categories.concat([created]);
+    this.storage.saveCategories(this.categories);
+    this.haptic.tapLight();
+    this.bumpDataVersion();
+    this.showBanner(`已新建分类「${label}」`);
+    return created;
+  }
+
+  updateCategory(categoryId: string, rawLabel: string, color: string): boolean {
+    const label = rawLabel.trim();
+    if (!label) {
+      this.showBanner('分类名称不能为空');
+      return false;
+    }
+    const lower = label.toLowerCase();
+    for (let i = 0; i < this.categories.length; i++) {
+      if (this.categories[i].id !== categoryId && this.categories[i].label.trim().toLowerCase() === lower) {
+        this.showBanner(`分类「${label}」已存在`);
+        return false;
+      }
+    }
+    const safeColor = color && color.startsWith('#') ? color : '#316CE6';
+    let found = false;
+    const next: CategoryMeta[] = [];
+    for (let i = 0; i < this.categories.length; i++) {
+      const c = this.categories[i];
+      if (c.id === categoryId) {
+        found = true;
+        next.push({
+          id: c.id,
+          label: label,
+          color: safeColor,
+          softBg: buildSoftBgHex(safeColor),
+          isSystem: c.isSystem
+        });
+      } else {
+        next.push(c);
+      }
+    }
+    if (!found) {
+      return false;
+    }
+    this.categories = next;
+    this.storage.saveCategories(this.categories);
+    this.haptic.tapLight();
+    this.bumpDataVersion();
+    this.showBanner(`已更新分类「${label}」`);
+    return true;
+  }
+
+  deleteCategory(categoryId: string): boolean {
+    if (this.categories.length <= 1) {
+      this.showBanner('至少保留 1 个任务分类');
+      return false;
+    }
+    const target = this.categories.find((c: CategoryMeta) => c.id === categoryId);
+    if (!target) {
+      return false;
+    }
+    const remaining = this.categories.filter((c: CategoryMeta) => c.id !== categoryId);
+    const fallback = remaining[0];
+    let migratedCount = 0;
+    const updatedTasks: FocusTask[] = [];
+    for (let i = 0; i < this.tasks.length; i++) {
+      const t = this.tasks[i];
+      if (t.category === categoryId) {
+        migratedCount += 1;
+        updatedTasks.push({
+          id: t.id,
+          title: t.title,
+          note: t.note,
+          category: fallback.id,
+          estimatedPomodoros: t.estimatedPomodoros,
+          completedPomodoros: t.completedPomodoros,
+          isCompleted: t.isCompleted,
+          createdAt: t.createdAt,
+          isDailyRepeat: t.isDailyRepeat,
+          lastResetDateKey: t.lastResetDateKey,
+          isDemo: t.isDemo
+        });
+      } else {
+        updatedTasks.push(t);
+      }
+    }
+    this.categories = remaining;
+    this.tasks = updatedTasks;
+    this.storage.saveCategories(this.categories);
+    this.storage.saveTasks(this.tasks);
+    this.haptic.tapLight();
+    this.bumpDataVersion();
+    this.syncWidgetsNow();
+    if (migratedCount > 0) {
+      this.showBanner(`已删除「${target.label}」，${migratedCount} 项任务已移至「${fallback.label}」`);
+    } else {
+      this.showBanner(`已删除分类「${target.label}」`);
+    }
+    return true;
   }
 
   getTasks(): FocusTask[] {
@@ -908,7 +1058,7 @@ export class PomodoroController {
       id: `rec_${finishedAtMs}_${Math.floor(Math.random() * 1000)}`,
       taskId: activeTask ? activeTask.id : '',
       taskTitle: activeTask ? activeTask.title : '自由专注',
-      category: activeTask ? activeTask.category : TaskCategory.WORK,
+      category: activeTask ? activeTask.category : this.getDefaultCategoryId(),
       durationMinutes: finishedMinutes,
       completedAt: finishedAtMs,
       dateKey: formatDateKey(new Date(finishedAtMs)),
@@ -1324,7 +1474,13 @@ export class PomodoroController {
   // --- Local Data Backup & Export ---
 
   async exportJsonBackup(): Promise<void> {
-    const res = await this.backup.exportJsonBackup(this.abilityContext, this.settings, this.tasks, this.records);
+    const res = await this.backup.exportJsonBackup(
+      this.abilityContext,
+      this.settings,
+      this.categories,
+      this.tasks,
+      this.records
+    );
     this.showBanner(res.message);
   }
 
@@ -1338,6 +1494,11 @@ export class PomodoroController {
     this.storage.saveSettings(res.archive.settings);
     this.settings = this.storage.loadSettings();
 
+    if (Array.isArray(res.archive.categories) && res.archive.categories.length > 0) {
+      this.storage.saveCategories(res.archive.categories);
+      this.categories = this.storage.loadCategories();
+    }
+
     const restoredTasks: FocusTask[] = [];
     for (let i = 0; i < res.archive.tasks.length; i++) {
       const t = res.archive.tasks[i];
@@ -1345,7 +1506,7 @@ export class PomodoroController {
         id: t.id || `task_imp_${i}`,
         title: t.title || '未命名任务',
         note: t.note || '',
-        category: normalizeCategory(t.category),
+        category: normalizeCategory(t.category, this.categories),
         estimatedPomodoros: typeof t.estimatedPomodoros === 'number' ? t.estimatedPomodoros : 2,
         completedPomodoros: typeof t.completedPomodoros === 'number' ? t.completedPomodoros : 0,
         isCompleted: t.isCompleted === true,
@@ -1363,7 +1524,7 @@ export class PomodoroController {
         id: r.id || `rec_imp_${i}`,
         taskId: r.taskId || '',
         taskTitle: r.taskTitle || '自由专注',
-        category: normalizeCategory(r.category),
+        category: normalizeCategory(r.category, this.categories),
         durationMinutes: typeof r.durationMinutes === 'number' ? r.durationMinutes : 25,
         completedAt: typeof r.completedAt === 'number' ? r.completedAt : Date.now(),
         dateKey: r.dateKey || getTodayDateKey(),
@@ -1391,7 +1552,7 @@ export class PomodoroController {
   }
 
   async exportCsvRecords(): Promise<void> {
-    const res = await this.backup.exportCsvRecords(this.abilityContext, this.records);
+    const res = await this.backup.exportCsvRecords(this.abilityContext, this.records, this.categories);
     this.showBanner(res.message);
   }
 
@@ -1424,7 +1585,7 @@ export class PomodoroController {
   addTask(
     title: string,
     note: string,
-    category: TaskCategory,
+    category: string,
     estimatedPomodoros: number,
     isDailyRepeat: boolean = false
   ): void {
@@ -1436,7 +1597,7 @@ export class PomodoroController {
       id: `task_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       title: trimmed,
       note: note.trim(),
-      category: category,
+      category: normalizeCategory(category, this.categories),
       estimatedPomodoros: Math.max(1, Math.min(16, Math.round(estimatedPomodoros))),
       completedPomodoros: 0,
       isCompleted: false,
@@ -1460,7 +1621,7 @@ export class PomodoroController {
     taskId: string,
     title: string,
     note: string,
-    category: TaskCategory,
+    category: string,
     estimatedPomodoros: number,
     isDailyRepeat: boolean = false
   ): void {
@@ -1476,7 +1637,7 @@ export class PomodoroController {
           id: t.id,
           title: trimmed,
           note: note.trim(),
-          category: category,
+          category: normalizeCategory(category, this.categories),
           estimatedPomodoros: Math.max(1, Math.min(16, Math.round(estimatedPomodoros))),
           completedPomodoros: t.completedPomodoros,
           isCompleted: t.isCompleted,
@@ -1636,7 +1797,7 @@ export class PomodoroController {
   }
 
   getCategoryStats(): CategoryStat[] {
-    return computeCategoryStats(this.records);
+    return computeCategoryStats(this.records, this.categories);
   }
 
   getQualitySummary(): QualitySummary {

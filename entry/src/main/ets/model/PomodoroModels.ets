@@ -84,7 +84,7 @@ export interface FocusTask {
   id: string;
   title: string;
   note: string;
-  category: TaskCategory;
+  category: string;
   estimatedPomodoros: number;
   completedPomodoros: number;
   isCompleted: boolean;
@@ -98,7 +98,7 @@ export interface FocusRecord {
   id: string;
   taskId: string;
   taskTitle: string;
-  category: TaskCategory;
+  category: string;
   durationMinutes: number;
   completedAt: number;
   dateKey: string;
@@ -138,7 +138,7 @@ export interface HeatmapCell {
 }
 
 export interface CategoryStat {
-  category: TaskCategory;
+  category: string;
   label: string;
   color: string;
   totalMinutes: number;
@@ -164,10 +164,11 @@ export interface AmbientSoundOption {
 }
 
 export interface CategoryMeta {
-  id: TaskCategory;
+  id: string;
   label: string;
   color: string;
   softBg: string;
+  isSystem?: boolean;
 }
 
 export interface MoodMeta {
@@ -194,6 +195,7 @@ export interface BackupArchive {
   version: number;
   exportedAt: string;
   settings: TimerSettings;
+  categories?: CategoryMeta[];
   tasks: FocusTask[];
   records: FocusRecord[];
 }
@@ -317,13 +319,51 @@ export const BUILTIN_SOUND_PRESETS: SoundMixPreset[] = [
   }
 ];
 
-export const CATEGORY_LIST: CategoryMeta[] = [
-  { id: TaskCategory.WORK, label: '工作', color: '#E54D3C', softBg: '#1AE54D3C' },
-  { id: TaskCategory.STUDY, label: '学习', color: '#316CE6', softBg: '#1A316CE6' },
-  { id: TaskCategory.READING, label: '阅读', color: '#1A9E86', softBg: '#1A1A9E86' },
-  { id: TaskCategory.CREATION, label: '创作', color: '#9333EA', softBg: '#1A9333EA' },
-  { id: TaskCategory.FITNESS, label: '运动', color: '#EA580C', softBg: '#1AEA580C' }
+export const CATEGORY_COLOR_PALETTE: string[] = [
+  '#E54D3C',
+  '#316CE6',
+  '#1A9E86',
+  '#9333EA',
+  '#EA580C',
+  '#0EA5E9',
+  '#D97706',
+  '#EC4899'
 ];
+
+export function buildSoftBgHex(hexColor: string): string {
+  const cleaned = hexColor.trim();
+  if (cleaned.startsWith('#') && cleaned.length === 7) {
+    return `#1A${cleaned.substring(1)}`;
+  }
+  return '#1A8E95A3';
+}
+
+export const CATEGORY_LIST: CategoryMeta[] = [
+  { id: TaskCategory.WORK, label: '工作', color: '#E54D3C', softBg: '#1AE54D3C', isSystem: true },
+  { id: TaskCategory.STUDY, label: '学习', color: '#316CE6', softBg: '#1A316CE6', isSystem: true },
+  { id: TaskCategory.READING, label: '阅读', color: '#1A9E86', softBg: '#1A1A9E86', isSystem: true },
+  { id: TaskCategory.CREATION, label: '创作', color: '#9333EA', softBg: '#1A9333EA', isSystem: true },
+  { id: TaskCategory.FITNESS, label: '运动', color: '#EA580C', softBg: '#1AEA580C', isSystem: true }
+];
+
+export function createDefaultCategories(): CategoryMeta[] {
+  return cloneCategories(CATEGORY_LIST);
+}
+
+export function cloneCategories(list: CategoryMeta[]): CategoryMeta[] {
+  const result: CategoryMeta[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    result.push({
+      id: item.id,
+      label: item.label,
+      color: item.color,
+      softBg: item.softBg || buildSoftBgHex(item.color),
+      isSystem: item.isSystem
+    });
+  }
+  return result;
+}
 
 export const MOOD_LIST: MoodMeta[] = [
   { id: FocusMoodTag.FLOW, label: '心流满满', color: '#1A9E86', softBg: '#1A1A9E86' },
@@ -417,20 +457,19 @@ export function cloneSettings(src: TimerSettings): TimerSettings {
   };
 }
 
-export function normalizeCategory(raw: string): TaskCategory {
-  if (raw === TaskCategory.STUDY) {
-    return TaskCategory.STUDY;
+export function normalizeCategory(raw: string, categories?: CategoryMeta[]): string {
+  const trimmed = raw ? raw.trim() : '';
+  if (trimmed.length === 0) {
+    return categories && categories.length > 0 ? categories[0].id : TaskCategory.WORK;
   }
-  if (raw === TaskCategory.READING) {
-    return TaskCategory.READING;
+  if (categories && categories.length > 0) {
+    for (let i = 0; i < categories.length; i++) {
+      if (categories[i].id === trimmed) {
+        return trimmed;
+      }
+    }
   }
-  if (raw === TaskCategory.CREATION) {
-    return TaskCategory.CREATION;
-  }
-  if (raw === TaskCategory.FITNESS) {
-    return TaskCategory.FITNESS;
-  }
-  return TaskCategory.WORK;
+  return trimmed;
 }
 
 export function normalizeMoodTag(raw: string | undefined): FocusMoodTag {
@@ -476,13 +515,24 @@ export function getClockStyleLabel(style: LandscapeClockStyle): string {
   return '翻页大钟';
 }
 
-export function getCategoryMeta(category: TaskCategory): CategoryMeta {
+export function getCategoryMeta(category: string, categories?: CategoryMeta[]): CategoryMeta {
+  const source = categories && categories.length > 0 ? categories : CATEGORY_LIST;
+  for (let i = 0; i < source.length; i++) {
+    if (source[i].id === category) {
+      return source[i];
+    }
+  }
   for (let i = 0; i < CATEGORY_LIST.length; i++) {
     if (CATEGORY_LIST[i].id === category) {
       return CATEGORY_LIST[i];
     }
   }
-  return CATEGORY_LIST[0];
+  return {
+    id: category || TaskCategory.WORK,
+    label: '其他',
+    color: '#8E95A3',
+    softBg: '#1A8E95A3'
+  };
 }
 
 export function getMoodMeta(mood: FocusMoodTag): MoodMeta | null {

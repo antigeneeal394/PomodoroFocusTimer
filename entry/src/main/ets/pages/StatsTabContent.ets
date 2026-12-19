@@ -1,11 +1,11 @@
 import {
+  CategoryMeta,
   CategoryStat,
   DailyStat,
   FocusMoodTag,
   FocusRecord,
   formatMinutesReadable,
   formatTimeHM,
-  getCategoryMeta,
   getMoodMeta,
   HeatmapCell,
   QualitySummary
@@ -78,6 +78,11 @@ export struct StatsTabContent {
   private getCategoryStats(): CategoryStat[] {
     const _v = this.dataVersion;
     return _v >= 0 ? this.controller.getCategoryStats() : [];
+  }
+
+  private getCategoryMetaFor(catId: string): CategoryMeta {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getCategoryById(catId) : this.controller.getCategoryById(catId);
   }
 
   private getRecentRecords(): FocusRecord[] {
@@ -349,7 +354,7 @@ export struct StatsTabContent {
                   .color(cat.color)
                   .backgroundColor($r('app.color.ring_track'))
               }
-            }, (cat: CategoryStat) => `${cat.category}_${cat.totalMinutes}`)
+            }, (cat: CategoryStat) => `${cat.category}_${cat.label}_${cat.color}_${cat.totalMinutes}`)
           }
           .width('100%')
           .padding(18)
@@ -395,7 +400,7 @@ export struct StatsTabContent {
                     .width(9)
                     .height(9)
                     .borderRadius(5)
-                    .backgroundColor(getCategoryMeta(rec.category).color)
+                    .backgroundColor(this.getCategoryMetaFor(rec.category).color)
 
                   Column({ space: 3 }) {
                     Row({ space: 6 }) {
@@ -419,7 +424,7 @@ export struct StatsTabContent {
                     }
                     .width('100%')
 
-                    Text(`${rec.dateKey} · ${formatTimeHM(rec.completedAt)} · ${getCategoryMeta(rec.category).label}${rec.interruptions && rec.interruptions > 0 ? ` · 中断 ${rec.interruptions} 次` : ''}`)
+                    Text(`${rec.dateKey} · ${formatTimeHM(rec.completedAt)} · ${this.getCategoryMetaFor(rec.category).label}${rec.interruptions && rec.interruptions > 0 ? ` · 中断 ${rec.interruptions} 次` : ''}`)
                       .fontSize(11)
                       .fontColor($r('app.color.text_tertiary'))
 
@@ -437,10 +442,10 @@ export struct StatsTabContent {
                   Text(`+${rec.durationMinutes}m`)
                     .fontSize(13)
                     .fontWeight(FontWeight.Medium)
-                    .fontColor(getCategoryMeta(rec.category).color)
+                    .fontColor(this.getCategoryMetaFor(rec.category).color)
                     .padding({ left: 10, right: 10, top: 4, bottom: 4 })
                     .borderRadius(12)
-                    .backgroundColor(getCategoryMeta(rec.category).softBg)
+                    .backgroundColor(this.getCategoryMetaFor(rec.category).softBg)
                     .fontFeature('"tnum" 1')
                 }
                 .width('100%')
@@ -452,7 +457,7 @@ export struct StatsTabContent {
                     .strokeWidth(0.5)
                 }
               }
-            }, (rec: FocusRecord) => `${rec.id}_${rec.moodTag || ''}_${rec.reflectionNote || ''}`)
+            }, (rec: FocusRecord) => `${rec.id}_${rec.moodTag || ''}_${rec.reflectionNote || ''}_${this.dataVersion}`)
           }
         }
         .width('100%')

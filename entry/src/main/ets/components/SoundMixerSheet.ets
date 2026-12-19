@@ -11,6 +11,7 @@ export struct SoundMixerSheet {
   @StorageProp(StoreKeys.SOUND_MIX_LABEL) soundMixLabel: string = '静音';
   @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) activeCount: number = 0;
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
+  @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   @State presetNameInput: string = '';
   onClose?: () => void;
 
@@ -42,230 +43,243 @@ export struct SoundMixerSheet {
   }
 
   build() {
-    Scroll() {
-      Column({ space: 16 }) {
-        // Header
-        Row({ space: 8 }) {
-          Column({ space: 2 }) {
-            Text('白噪音混音台')
-              .fontSize(20)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_primary'))
-            Text(this.activeCount > 0 ? `当前混音（${this.activeCount} 音轨）：${this.soundMixLabel}` : '多音轨自由叠加，打造专属心流氛围')
-              .fontSize(12)
-              .fontColor($r('app.color.text_secondary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
+    Column() {
+      // Sticky Header
+      Row({ space: 8 }) {
+        Column({ space: 2 }) {
+          Text('白噪音混音台')
+            .fontSize(20)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+          Text(this.activeCount > 0 ? `当前混音（${this.activeCount} 音轨）：${this.soundMixLabel}` : '多音轨自由叠加，打造专属心流氛围')
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
 
-          if (this.activeCount > 0) {
-            Button('静音')
-              .fontSize(13)
-              .fontColor($r('app.color.text_secondary'))
-              .backgroundColor($r('app.color.surface_pill'))
-              .height(34)
-              .padding({ left: 12, right: 12 })
-              .borderRadius(17)
-              .onClick(() => {
-                this.controller.muteAllAmbient();
-              })
-          }
-
-          Button('完成')
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.accent_focus'))
-            .backgroundColor($r('app.color.accent_focus_soft'))
+        if (this.activeCount > 0) {
+          Button('静音')
+            .fontSize(13)
+            .fontColor($r('app.color.text_secondary'))
+            .backgroundColor($r('app.color.surface_pill'))
             .height(34)
-            .padding({ left: 14, right: 14 })
+            .padding({ left: 12, right: 12 })
             .borderRadius(17)
             .onClick(() => {
-              if (this.onClose) {
-                this.onClose();
-              }
+              this.controller.muteAllAmbient();
             })
         }
-        .width('100%')
 
-        // Curated & Custom Presets
-        Column({ space: 8 }) {
-          Text('氛围配方')
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-
-          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
-            ForEach(this.allPresets(), (preset: SoundMixPreset) => {
-              Row({ space: 4 }) {
-                Text(preset.name)
-                  .fontSize(13)
-                  .fontWeight(this.isPresetActive(preset) ? FontWeight.Medium : FontWeight.Regular)
-                  .fontColor(this.isPresetActive(preset) ? '#FFFFFF' : $r('app.color.text_primary'))
-                  .padding({
-                    left: 12,
-                    right: preset.isCustom ? 4 : 12,
-                    top: 8,
-                    bottom: 8
-                  })
-                  .onClick(() => {
-                    this.controller.applySoundPreset(preset);
-                  })
-
-                if (preset.isCustom) {
-                  Stack({ alignContent: Alignment.Center }) {
-                    Text('×')
-                      .fontSize(14)
-                      .fontWeight(FontWeight.Bold)
-                      .fontColor(this.isPresetActive(preset) ? '#FFFFFF' : $r('app.color.text_tertiary'))
-                  }
-                  .width(34)
-                  .height(36)
-                  .onClick(() => {
-                    this.controller.deleteCustomPreset(preset.id);
-                  })
-                }
-              }
-              .height(36)
-              .borderRadius(18)
-              .backgroundColor(this.isPresetActive(preset) ? $r('app.color.accent_focus') : $r('app.color.surface_card_solid'))
-              .border({
-                width: 0.5,
-                color: this.isPresetActive(preset) ? $r('app.color.accent_focus') : $r('app.color.border_hairline')
-              })
-              .margin({ right: 8, bottom: 8 })
-            }, (preset: SoundMixPreset) => `${preset.id}_${this.dataVersion}`)
-          }
-          .width('100%')
-        }
-        .width('100%')
-
-        // Individual Playable Tracks with Independent Sliders
-        Column({ space: 10 }) {
-          ForEach(PLAYABLE_AMBIENT_SOUNDS, (item: AmbientSoundOption) => {
-            Column({ space: 6 }) {
-              Row({ space: 12 }) {
-                Stack({ alignContent: Alignment.Center }) {
-                  Column()
-                    .width(40)
-                    .height(40)
-                    .borderRadius(20)
-                    .backgroundColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.surface_pill'))
-
-                  Image(this.trackVolume(item.id) > 0.01 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
-                    .width(18)
-                    .height(18)
-                    .fillColor(this.trackVolume(item.id) > 0.01 ? '#FFFFFF' : item.accentColor)
-                }
-
-                Column({ space: 2 }) {
-                  Text(item.name)
-                    .fontSize(15)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.text_primary'))
-                  Text(item.subtitle)
-                    .fontSize(12)
-                    .fontColor($r('app.color.text_secondary'))
-                }
-                .alignItems(HorizontalAlign.Start)
-                .layoutWeight(1)
-
-                Text(this.trackVolume(item.id) > 0.01 ? `${Math.round(this.trackVolume(item.id) * 100)}%` : '关闭')
-                  .fontSize(13)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.text_tertiary'))
-                  .fontFeature('"tnum" 1')
-              }
-              .width('100%')
-              .onClick(() => {
-                this.controller.toggleSoundTrack(item.id);
-              })
-
-              Slider({
-                value: Math.round(this.trackVolume(item.id) * 100),
-                min: 0,
-                max: 100,
-                step: 5,
-                style: SliderStyle.OutSet
-              })
-                .width('100%')
-                .blockColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.text_tertiary'))
-                .selectedColor(item.accentColor)
-                .trackColor($r('app.color.ring_track'))
-                .onChange((val: number, mode: SliderChangeMode) => {
-                  if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click || mode === SliderChangeMode.Moving) {
-                    const nextVol = val / 100;
-                    if (Math.abs(nextVol - this.controller.getTrackVolume(item.id)) >= 0.04) {
-                      this.controller.setSoundTrackVolume(item.id, nextVol);
-                    }
-                  }
-                })
+        Button('完成')
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.accent_focus'))
+          .backgroundColor($r('app.color.accent_focus_soft'))
+          .height(34)
+          .padding({ left: 14, right: 14 })
+          .borderRadius(17)
+          .onClick(() => {
+            if (this.onClose) {
+              this.onClose();
             }
-            .width('100%')
-            .padding({ left: 14, right: 14, top: 12, bottom: 8 })
-            .borderRadius(18)
-            .backgroundColor($r('app.color.surface_card_solid'))
-            .border({
-              width: this.trackVolume(item.id) > 0.01 ? 1.2 : 0.5,
-              color: this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.border_hairline')
-            })
-          }, (item: AmbientSoundOption) => item.id)
-        }
-        .width('100%')
+          })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 12 })
 
-        // Save Custom Mix Preset
-        if (this.activeCount > 0) {
-          Column({ space: 10 }) {
-            Text('保存当前混音为配方')
+      // Scrollable Mixer Content
+      Scroll() {
+        Column({ space: 16 }) {
+          // Curated & Custom Presets
+          Column({ space: 8 }) {
+            Text('氛围配方')
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
 
-            Row({ space: 8 }) {
-              TextInput({ placeholder: '例如：深夜编码、午后雨茶', text: this.presetNameInput })
-                .layoutWeight(1)
-                .height(42)
-                .fontSize(14)
-                .fontColor($r('app.color.text_primary'))
-                .placeholderColor($r('app.color.text_tertiary'))
-                .backgroundColor($r('app.color.surface_pill'))
-                .borderRadius(14)
-                .padding({ left: 12, right: 12 })
-                .onChange((val: string) => {
-                  this.presetNameInput = val;
-                })
+            Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+              ForEach(this.allPresets(), (preset: SoundMixPreset) => {
+                Row({ space: 4 }) {
+                  Text(preset.name)
+                    .fontSize(13)
+                    .fontWeight(this.isPresetActive(preset) ? FontWeight.Medium : FontWeight.Regular)
+                    .fontColor(this.isPresetActive(preset) ? '#FFFFFF' : $r('app.color.text_primary'))
+                    .padding({
+                      left: 12,
+                      right: preset.isCustom ? 4 : 12,
+                      top: 8,
+                      bottom: 8
+                    })
+                    .onClick(() => {
+                      this.controller.applySoundPreset(preset);
+                    })
 
-              Button('保存')
-                .height(42)
-                .fontSize(14)
-                .fontWeight(FontWeight.Medium)
-                .fontColor('#FFFFFF')
-                .backgroundColor(this.presetNameInput.trim().length > 0 ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
-                .borderRadius(14)
-                .padding({ left: 16, right: 16 })
-                .enabled(this.presetNameInput.trim().length > 0)
-                .onClick(() => {
-                  if (this.controller.saveCurrentMixAsPreset(this.presetNameInput)) {
-                    this.presetNameInput = '';
+                  if (preset.isCustom) {
+                    Stack({ alignContent: Alignment.Center }) {
+                      Text('×')
+                        .fontSize(14)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor(this.isPresetActive(preset) ? '#FFFFFF' : $r('app.color.text_tertiary'))
+                    }
+                    .width(34)
+                    .height(36)
+                    .onClick(() => {
+                      this.controller.deleteCustomPreset(preset.id);
+                    })
                   }
+                }
+                .height(36)
+                .borderRadius(18)
+                .backgroundColor(this.isPresetActive(preset) ? $r('app.color.accent_focus') : $r('app.color.surface_card_solid'))
+                .border({
+                  width: 0.5,
+                  color: this.isPresetActive(preset) ? $r('app.color.accent_focus') : $r('app.color.border_hairline')
                 })
+                .margin({ right: 8, bottom: 8 })
+              }, (preset: SoundMixPreset) => `${preset.id}_${this.dataVersion}`)
             }
             .width('100%')
           }
           .width('100%')
-          .padding(14)
-          .borderRadius(18)
-          .backgroundColor($r('app.color.surface_card_solid'))
-          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+          // Individual Playable Tracks with Independent Sliders
+          Column({ space: 10 }) {
+            ForEach(PLAYABLE_AMBIENT_SOUNDS, (item: AmbientSoundOption) => {
+              Column({ space: 6 }) {
+                Row({ space: 12 }) {
+                  Stack({ alignContent: Alignment.Center }) {
+                    Column()
+                      .width(40)
+                      .height(40)
+                      .borderRadius(20)
+                      .backgroundColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.surface_pill'))
+
+                    Image(this.trackVolume(item.id) > 0.01 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
+                      .width(18)
+                      .height(18)
+                      .fillColor(this.trackVolume(item.id) > 0.01 ? '#FFFFFF' : item.accentColor)
+                  }
+
+                  Column({ space: 2 }) {
+                    Text(item.name)
+                      .fontSize(15)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.text_primary'))
+                    Text(item.subtitle)
+                      .fontSize(12)
+                      .fontColor($r('app.color.text_secondary'))
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
+
+                  Text(this.trackVolume(item.id) > 0.01 ? `${Math.round(this.trackVolume(item.id) * 100)}%` : '关闭')
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.text_tertiary'))
+                    .fontFeature('"tnum" 1')
+                }
+                .width('100%')
+                .onClick(() => {
+                  this.controller.toggleSoundTrack(item.id);
+                })
+
+                Slider({
+                  value: Math.round(this.trackVolume(item.id) * 100),
+                  min: 0,
+                  max: 100,
+                  step: 5,
+                  style: SliderStyle.OutSet
+                })
+                  .width('100%')
+                  .blockColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.text_tertiary'))
+                  .selectedColor(item.accentColor)
+                  .trackColor($r('app.color.ring_track'))
+                  .onChange((val: number, mode: SliderChangeMode) => {
+                    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click || mode === SliderChangeMode.Moving) {
+                      const nextVol = val / 100;
+                      if (Math.abs(nextVol - this.controller.getTrackVolume(item.id)) >= 0.04) {
+                        this.controller.setSoundTrackVolume(item.id, nextVol);
+                      }
+                    }
+                  })
+              }
+              .width('100%')
+              .padding({ left: 14, right: 14, top: 12, bottom: 8 })
+              .borderRadius(18)
+              .backgroundColor($r('app.color.surface_card_solid'))
+              .border({
+                width: this.trackVolume(item.id) > 0.01 ? 1.2 : 0.5,
+                color: this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.border_hairline')
+              })
+            }, (item: AmbientSoundOption) => item.id)
+          }
+          .width('100%')
+
+          // Save Custom Mix Preset
+          if (this.activeCount > 0) {
+            Column({ space: 10 }) {
+              Text('保存当前混音为配方')
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+                .width('100%')
+
+              Row({ space: 8 }) {
+                TextInput({ placeholder: '例如：深夜编码、午后雨茶', text: this.presetNameInput })
+                  .layoutWeight(1)
+                  .height(42)
+                  .fontSize(14)
+                  .fontColor($r('app.color.text_primary'))
+                  .placeholderColor($r('app.color.text_tertiary'))
+                  .backgroundColor($r('app.color.surface_pill'))
+                  .borderRadius(14)
+                  .padding({ left: 12, right: 12 })
+                  .onChange((val: string) => {
+                    this.presetNameInput = val;
+                  })
+
+                Button('保存')
+                  .height(42)
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor('#FFFFFF')
+                  .backgroundColor(this.presetNameInput.trim().length > 0 ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
+                  .borderRadius(14)
+                  .padding({ left: 16, right: 16 })
+                  .enabled(this.presetNameInput.trim().length > 0)
+                  .onClick(() => {
+                    if (this.controller.saveCurrentMixAsPreset(this.presetNameInput)) {
+                      this.presetNameInput = '';
+                    }
+                  })
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .padding(14)
+            .borderRadius(18)
+            .backgroundColor($r('app.color.surface_card_solid'))
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          }
         }
+        .width('100%')
+        .padding({ left: 20, right: 20, top: 4, bottom: Math.max(24, this.bottomSafeVp + 14) })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 12, bottom: 28 })
+      .layoutWeight(1)
+      .align(Alignment.TopStart)
+      .scrollBar(BarState.Auto)
+      .edgeEffect(EdgeEffect.Spring)
+      .nestedScroll({
+        scrollForward: NestedScrollMode.PARENT_FIRST,
+        scrollBackward: NestedScrollMode.SELF_FIRST
+      })
     }
     .width('100%')
-    .scrollBar(BarState.Off)
+    .height('100%')
   }
 }
