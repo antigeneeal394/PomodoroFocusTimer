@@ -13,6 +13,7 @@ import { WeeklyBarChart } from '../components/WeeklyBarChart';
 export struct StatsTabContent {
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
+  @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
@@ -64,10 +65,13 @@ export struct StatsTabContent {
         .fontColor($r('app.color.text_secondary'))
       Text(value)
         .fontSize(22)
+        .minFontSize(14)
+        .maxFontSize(22)
         .fontWeight(FontWeight.Bold)
         .fontColor(accent)
         .fontFeature('"tnum" 1')
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
       Text(subtitle)
         .fontSize(11)
         .fontColor($r('app.color.text_tertiary'))
@@ -257,7 +261,7 @@ export struct StatsTabContent {
         .backgroundColor($r('app.color.surface_card'))
         .backgroundBlurStyle(BlurStyle.Thin)
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
-        .margin({ bottom: 108 })
+        .margin({ bottom: 96 + this.bottomSafeVp })
       }
       .width('100%')
       .padding({ left: 20, right: 20 })

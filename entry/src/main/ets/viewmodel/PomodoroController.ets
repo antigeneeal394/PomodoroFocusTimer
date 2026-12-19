@@ -904,6 +904,14 @@ export class PomodoroController {
     }, 3600);
   }
 
+  dismissBanner(): void {
+    if (this.bannerTimerId !== -1) {
+      clearTimeout(this.bannerTimerId);
+      this.bannerTimerId = -1;
+    }
+    AppStorage.setOrCreate<string>(StoreKeys.BANNER_MSG, '');
+  }
+
   private applyKeepScreenOn(): void {
     if (!this.mainWindow) {
       return;

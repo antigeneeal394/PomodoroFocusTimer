@@ -20,6 +20,8 @@ struct ImmersivePage {
   @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
   @StorageProp(StoreKeys.ACTIVE_TASK_TITLE) activeTaskTitle: string = '';
   @StorageProp(StoreKeys.SELECTED_SOUND) selectedSound: string = AmbientSoundId.NONE;
+  @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
+  @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
 
   @State controlsVisible: boolean = true;
   @State showSoundSheet: boolean = false;
@@ -112,9 +114,20 @@ struct ImmersivePage {
     })
   }
 
+  private toggleControlsVisibility(): void {
+    this.getUIContext().animateTo({ duration: 260, curve: Curve.EaseInOut }, () => {
+      this.controlsVisible = !this.controlsVisible;
+    });
+    if (this.controlsVisible) {
+      this.scheduleAutoHideControls();
+    } else {
+      this.clearHideTimer();
+    }
+  }
+
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      // Deep OLED dark serene backdrop
+      // Dedicated background tap layer (sits BEHIND controls so button taps never bubble to toggle controls)
       Column()
         .width('100%')
         .height('100%')
@@ -126,8 +139,11 @@ struct ImmersivePage {
             ['#06080D', 1.0]
           ]
         })
+        .onClick(() => {
+          this.toggleControlsVisibility();
+        })
 
-      // Ambient breathing halo behind the giant clock
+      // Ambient breathing halo behind the giant clock (non-interactive)
       Column()
         .width(310)
         .height(310)
@@ -136,8 +152,9 @@ struct ImmersivePage {
         .opacity(this.isRunning ? 0.14 : 0.07)
         .blur(85)
         .scale({ x: this.breathScale, y: this.breathScale })
+        .hitTestBehavior(HitTestMode.None)
 
-      // Center Giant Minimalist Clock
+      // Center Giant Minimalist Clock (passes taps through to background toggle layer)
       Column({ space: 18 }) {
         // Phase pill
         Row({ space: 6 }) {
@@ -192,104 +209,102 @@ struct ImmersivePage {
         }
       }
       .alignItems(HorizontalAlign.Center)
+      .hitTestBehavior(HitTestMode.None)
 
-      // Tap-to-reveal floating controls
+      // Tap-to-reveal floating controls as independent compact top/bottom bars
+      // (occupy only their own height, so middle screen taps reach background layer and button taps never bubble)
       if (this.controlsVisible) {
-        Column() {
-          // Top exit bar
-          Row() {
-            Text('轻触屏幕可隐藏控制栏')
-              .fontSize(12)
-              .fontColor('#4DFFFFFF')
-            Blank()
-            Button({ type: ButtonType.Circle }) {
-              Image($r('app.media.ic_exit_fullscreen'))
-                .width(20)
-                .height(20)
-                .fillColor('#E6FFFFFF')
-            }
-            .width(42)
-            .height(42)
-            .backgroundColor('#1AFFFFFF')
-            .onClick(() => {
-              this.getUIContext().getRouter().back();
-            })
-          }
-          .width('100%')
-          .padding({ left: 24, right: 24, top: 44 })
-
+        // Top exit bar
+        Row() {
+          Text('轻触空白处隐藏控制栏')
+            .fontSize(12)
+            .fontColor('#66FFFFFF')
           Blank()
-
-          // Bottom immersive transport controls
-          Row({ space: 20 }) {
-            Button({ type: ButtonType.Circle }) {
-              Image(this.selectedSound === AmbientSoundId.NONE ? $r('app.media.ic_sound_off') : $r('app.media.ic_sound'))
-                .width(20)
-                .height(20)
-                .fillColor(this.selectedSound === AmbientSoundId.NONE ? '#B3FFFFFF' : getPhaseAccentHex(this.getCurrentPhase()))
-            }
-            .width(50)
-            .height(50)
-            .backgroundColor('#1AFFFFFF')
-            .onClick(() => {
-              this.showSoundSheet = true;
-            })
-            .bindSheet($$this.showSoundSheet, this.soundSheetBuilder(), {
-              detents: [SheetSize.MEDIUM],
-              backgroundColor: $r('app.color.page_bg'),
-              blurStyle: BlurStyle.Thick,
-              showClose: false
-            })
-
-            Button() {
-              Row({ space: 8 }) {
-                Image(this.isRunning ? $r('app.media.ic_pause') : $r('app.media.ic_play'))
-                  .width(20)
-                  .height(20)
-                  .fillColor('#FFFFFF')
-                Text(this.isRunning ? '暂停' : '开始')
-                  .fontSize(16)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor('#FFFFFF')
-              }
-            }
-            .width(136)
-            .height(52)
-            .borderRadius(26)
-            .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
-            .onClick(() => {
-              this.controller.toggleStartPause();
-              this.scheduleAutoHideControls();
-            })
-
-            Button({ type: ButtonType.Circle }) {
-              Image($r('app.media.ic_reset'))
-                .width(20)
-                .height(20)
-                .fillColor('#B3FFFFFF')
-            }
-            .width(50)
-            .height(50)
-            .backgroundColor('#1AFFFFFF')
-            .onClick(() => {
-              this.controller.resetTimer();
-              this.scheduleAutoHideControls();
-            })
+          Button({ type: ButtonType.Circle }) {
+            Image($r('app.media.ic_exit_fullscreen'))
+              .width(20)
+              .height(20)
+              .fillColor('#E6FFFFFF')
           }
-          .padding({ bottom: 48 })
+          .width(42)
+          .height(42)
+          .backgroundColor('#1AFFFFFF')
+          .onClick(() => {
+            this.getUIContext().getRouter().back();
+          })
         }
         .width('100%')
-        .height('100%')
+        .padding({ left: 24, right: 24 })
+        .position({ x: 0, y: Math.max(24, this.topSafeVp + 8) })
+        .transition(TransitionEffect.OPACITY.animation({ duration: 240 }))
+
+        // Bottom immersive transport controls
+        Row({ space: 20 }) {
+          Button({ type: ButtonType.Circle }) {
+            Image(this.selectedSound === AmbientSoundId.NONE ? $r('app.media.ic_sound_off') : $r('app.media.ic_sound'))
+              .width(20)
+              .height(20)
+              .fillColor(this.selectedSound === AmbientSoundId.NONE ? '#B3FFFFFF' : getPhaseAccentHex(this.getCurrentPhase()))
+          }
+          .width(50)
+          .height(50)
+          .backgroundColor('#1AFFFFFF')
+          .onClick(() => {
+            this.clearHideTimer();
+            this.showSoundSheet = true;
+          })
+
+          Button() {
+            Row({ space: 8 }) {
+              Image(this.isRunning ? $r('app.media.ic_pause') : $r('app.media.ic_play'))
+                .width(20)
+                .height(20)
+                .fillColor('#FFFFFF')
+              Text(this.isRunning ? '暂停' : '开始')
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#FFFFFF')
+            }
+          }
+          .width(136)
+          .height(52)
+          .borderRadius(26)
+          .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
+          .onClick(() => {
+            this.controller.toggleStartPause();
+            this.scheduleAutoHideControls();
+          })
+
+          Button({ type: ButtonType.Circle }) {
+            Image($r('app.media.ic_reset'))
+              .width(20)
+              .height(20)
+              .fillColor('#B3FFFFFF')
+          }
+          .width(50)
+          .height(50)
+          .backgroundColor('#1AFFFFFF')
+          .onClick(() => {
+            this.controller.resetTimer();
+            this.scheduleAutoHideControls();
+          })
+        }
+        .justifyContent(FlexAlign.Center)
+        .width('100%')
+        .padding({ bottom: Math.max(36, this.bottomSafeVp + 20) })
+        .position({ x: 0, y: '100%' })
+        .markAnchor({ x: 0, y: '100%' })
         .transition(TransitionEffect.OPACITY.animation({ duration: 240 }))
       }
     }
     .width('100%')
     .height('100%')
-    .onClick(() => {
-      this.getUIContext().animateTo({ duration: 260, curve: Curve.EaseInOut }, () => {
-        this.controlsVisible = !this.controlsVisible;
-      });
-      if (this.controlsVisible) {
+    .bindSheet($$this.showSoundSheet, this.soundSheetBuilder(), {
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+      backgroundColor: $r('app.color.page_bg'),
+      blurStyle: BlurStyle.Thick,
+      showClose: false,
+      onDisappear: () => {
         this.scheduleAutoHideControls();
       }
     })

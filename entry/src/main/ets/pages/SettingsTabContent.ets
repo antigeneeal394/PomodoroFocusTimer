@@ -10,6 +10,7 @@ export struct SettingsTabContent {
   @StorageProp(StoreKeys.WIDGET_COUNT) widgetCount: number = 0;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
+  @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
@@ -39,32 +40,36 @@ export struct SettingsTabContent {
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
+        .padding({ right: 8 })
 
-        Row({ space: 10 }) {
+        Row({ space: 8 }) {
           Button('-')
-            .width(32)
-            .height(32)
-            .fontSize(17)
+            .width(36)
+            .height(36)
+            .padding(0)
+            .fontSize(18)
             .fontColor($r('app.color.text_primary'))
             .backgroundColor($r('app.color.surface_pill'))
-            .borderRadius(16)
+            .borderRadius(18)
             .onClick(onMinus)
 
           Text(valueText)
-            .fontSize(15)
+            .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
             .fontFeature('"tnum" 1')
-            .width(52)
+            .width(62)
+            .maxLines(1)
             .textAlign(TextAlign.Center)
 
           Button('+')
-            .width(32)
-            .height(32)
-            .fontSize(17)
+            .width(36)
+            .height(36)
+            .padding(0)
+            .fontSize(18)
             .fontColor($r('app.color.text_primary'))
             .backgroundColor($r('app.color.surface_pill'))
-            .borderRadius(16)
+            .borderRadius(18)
             .onClick(onPlus)
         }
       }
@@ -416,7 +421,7 @@ export struct SettingsTabContent {
             })
         }
         .width('100%')
-        .padding({ bottom: 112 })
+        .padding({ bottom: 96 + this.bottomSafeVp })
       }
       .width('100%')
       .padding({ left: 20, right: 20 })

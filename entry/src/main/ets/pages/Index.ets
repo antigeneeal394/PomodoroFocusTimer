@@ -58,7 +58,7 @@ struct Index {
       .width('100%')
       .height('100%')
 
-      // Floating Completion / Status Toast Banner at Top
+      // Floating Completion / Status Toast Banner positioned cleanly above bottom nav bar
       if (this.bannerMessage.length > 0) {
         Row() {
           Row({ space: 8 }) {
@@ -76,7 +76,7 @@ struct Index {
           }
           .width('100%')
           .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-          .borderRadius(20)
+          .borderRadius(18)
           .backgroundColor($r('app.color.surface_glass_bar'))
           .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
@@ -86,10 +86,13 @@ struct Index {
             offsetX: 0,
             offsetY: 6
           })
+          .onClick(() => {
+            this.controller.dismissBanner();
+          })
         }
         .width('100%')
         .padding({ left: 20, right: 20 })
-        .position({ x: 0, y: this.topSafeVp + 6 })
+        .margin({ bottom: 78 + Math.max(14, this.bottomSafeVp + 4) })
         .transition(TransitionEffect.OPACITY.animation({ duration: 220 }))
       }
 
@@ -123,7 +126,7 @@ struct Index {
               this.currentIndex = item.index;
               AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, item.index);
             })
-          }, (item: NavTabItem) => `nav_${item.index}`)
+          }, (item: NavTabItem) => `nav_${item.index}_${this.currentIndex === item.index}`)
         }
         .width('100%')
         .padding(6)

@@ -27,7 +27,21 @@ export struct TaskPickerSheet {
             .fontColor($r('app.color.text_secondary'))
         }
         .alignItems(HorizontalAlign.Start)
-        Blank()
+        .layoutWeight(1)
+
+        Button('关闭')
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_secondary'))
+          .backgroundColor($r('app.color.surface_pill'))
+          .height(32)
+          .padding({ left: 14, right: 14 })
+          .borderRadius(16)
+          .onClick(() => {
+            if (this.onClose) {
+              this.onClose();
+            }
+          })
       }
       .width('100%')
 
@@ -126,7 +140,7 @@ export struct TaskPickerSheet {
               }
             })
           }
-        }, (task: FocusTask) => `${task.id}_${task.completedPomodoros}`)
+        }, (task: FocusTask) => `${task.id}_${task.completedPomodoros}_${this.activeTaskId === task.id}`)
       }
       .width('100%')
       .layoutWeight(1)

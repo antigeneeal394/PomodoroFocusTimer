@@ -10,7 +10,8 @@ export struct SoundMixerSheet {
   private controller: PomodoroController = PomodoroController.getInstance();
 
   build() {
-    Column({ space: 16 }) {
+    Scroll() {
+      Column({ space: 16 }) {
       Row() {
         Column({ space: 2 }) {
           Text('白噪音氛围')
@@ -127,8 +128,11 @@ export struct SoundMixerSheet {
       .backgroundColor($r('app.color.surface_card_solid'))
       .border({ width: 0.5, color: $r('app.color.border_hairline') })
       .opacity(this.selectedSound === AmbientSoundId.NONE ? 0.55 : 1)
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 28 })
     }
     .width('100%')
-    .padding({ left: 20, right: 20, top: 12, bottom: 28 })
+    .scrollBar(BarState.Off)
   }
 }

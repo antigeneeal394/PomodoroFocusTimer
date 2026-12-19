@@ -106,13 +106,13 @@ export struct TaskEditorSheet {
       .width('100%')
       .alignItems(HorizontalAlign.Start)
 
-      // Category chips
+      // Category chips (wraps gracefully on narrow screens and large font scales)
       Column({ space: 8 }) {
         Text('任务分类')
           .fontSize(13)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_secondary'))
-        Row({ space: 8 }) {
+        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
           ForEach(CATEGORY_LIST, (cat: CategoryMeta) => {
             Button(cat.label)
               .height(34)
@@ -121,11 +121,12 @@ export struct TaskEditorSheet {
               .fontColor(this.selectedCategory === cat.id ? '#FFFFFF' : $r('app.color.text_secondary'))
               .backgroundColor(this.selectedCategory === cat.id ? cat.color : $r('app.color.surface_card_solid'))
               .borderRadius(17)
-              .padding({ left: 14, right: 14 })
+              .padding({ left: 16, right: 16 })
+              .margin({ right: 8, bottom: 8 })
               .onClick(() => {
                 this.selectedCategory = cat.id;
               })
-          }, (cat: CategoryMeta) => cat.id)
+          }, (cat: CategoryMeta) => `${cat.id}_${this.selectedCategory === cat.id}`)
         }
         .width('100%')
       }
@@ -149,12 +150,13 @@ export struct TaskEditorSheet {
 
         Row({ space: 14 }) {
           Button('-')
-            .width(34)
-            .height(34)
+            .width(36)
+            .height(36)
+            .padding(0)
             .fontSize(18)
             .fontColor($r('app.color.text_primary'))
             .backgroundColor($r('app.color.surface_pill'))
-            .borderRadius(17)
+            .borderRadius(18)
             .onClick(() => {
               if (this.estimatedPomodoros > 1) {
                 this.estimatedPomodoros -= 1;
@@ -166,16 +168,17 @@ export struct TaskEditorSheet {
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
             .fontFeature('"tnum" 1')
-            .width(26)
+            .width(28)
             .textAlign(TextAlign.Center)
 
           Button('+')
-            .width(34)
-            .height(34)
+            .width(36)
+            .height(36)
+            .padding(0)
             .fontSize(18)
             .fontColor($r('app.color.text_primary'))
             .backgroundColor($r('app.color.surface_pill'))
-            .borderRadius(17)
+            .borderRadius(18)
             .onClick(() => {
               if (this.estimatedPomodoros < 12) {
                 this.estimatedPomodoros += 1;

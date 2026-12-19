@@ -67,42 +67,55 @@ struct PomodoroWidgetCard {
 
   build() {
     if (this.dimension === 3) {
-      // 2x4 Wide Focus Card
+      // 2x4 Wide Focus Card (isolate action buttons from card click to avoid event bubbling)
       Row({ space: 14 }) {
-        this.compactRing(106, 22)
+        Column() {
+          this.compactRing(104, 21)
+        }
+        .justifyContent(FlexAlign.Center)
+        .height('100%')
+        .onClick(() => {
+          this.openAppWithAction('open_focus');
+        })
 
         Column({ space: 6 }) {
-          Row({ space: 6 }) {
-            Column()
-              .width(7)
-              .height(7)
-              .borderRadius(4)
-              .backgroundColor(this.accentHex)
-            Text('番茄专注')
+          Column({ space: 5 }) {
+            Row({ space: 6 }) {
+              Column()
+                .width(7)
+                .height(7)
+                .borderRadius(4)
+                .backgroundColor(this.accentHex)
+              Text('番茄专注')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+              Blank()
+              Text(`今日 ${this.todayPomodoros} 番茄`)
+                .fontSize(11)
+                .fontColor($r('app.color.text_tertiary'))
+            }
+            .width('100%')
+
+            Text(this.activeTaskTitle)
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .width('100%')
+
+            Text(`已累计专注 ${this.todayMinutes} 分钟`)
               .fontSize(12)
-              .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
-            Blank()
-            Text(`今日 ${this.todayPomodoros} 番茄`)
-              .fontSize(11)
-              .fontColor($r('app.color.text_tertiary'))
+              .width('100%')
           }
           .width('100%')
-
-          Text(this.activeTaskTitle)
-            .fontSize(16)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .width('100%')
-
-          Text(`已累计专注 ${this.todayMinutes} 分钟`)
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-
-          Blank()
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          .onClick(() => {
+            this.openAppWithAction('open_focus');
+          })
 
           Row({ space: 8 }) {
             Button(this.isRunning ? '查看专注' : '一键开始专注')
@@ -142,9 +155,6 @@ struct PomodoroWidgetCard {
           [$r('app.color.widget_bg_start'), 0.0],
           [$r('app.color.widget_bg_end'), 1.0]
         ]
-      })
-      .onClick(() => {
-        this.openAppWithAction('open_focus');
       })
     } else {
       // 2x2 Compact Square Card

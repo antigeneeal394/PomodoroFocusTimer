@@ -7,6 +7,7 @@ export struct TasksTabContent {
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.ACTIVE_TASK_ID) activeTaskId: string = '';
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
+  @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
 
   @State showCompleted: boolean = false;
   @State showEditorSheet: boolean = false;
@@ -55,20 +56,24 @@ export struct TasksTabContent {
 
   @Builder
   swipeDeleteBuilder(taskId: string) {
-    Button() {
-      Image($r('app.media.ic_trash'))
-        .width(20)
-        .height(20)
-        .fillColor('#FFFFFF')
+    Row() {
+      Button() {
+        Image($r('app.media.ic_trash'))
+          .width(20)
+          .height(20)
+          .fillColor('#FFFFFF')
+      }
+      .width(52)
+      .height(52)
+      .backgroundColor($r('app.color.danger'))
+      .borderRadius(16)
+      .onClick(() => {
+        this.controller.deleteTask(taskId);
+      })
     }
-    .width(56)
-    .height('86%')
-    .backgroundColor($r('app.color.danger'))
-    .borderRadius(16)
-    .margin({ left: 8 })
-    .onClick(() => {
-      this.controller.deleteTask(taskId);
-    })
+    .height('100%')
+    .padding({ left: 10 })
+    .alignItems(VerticalAlign.Center)
   }
 
   build() {
@@ -186,13 +191,13 @@ export struct TasksTabContent {
         List({ space: 12 }) {
           ForEach(this.getFilteredTasks(), (task: FocusTask) => {
             ListItem() {
-              Row({ space: 12 }) {
-                // Completion check circle
+              Row({ space: 6 }) {
+                // Completion check circle with generous 40x40 touch target
                 Stack({ alignContent: Alignment.Center }) {
                   Column()
-                    .width(24)
-                    .height(24)
-                    .borderRadius(12)
+                    .width(22)
+                    .height(22)
+                    .borderRadius(11)
                     .backgroundColor(task.isCompleted ? getCategoryMeta(task.category).color : Color.Transparent)
                     .border({
                       width: 1.8,
@@ -201,16 +206,18 @@ export struct TasksTabContent {
 
                   if (task.isCompleted) {
                     Image($r('app.media.ic_check'))
-                      .width(13)
-                      .height(13)
+                      .width(12)
+                      .height(12)
                       .fillColor('#FFFFFF')
                   }
                 }
+                .width(40)
+                .height(40)
                 .onClick(() => {
                   this.controller.toggleTaskCompleted(task.id);
                 })
 
-                // Task body
+                // Task body (full vertical hit region for editing)
                 Column({ space: 5 }) {
                   Row({ space: 8 }) {
                     Text(task.title)
@@ -272,6 +279,7 @@ export struct TasksTabContent {
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
+                .padding({ top: 14, bottom: 14, right: 6 })
                 .onClick(() => {
                   this.editingTask = task;
                   this.showEditorSheet = true;
@@ -285,8 +293,8 @@ export struct TasksTabContent {
                       .height(16)
                       .fillColor(getCategoryMeta(task.category).color)
                   }
-                  .width(38)
-                  .height(38)
+                  .width(40)
+                  .height(40)
                   .backgroundColor(getCategoryMeta(task.category).softBg)
                   .onClick(() => {
                     this.controller.startFocusForTask(task.id);
@@ -294,7 +302,7 @@ export struct TasksTabContent {
                 }
               }
               .width('100%')
-              .padding({ left: 16, right: 14, top: 14, bottom: 14 })
+              .padding({ left: 8, right: 12 })
               .borderRadius(20)
               .backgroundColor($r('app.color.surface_card'))
               .backgroundBlurStyle(BlurStyle.Thin)
@@ -310,7 +318,8 @@ export struct TasksTabContent {
         }
         .width('100%')
         .layoutWeight(1)
-        .padding({ left: 20, right: 20, bottom: 108 })
+        .padding({ left: 20, right: 20 })
+        .contentEndOffset(96 + this.bottomSafeVp)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }

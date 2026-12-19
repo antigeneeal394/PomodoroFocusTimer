@@ -23,6 +23,7 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
+  @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
 
   @State showSoundSheet: boolean = false;
   @State showTaskPicker: boolean = false;
@@ -103,7 +104,7 @@ export struct FocusTabContent {
 
   build() {
     Stack({ alignContent: Alignment.Top }) {
-      // Subtle ambient radial halo matching current phase
+      // Subtle ambient radial halo matching current phase (non-interactive)
       Column()
         .width('100%')
         .height(340)
@@ -115,9 +116,10 @@ export struct FocusTabContent {
           ]
         })
         .opacity(this.isDark ? 0.16 : 0.10)
+        .hitTestBehavior(HitTestMode.None)
 
       Scroll() {
-        Column({ space: 18 }) {
+        Column({ space: 14 }) {
           // Top header bar
           Row() {
             Column({ space: 3 }) {
@@ -153,7 +155,7 @@ export struct FocusTabContent {
                   this.showSoundSheet = true;
                 })
                 .bindSheet($$this.showSoundSheet, this.soundSheetBuilder(), {
-                  detents: [SheetSize.MEDIUM],
+                  detents: [SheetSize.MEDIUM, SheetSize.LARGE],
                   backgroundColor: $r('app.color.page_bg'),
                   blurStyle: BlurStyle.Thick,
                   showClose: false
@@ -166,6 +168,7 @@ export struct FocusTabContent {
                     .borderRadius(4)
                     .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
                     .margin({ top: 3, right: 3 })
+                    .hitTestBehavior(HitTestMode.None)
                 }
               }
 
@@ -205,7 +208,7 @@ export struct FocusTabContent {
                 .onClick(() => {
                   this.controller.switchPhase(item);
                 })
-            }, (item: TimerPhase) => item)
+            }, (item: TimerPhase) => `${item}_${this.phase === item}`)
           }
           .width('100%')
           .padding(4)
@@ -252,7 +255,7 @@ export struct FocusTabContent {
           })
 
           // Center Hero Glass Dial Card
-          Column({ space: 14 }) {
+          Column({ space: 12 }) {
             TimerRingCanvas({
               progress: this.getProgress(),
               phase: this.phase,
@@ -261,7 +264,7 @@ export struct FocusTabContent {
               remainingSeconds: this.remainingSeconds,
               completedCycles: this.completedCycles,
               longBreakInterval: this.getLongBreakInterval(),
-              dialSize: 272
+              dialSize: 248
             })
 
             // Ambient sound & quick preset row
@@ -269,7 +272,8 @@ export struct FocusTabContent {
               Row({ space: 8 }) {
                 ForEach(this.quickPresets, (mins: number) => {
                   Button(`${mins}分`)
-                    .height(30)
+                    .layoutWeight(1)
+                    .height(32)
                     .fontSize(12)
                     .fontWeight(this.getFocusMinutes() === mins ? FontWeight.Medium : FontWeight.Regular)
                     .fontColor(this.getFocusMinutes() === mins
@@ -278,13 +282,14 @@ export struct FocusTabContent {
                     .backgroundColor(this.getFocusMinutes() === mins
                       ? $r('app.color.accent_focus_soft')
                       : $r('app.color.surface_pill'))
-                    .borderRadius(15)
-                    .padding({ left: 14, right: 14 })
+                    .borderRadius(16)
+                    .padding({ left: 6, right: 6 })
                     .onClick(() => {
                       this.controller.applyQuickFocusMinutes(mins);
                     })
-                }, (mins: number) => `preset_${mins}`)
+                }, (mins: number) => `preset_${mins}_${this.getFocusMinutes() === mins}`)
               }
+              .width('100%')
             } else {
               Row({ space: 10 }) {
                 if (this.selectedSound !== AmbientSoundId.NONE) {
@@ -319,7 +324,7 @@ export struct FocusTabContent {
             }
           }
           .width('100%')
-          .padding({ top: 20, bottom: 20, left: 16, right: 16 })
+          .padding({ top: 16, bottom: 16, left: 16, right: 16 })
           .borderRadius(28)
           .backgroundColor($r('app.color.surface_card'))
           .backgroundBlurStyle(BlurStyle.Thin)
@@ -395,7 +400,7 @@ export struct FocusTabContent {
           }
           .width('100%')
           .alignItems(VerticalAlign.Center)
-          .padding({ top: 4, bottom: 108 })
+          .padding({ top: 2, bottom: 96 + this.bottomSafeVp })
         }
         .width('100%')
         .padding({ left: 20, right: 20 })
