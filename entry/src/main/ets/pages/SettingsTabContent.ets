@@ -1,5 +1,6 @@
 import {
   cloneSettings,
+  getAutoSnapshotFrequencyLabel,
   getClockStyleLabel,
   LandscapeClockMode,
   LandscapeClockStyle,
@@ -11,6 +12,7 @@ import {
   stepFocusMinutesValue
 } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
+import { SnapshotHistorySheet } from '../components/SnapshotHistorySheet';
 
 @Component
 export struct SettingsTabContent {
@@ -27,8 +29,12 @@ export struct SettingsTabContent {
   @StorageProp(StoreKeys.FLIP_STATUS) flipStatus: string = '未开启';
   @StorageProp(StoreKeys.DIST_SYNC_STATUS) distSyncStatus: string = '未开启';
   @StorageProp(StoreKeys.CLOUD_BACKUP_INFO) cloudBackupInfo: string = '已接入 · 随系统云备份与手机克隆自动迁移';
+  @StorageProp(StoreKeys.SNAPSHOT_COUNT) snapshotCount: number = 0;
+  @StorageProp(StoreKeys.LAST_SNAPSHOT_TIME) lastSnapshotTime: string = '';
   @StorageProp(StoreKeys.IS_DEBUG_BUILD) isDebugBuild: boolean = false;
   @StorageProp(StoreKeys.HAS_DEMO_DATA) hasDemoData: boolean = false;
+
+  @State showSnapshotSheet: boolean = false;
 
   private controller: PomodoroController = PomodoroController.getInstance();
   private readonly clockStyles: LandscapeClockStyle[] = [
@@ -46,6 +52,15 @@ export struct SettingsTabContent {
     const next = cloneSettings(this.controller.getSettings());
     mutator(next);
     this.controller.updateSettings(next);
+  }
+
+  @Builder
+  snapshotSheetBuilder() {
+    SnapshotHistorySheet({
+      onClose: () => {
+        this.showSnapshotSheet = false;
+      }
+    })
   }
 
   @Builder
@@ -694,7 +709,46 @@ export struct SettingsTabContent {
             .color($r('app.color.divider_subtle'))
             .strokeWidth(0.5)
 
-          Text('除自动随系统换机克隆与云空间备份外，也可手动导出 JSON 完整备份或 CSV 统计表格。')
+          // Rolling Local Auto-Snapshots & Rollback Entry
+          Row({ space: 10 }) {
+            Column({ space: 3 }) {
+              Text('本地定时快照与回滚')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+              Text(`频率：${getAutoSnapshotFrequencyLabel(this.currentSettings().autoSnapshotFrequency)} · 已留存 ${this.snapshotCount} 份${this.lastSnapshotTime.length > 0 ? `（最近 ${this.lastSnapshotTime}）` : ''}`)
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+                .lineHeight(17)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Button('管理 / 回滚')
+              .height(34)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#1A9E86')
+              .backgroundColor('#1A1A9E86')
+              .borderRadius(17)
+              .padding({ left: 12, right: 12 })
+              .onClick(() => {
+                this.showSnapshotSheet = true;
+              })
+              .bindSheet($$this.showSnapshotSheet, this.snapshotSheetBuilder(), {
+                detents: [SheetSize.LARGE, SheetSize.MEDIUM],
+                backgroundColor: $r('app.color.page_bg'),
+                blurStyle: BlurStyle.Thick,
+                showClose: false
+              })
+          }
+          .width('100%')
+
+          Divider()
+            .color($r('app.color.divider_subtle'))
+            .strokeWidth(0.5)
+
+          Text('除系统整机备份与本地自动快照外，也可随时手动导出 JSON 完整备份或 CSV 统计表格。')
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
             .lineHeight(17)

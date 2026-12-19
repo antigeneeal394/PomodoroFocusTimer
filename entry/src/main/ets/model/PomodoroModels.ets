@@ -22,6 +22,24 @@ export enum FocusMoodTag {
   DISTRACTED = 'distracted'
 }
 
+export enum AutoSnapshotFrequency {
+  OFF = 'off',
+  DAILY = 'daily',
+  EVERY_3_DAYS = 'every_3_days'
+}
+
+export interface SnapshotEntryMeta {
+  id: string;
+  fileName: string;
+  dateKey: string;
+  createdAt: number;
+  timeLabel: string;
+  trigger: string;
+  categoryCount: number;
+  taskCount: number;
+  recordCount: number;
+}
+
 export enum AmbientSoundId {
   NONE = 'none',
   RAIN = 'rain',
@@ -74,6 +92,8 @@ export interface TimerSettings {
   strictAwayThresholdSec: number;
   reflectionPromptEnabled: boolean;
   distributedSyncEnabled: boolean;
+  autoSnapshotFrequency: AutoSnapshotFrequency;
+  autoSnapshotMaxKeep: number;
   selectedSound: AmbientSoundId;
   soundVolume: number;
   soundMixTracks: SoundMixTrack[];
@@ -419,6 +439,8 @@ export function createDefaultSettings(): TimerSettings {
     strictAwayThresholdSec: 15,
     reflectionPromptEnabled: true,
     distributedSyncEnabled: false,
+    autoSnapshotFrequency: AutoSnapshotFrequency.DAILY,
+    autoSnapshotMaxKeep: 7,
     selectedSound: AmbientSoundId.NONE,
     soundVolume: 0.65,
     soundMixTracks: [],
@@ -450,6 +472,8 @@ export function cloneSettings(src: TimerSettings): TimerSettings {
     strictAwayThresholdSec: src.strictAwayThresholdSec,
     reflectionPromptEnabled: src.reflectionPromptEnabled,
     distributedSyncEnabled: src.distributedSyncEnabled,
+    autoSnapshotFrequency: src.autoSnapshotFrequency,
+    autoSnapshotMaxKeep: src.autoSnapshotMaxKeep,
     selectedSound: src.selectedSound,
     soundVolume: src.soundVolume,
     soundMixTracks: cloneMixTracks(src.soundMixTracks),
@@ -513,6 +537,26 @@ export function getClockStyleLabel(style: LandscapeClockStyle): string {
     return '极光流光';
   }
   return '翻页大钟';
+}
+
+export function normalizeAutoSnapshotFrequency(raw: string | undefined): AutoSnapshotFrequency {
+  if (raw === AutoSnapshotFrequency.OFF) {
+    return AutoSnapshotFrequency.OFF;
+  }
+  if (raw === AutoSnapshotFrequency.EVERY_3_DAYS) {
+    return AutoSnapshotFrequency.EVERY_3_DAYS;
+  }
+  return AutoSnapshotFrequency.DAILY;
+}
+
+export function getAutoSnapshotFrequencyLabel(freq: AutoSnapshotFrequency): string {
+  if (freq === AutoSnapshotFrequency.OFF) {
+    return '关闭';
+  }
+  if (freq === AutoSnapshotFrequency.EVERY_3_DAYS) {
+    return '每 3 天';
+  }
+  return '每天';
 }
 
 export function getCategoryMeta(category: string, categories?: CategoryMeta[]): CategoryMeta {

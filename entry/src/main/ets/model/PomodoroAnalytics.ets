@@ -1,4 +1,5 @@
 import {
+  AutoSnapshotFrequency,
   BackupArchive,
   buildSoftBgHex,
   CATEGORY_LIST,
@@ -19,6 +20,7 @@ import {
   normalizeCategory,
   normalizeMoodTag,
   QualitySummary,
+  SnapshotEntryMeta,
   TimerPhase,
   TimerSettings
 } from './PomodoroModels';
@@ -610,5 +612,53 @@ export function mergeRestoredBackupData(
     categories: mergedCategories,
     tasks: mergedTasks,
     records: mergedRecords
+  };
+}
+
+export interface SnapshotPruneResult {
+  kept: SnapshotEntryMeta[];
+  removed: SnapshotEntryMeta[];
+}
+
+export function shouldCreateAutoSnapshot(
+  frequency: AutoSnapshotFrequency,
+  existingMetas: SnapshotEntryMeta[],
+  referenceDate: Date
+): boolean {
+  if (frequency === AutoSnapshotFrequency.OFF) {
+    return false;
+  }
+  const todayKey = formatDateKey(referenceDate);
+  if (existingMetas.length === 0) {
+    return true;
+  }
+
+  // Sort copy newest-first to inspect latest snapshot reliably
+  const sorted = existingMetas.slice().sort((a: SnapshotEntryMeta, b: SnapshotEntryMeta) => b.createdAt - a.createdAt);
+  const latest = sorted[0];
+  if (latest.dateKey === todayKey) {
+    return false;
+  }
+  if (frequency === AutoSnapshotFrequency.DAILY) {
+    return true;
+  }
+
+  // EVERY_3_DAYS: check whole-day calendar elapsed between latest dateKey and referenceDate
+  const parts = latest.dateKey.split('-');
+  if (parts.length !== 3) {
+    return true;
+  }
+  const latestDay = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0, 0);
+  const currentDay = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate(), 12, 0, 0, 0);
+  const diffDays = Math.round((currentDay.getTime() - latestDay.getTime()) / 86400000);
+  return diffDays >= 3;
+}
+
+export function pruneSnapshotMetas(metas: SnapshotEntryMeta[], maxKeep: number): SnapshotPruneResult {
+  const safeMax = Math.max(1, Math.round(maxKeep));
+  const sorted = metas.slice().sort((a: SnapshotEntryMeta, b: SnapshotEntryMeta) => b.createdAt - a.createdAt);
+  return {
+    kept: sorted.slice(0, safeMax),
+    removed: sorted.slice(safeMax)
   };
 }

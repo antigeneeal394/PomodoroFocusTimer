@@ -5,6 +5,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import BuildProfile from 'BuildProfile';
 import {
   AmbientSoundId,
+  AutoSnapshotFrequency,
   buildSoftBgHex,
   CategoryMeta,
   cloneMixTracks,
@@ -18,9 +19,11 @@ import {
   LandscapeClockStyle,
   MaterializedDemoData,
   materializeDemoSeed,
+  normalizeAutoSnapshotFrequency,
   normalizeClockStyle,
   normalizePhase,
   PersistedTimerState,
+  SnapshotEntryMeta,
   SoundMixPreset,
   SoundMixTrack,
   TimerPhase,
@@ -45,6 +48,7 @@ const KEY_WIDGET_PAYLOAD = 'widget_payload_v1';
 const KEY_DEMO_SEEDED = 'demo_seeded_v2';
 const KEY_CLOUD_BACKUP_AT = 'cloud_backup_last_at_v1';
 const KEY_CLOUD_RESTORE_AT = 'cloud_restore_last_at_v1';
+const KEY_SNAPSHOT_INDEX = 'auto_snapshot_index_v1';
 
 interface LegacyTimerSettings {
   focusMinutes?: number;
@@ -70,6 +74,8 @@ interface LegacyTimerSettings {
   strictAwayThresholdSec?: number;
   reflectionPromptEnabled?: boolean;
   distributedSyncEnabled?: boolean;
+  autoSnapshotFrequency?: AutoSnapshotFrequency;
+  autoSnapshotMaxKeep?: number;
   selectedSound?: AmbientSoundId;
   soundVolume?: number;
   soundMixTracks?: SoundMixTrack[];
@@ -212,6 +218,10 @@ export class StorageService {
         distributedSyncEnabled: typeof parsed.distributedSyncEnabled === 'boolean'
           ? parsed.distributedSyncEnabled
           : defaults.distributedSyncEnabled,
+        autoSnapshotFrequency: normalizeAutoSnapshotFrequency(parsed.autoSnapshotFrequency),
+        autoSnapshotMaxKeep: typeof parsed.autoSnapshotMaxKeep === 'number'
+          ? Math.max(1, Math.min(30, Math.round(parsed.autoSnapshotMaxKeep)))
+          : defaults.autoSnapshotMaxKeep,
         selectedSound: selectedSound,
         soundVolume: soundVolume,
         soundMixTracks: soundMixTracks,
@@ -404,6 +414,28 @@ export class StorageService {
 
   loadCloudRestoreAt(): string {
     return this.readString(KEY_CLOUD_RESTORE_AT, '');
+  }
+
+  loadSnapshotIndex(): SnapshotEntryMeta[] {
+    const raw = this.readString(KEY_SNAPSHOT_INDEX, '');
+    if (!raw) {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(raw) as SnapshotEntryMeta[];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      return parsed.filter((item: SnapshotEntryMeta) =>
+        item !== null && typeof item.id === 'string' && typeof item.fileName === 'string'
+      );
+    } catch (err) {
+      return [];
+    }
+  }
+
+  saveSnapshotIndex(list: SnapshotEntryMeta[]): void {
+    this.writeString(KEY_SNAPSHOT_INDEX, JSON.stringify(list));
   }
 
   loadFormIds(): string[] {

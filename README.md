@@ -28,7 +28,7 @@
 
 6. **升级版统计洞察与本地数据备份恢复**
    - 提供每日目标进度环、今日/累计概览、连续专注天数（Streak）、可切换 **近 7 日 / 近 30 日** 柱状趋势图、**近 12 周（84 天）专注热力图**、**专注质量与中断分析**、领域分布与带复盘标签的历史时间线。
-   - 接入 `@kit.CoreFileKit` 系统文件选择器，支持完整本地数据 **JSON 一键导出与导入恢复**，以及带 UTF-8 BOM 的 **CSV 专注历史表格导出**。
+   - 接入 `@kit.CoreFileKit` 系统文件选择器，支持完整本地数据 **JSON 一键导出与导入恢复**、带 UTF-8 BOM 的 **CSV 专注历史表格导出**，以及 **本地定时自动快照（每天 / 每 3 天，循环留存最近 7 份，支持一键回滚历史版本）**。
 
 7. **鸿蒙原生特色能力**
    - **原生整机云备份 & 手机克隆（`@kit.CoreFileKit` `BackupExtensionAbility`）**：注册 `PomodoroBackupAbility` 与 `backup_config.json`（仅纳入 `el2` 合法路径），实现 `onBackup/onBackupEx`、`onRestore/onRestoreEx` 与 `onProcess`，自动导出无演示数据的便携快照，并在新机恢复时智能合并任务/分类/专注记录、清理旧设备桌面卡片 ID 与过时计时状态。

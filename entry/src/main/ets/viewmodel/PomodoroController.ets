@@ -3,6 +3,7 @@ import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   AmbientSoundId,
+  AutoSnapshotFrequency,
   buildSoftBgHex,
   BUILTIN_SOUND_PRESETS,
   CategoryMeta,
@@ -31,6 +32,7 @@ import {
   normalizePhase,
   PersistedTimerState,
   QualitySummary,
+  SnapshotEntryMeta,
   SoundMixPreset,
   SoundMixTrack,
   TaskCategory,
@@ -53,6 +55,7 @@ import {
   resetDailyRepeatTasksForDate,
   sanitizeRestoredBackupArchive,
   shouldActivateDnd,
+  shouldCreateAutoSnapshot,
   stripDemoRecords,
   stripDemoTasks
 } from '../model/PomodoroAnalytics';
@@ -66,6 +69,7 @@ import { DoNotDisturbService, RingerStatusInfo } from '../services/DoNotDisturbS
 import { FlipFocusService } from '../services/FlipFocusService';
 import { BackupService } from '../services/BackupService';
 import { DistributedSyncPayload, DistributedSyncService } from '../services/DistributedSyncService';
+import { SnapshotHistoryService } from '../services/SnapshotHistoryService';
 
 const DOMAIN = 0x0001;
 const TAG = 'PomodoroController';
@@ -110,6 +114,8 @@ export class StoreKeys {
   static readonly FLIP_STATUS = 'pomo_flip_status';
   static readonly DIST_SYNC_STATUS = 'pomo_dist_sync_status';
   static readonly CLOUD_BACKUP_INFO = 'pomo_cloud_backup_info';
+  static readonly SNAPSHOT_COUNT = 'pomo_snapshot_count';
+  static readonly LAST_SNAPSHOT_TIME = 'pomo_last_snapshot_time';
   static readonly IS_DEBUG_BUILD = 'pomo_is_debug_build';
   static readonly HAS_DEMO_DATA = 'pomo_has_demo_data';
 }
@@ -127,6 +133,7 @@ export class PomodoroController {
   private flipFocus: FlipFocusService = new FlipFocusService();
   private backup: BackupService = new BackupService();
   private distributedSync: DistributedSyncService = new DistributedSyncService();
+  private snapshotHistory: SnapshotHistoryService = new SnapshotHistoryService();
 
   private abilityContext: common.UIAbilityContext | null = null;
   private mainWindow: window.Window | null = null;
@@ -203,6 +210,8 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, '未开启');
     AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, '未开启');
     AppStorage.setOrCreate<string>(StoreKeys.CLOUD_BACKUP_INFO, '已接入 · 随系统云备份与手机克隆自动迁移');
+    AppStorage.setOrCreate<number>(StoreKeys.SNAPSHOT_COUNT, 0);
+    AppStorage.setOrCreate<string>(StoreKeys.LAST_SNAPSHOT_TIME, '');
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
     AppStorage.setOrCreate<boolean>(StoreKeys.HAS_DEMO_DATA, false);
   }
@@ -214,6 +223,7 @@ export class PomodoroController {
     }
     this.initialized = true;
     this.storage.init(context);
+    this.snapshotHistory.init(context);
     this.audio.init(context);
     this.dnd.init((info: RingerStatusInfo) => {
       AppStorage.setOrCreate<string>(StoreKeys.DND_RINGER_STATUS, info.label);
@@ -257,6 +267,7 @@ export class PomodoroController {
     }
 
     this.pushReactiveState();
+    this.maybeCreateAutoSnapshot();
     this.syncWindowAndDndState();
     this.refreshSystemStatuses();
     this.syncWidgetsNow();
@@ -269,6 +280,7 @@ export class PomodoroController {
     this.initialized = true;
     if (hostContext) {
       this.storage.init(hostContext);
+      this.snapshotHistory.init(hostContext);
     }
     this.settings = this.storage.loadSettings();
     this.categories = this.storage.loadCategories();
@@ -500,6 +512,7 @@ export class PomodoroController {
   onAppForeground(): void {
     this.checkSystemBackupOrRestoreChanges();
     this.resetDailyRepeatTasksIfNeeded();
+    this.maybeCreateAutoSnapshot();
     if (this.backgroundEnteredAtMs > 0) {
       const awaySec = Math.floor((Date.now() - this.backgroundEnteredAtMs) / 1000);
       this.backgroundEnteredAtMs = 0;
@@ -924,6 +937,7 @@ export class PomodoroController {
     this.persistTimerState();
     this.pushReactiveState();
     this.bumpDataVersion();
+    this.maybeCreateAutoSnapshot();
     this.syncWindowAndDndState();
     this.syncWidgetsNow();
     this.publishDistributedSnapshot();
@@ -1232,6 +1246,7 @@ export class PomodoroController {
       this.persistTimerState();
       this.pushReactiveState();
       this.bumpDataVersion();
+      this.maybeCreateAutoSnapshot();
       this.syncWidgetsNow();
       this.publishDistributedSnapshot();
 
@@ -1563,6 +1578,130 @@ export class PomodoroController {
     this.showBanner(res.message);
   }
 
+  // --- Rolling In-App Auto Snapshots & History Rollback ---
+
+  getSnapshots(): SnapshotEntryMeta[] {
+    return this.snapshotHistory.listSnapshots(this.storage);
+  }
+
+  private pushSnapshotReactiveMeta(): void {
+    const list = this.snapshotHistory.listSnapshots(this.storage);
+    AppStorage.setOrCreate<number>(StoreKeys.SNAPSHOT_COUNT, list.length);
+    const latestLabel = list.length > 0 ? `${list[0].dateKey} ${list[0].timeLabel}` : '';
+    AppStorage.setOrCreate<string>(StoreKeys.LAST_SNAPSHOT_TIME, latestLabel);
+  }
+
+  maybeCreateAutoSnapshot(): boolean {
+    const freq = this.settings.autoSnapshotFrequency;
+    if (freq === AutoSnapshotFrequency.OFF) {
+      return false;
+    }
+    const existing = this.snapshotHistory.listSnapshots(this.storage);
+    if (!shouldCreateAutoSnapshot(freq, existing, new Date())) {
+      return false;
+    }
+    // Avoid noisy empty auto-snapshots on fresh installs before any real user data exists
+    const realTasks = stripDemoTasks(this.tasks);
+    const realRecords = stripDemoRecords(this.records);
+    const hasRealContent = realTasks.length > 0 || realRecords.length > 0 || this.categories.length !== 5;
+    if (!hasRealContent) {
+      return false;
+    }
+    this.snapshotHistory.createSnapshot(
+      this.storage,
+      this.settings,
+      this.categories,
+      this.tasks,
+      this.records,
+      '自动快照',
+      this.settings.autoSnapshotMaxKeep,
+      true
+    );
+    this.pushSnapshotReactiveMeta();
+    this.bumpDataVersion();
+    return true;
+  }
+
+  createManualSnapshot(): SnapshotEntryMeta {
+    const meta = this.snapshotHistory.createSnapshot(
+      this.storage,
+      this.settings,
+      this.categories,
+      this.tasks,
+      this.records,
+      '手动快照',
+      this.settings.autoSnapshotMaxKeep,
+      false
+    );
+    this.haptic.tapLight();
+    this.pushSnapshotReactiveMeta();
+    this.bumpDataVersion();
+    this.showBanner(`已保存本地快照（${meta.taskCount} 任务 · ${meta.recordCount} 条记录）`);
+    return meta;
+  }
+
+  setAutoSnapshotFrequency(freq: AutoSnapshotFrequency): void {
+    if (this.settings.autoSnapshotFrequency === freq) {
+      return;
+    }
+    const next = cloneSettings(this.settings);
+    next.autoSnapshotFrequency = freq;
+    this.updateSettings(next);
+    if (freq !== AutoSnapshotFrequency.OFF) {
+      this.maybeCreateAutoSnapshot();
+    }
+  }
+
+  restoreFromSnapshot(snapshotId: string): boolean {
+    const list = this.snapshotHistory.listSnapshots(this.storage);
+    const target = list.find((s: SnapshotEntryMeta) => s.id === snapshotId);
+    if (!target) {
+      this.showBanner('未找到该历史快照');
+      return false;
+    }
+    const rawArchive = this.snapshotHistory.readSnapshotArchive(target.fileName);
+    if (!rawArchive) {
+      this.showBanner('快照文件已损坏或不可读');
+      return false;
+    }
+    const sanitized = sanitizeRestoredBackupArchive(rawArchive, this.settings, this.categories, false);
+    if (!sanitized) {
+      this.showBanner('快照内容格式校验失败');
+      return false;
+    }
+    this.storage.saveSettings(sanitized.settings);
+    this.settings = this.storage.loadSettings();
+    this.categories = sanitized.categories;
+    this.tasks = sanitized.tasks;
+    this.records = sanitized.records;
+    this.resetDailyRepeatTasksIfNeeded();
+    this.storage.saveCategories(this.categories);
+    this.storage.saveTasks(this.tasks);
+    this.storage.saveRecords(this.records);
+    this.ensureValidActiveTask();
+    if (!this.isRunning && this.phase !== TimerPhase.COUNT_UP) {
+      this.totalSeconds = this.getDurationForPhase(this.phase);
+      this.remainingSeconds = this.totalSeconds;
+      this.persistTimerState();
+    }
+    this.syncFlipFocusService();
+    this.syncAmbientPlayback(false);
+    this.pushReactiveState();
+    this.bumpDataVersion();
+    this.syncWindowAndDndState();
+    this.syncWidgetsNow();
+    this.haptic.tapMedium();
+    this.showBanner(`已回滚至 ${target.dateKey} ${target.timeLabel} 快照`);
+    return true;
+  }
+
+  deleteSnapshot(snapshotId: string): void {
+    this.snapshotHistory.deleteSnapshot(this.storage, snapshotId);
+    this.haptic.tapLight();
+    this.pushSnapshotReactiveMeta();
+    this.bumpDataVersion();
+  }
+
   // --- Task Management ---
 
   selectActiveTask(taskId: string): void {
@@ -1621,6 +1760,7 @@ export class PomodoroController {
     this.haptic.tapLight();
     this.pushReactiveState();
     this.bumpDataVersion();
+    this.maybeCreateAutoSnapshot();
     this.syncWidgetsNow();
   }
 
@@ -1924,6 +2064,7 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, this.flipFocus.getStatusText());
     AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
     AppStorage.setOrCreate<string>(StoreKeys.CLOUD_BACKUP_INFO, this.buildCloudBackupStatusText());
+    this.pushSnapshotReactiveMeta();
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
     AppStorage.setOrCreate<boolean>(StoreKeys.HAS_DEMO_DATA, this.hasDemoData());
   }
