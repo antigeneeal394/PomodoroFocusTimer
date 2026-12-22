@@ -13,6 +13,7 @@ import {
   cloneSettings,
   createDefaultCategories,
   createDefaultSettings,
+  CURRENT_DATA_SCHEMA_VERSION,
   DailyStat,
   describeSoundMix,
   FocusMoodTag,
@@ -28,10 +29,14 @@ import {
   HeatmapCell,
   LandscapeClockMode,
   LandscapeClockStyle,
+  MigrationSummary,
   normalizeCategory,
   normalizePhase,
   PersistedTimerState,
   QualitySummary,
+  SNAPSHOT_TRIGGER_AUTO,
+  SNAPSHOT_TRIGGER_MANUAL,
+  SNAPSHOT_TRIGGER_PRE_UPGRADE,
   SnapshotEntryMeta,
   SoundMixPreset,
   SoundMixTrack,
@@ -52,6 +57,7 @@ import {
   computeTodaySummary,
   computeWeeklyStats,
   DailyGoalProgress,
+  evaluateUpgradeNeed,
   resetDailyRepeatTasksForDate,
   sanitizeRestoredBackupArchive,
   shouldActivateDnd,
@@ -114,6 +120,8 @@ export class StoreKeys {
   static readonly FLIP_STATUS = 'pomo_flip_status';
   static readonly DIST_SYNC_STATUS = 'pomo_dist_sync_status';
   static readonly CLOUD_BACKUP_INFO = 'pomo_cloud_backup_info';
+  static readonly DATA_PROTECTION_INFO = 'pomo_data_protection_info';
+  static readonly APP_VERSION_LABEL = 'pomo_app_version_label';
   static readonly SNAPSHOT_COUNT = 'pomo_snapshot_count';
   static readonly LAST_SNAPSHOT_TIME = 'pomo_last_snapshot_time';
   static readonly IS_DEBUG_BUILD = 'pomo_is_debug_build';
@@ -164,6 +172,10 @@ export class PomodoroController {
 
   private tickTimerId: number = -1;
   private bannerTimerId: number = -1;
+  private mirrorSyncTimerId: number = -1;
+  private hasPendingMirrorSync: boolean = false;
+  private isDowngradeReadOnlyMode: boolean = false;
+  private lastMigrationSummary: MigrationSummary | null = null;
   private dataVersion: number = 0;
   private lastWidgetSyncMinuteKey: string = '';
 
@@ -210,6 +222,11 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, '未开启');
     AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, '未开启');
     AppStorage.setOrCreate<string>(StoreKeys.CLOUD_BACKUP_INFO, '已接入 · 随系统云备份与手机克隆自动迁移');
+    AppStorage.setOrCreate<string>(
+      StoreKeys.DATA_PROTECTION_INFO,
+      `数据架构 v${CURRENT_DATA_SCHEMA_VERSION} · 双写镜像与升级前快照保护中`
+    );
+    AppStorage.setOrCreate<string>(StoreKeys.APP_VERSION_LABEL, 'v1.0.0');
     AppStorage.setOrCreate<number>(StoreKeys.SNAPSHOT_COUNT, 0);
     AppStorage.setOrCreate<string>(StoreKeys.LAST_SNAPSHOT_TIME, '');
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
@@ -230,18 +247,9 @@ export class PomodoroController {
       AppStorage.setOrCreate<boolean>(StoreKeys.DND_SYSTEM_QUIET, info.isSilentOrVibrate);
     });
 
-    this.settings = this.storage.loadSettings();
-    this.categories = this.storage.loadCategories();
-    this.tasks = this.storage.loadTasks();
-    this.records = this.storage.loadRecords();
+    const startupBanner = this.loadAndProtectUserData(false);
     this.lastSeenCloudRestoreAt = this.storage.loadCloudRestoreAt();
     this.haptic.setEnabled(this.settings.vibrationEnabled);
-
-    // Seed rich demonstration data in Debug builds only (automatically stripped on Release packaging)
-    if (this.storage.isDebugBuild() && !this.storage.hasSeededDemoBefore()
-      && this.tasks.length === 0 && this.records.length === 0) {
-      this.applyDemoSeedInternal(false);
-    }
 
     this.resetDailyRepeatTasksIfNeeded();
 
@@ -271,6 +279,9 @@ export class PomodoroController {
     this.syncWindowAndDndState();
     this.refreshSystemStatuses();
     this.syncWidgetsNow();
+    if (startupBanner.length > 0) {
+      this.showBanner(startupBanner);
+    }
   }
 
   initFallbackForPreview(hostContext?: common.Context): void {
@@ -282,19 +293,246 @@ export class PomodoroController {
       this.storage.init(hostContext);
       this.snapshotHistory.init(hostContext);
     }
-    this.settings = this.storage.loadSettings();
-    this.categories = this.storage.loadCategories();
-    this.tasks = this.storage.loadTasks();
-    this.records = this.storage.loadRecords();
-    if (this.storage.isDebugBuild() && this.tasks.length === 0 && this.records.length === 0) {
-      this.applyDemoSeedInternal(false);
-    }
+    this.loadAndProtectUserData(true);
     this.resetDailyRepeatTasksIfNeeded();
     this.ensureValidActiveTask();
     this.totalSeconds = this.settings.focusMinutes * 60;
     this.remainingSeconds = this.totalSeconds;
     this.elapsedSeconds = 0;
     this.pushReactiveState();
+  }
+
+  private loadAndProtectUserData(isPreviewMode: boolean): string {
+    const appVer = this.storage.getCurrentAppVersion();
+    const storedSchema = this.storage.loadStoredSchemaVersion();
+    const storedAppCode = this.storage.loadStoredAppVersionCode();
+    const hasAnyPref = this.storage.hasAnyCorePreference();
+
+    const settingsRes = this.storage.loadSettingsDetailed();
+    const catRes = this.storage.loadCategoriesDetailed();
+    const baseCategories = (!catRes.corrupted && catRes.items.length > 0)
+      ? catRes.items
+      : createDefaultCategories();
+    const taskRes = this.storage.loadTasksDetailed(baseCategories);
+    const recRes = this.storage.loadRecordsDetailed(baseCategories);
+
+    this.settings = settingsRes.settings;
+    this.categories = baseCategories;
+    this.tasks = taskRes.items;
+    this.records = recRes.items;
+
+    let recoveredFromMirror = false;
+    let mirrorSourceLabel = '';
+    const anyCorrupted = settingsRes.corrupted || catRes.corrupted || taskRes.corrupted || recRes.corrupted;
+    const prefsWiped = !hasAnyPref;
+
+    if (anyCorrupted || prefsWiped) {
+      const mirror = this.storage.tryReadBestBackupMirror(this.settings, this.categories);
+      if (mirror) {
+        mirrorSourceLabel = mirror.sourceLabel;
+        if (prefsWiped) {
+          this.settings = mirror.data.settings;
+          this.categories = mirror.data.categories;
+          this.tasks = mirror.data.tasks;
+          this.records = mirror.data.records;
+          this.storage.saveSettings(this.settings);
+          this.storage.saveCategories(this.categories);
+          this.storage.saveTasks(this.tasks);
+          this.storage.saveRecords(this.records);
+          this.storage.markDemoSeeded();
+          this.snapshotHistory.rebuildIndexIfMissing(this.storage);
+          recoveredFromMirror = true;
+        } else {
+          if (settingsRes.corrupted) {
+            this.settings = mirror.data.settings;
+            this.storage.saveSettings(this.settings);
+            recoveredFromMirror = true;
+          }
+          if (catRes.corrupted) {
+            this.categories = mirror.data.categories;
+            this.storage.saveCategories(this.categories);
+            recoveredFromMirror = true;
+          }
+          if (taskRes.corrupted) {
+            this.tasks = mirror.data.tasks;
+            this.storage.saveTasks(this.tasks);
+            recoveredFromMirror = true;
+          }
+          if (recRes.corrupted) {
+            this.records = mirror.data.records;
+            this.storage.saveRecords(this.records);
+            recoveredFromMirror = true;
+          }
+        }
+        hilog.info(DOMAIN, TAG, `Self-healed user data from ${mirrorSourceLabel}`);
+      }
+    }
+
+    const realTasks = stripDemoTasks(this.tasks);
+    const realRecords = stripDemoRecords(this.records);
+    const hasCustomCategories = this.categories.length !== 5;
+    const hasExistingUserData = realTasks.length > 0 || realRecords.length > 0 || hasCustomCategories
+      || settingsRes.hasStoredValue || (!catRes.corrupted && catRes.items.length > 0) || recoveredFromMirror;
+
+    const upgradeEval = evaluateUpgradeNeed(
+      storedSchema,
+      CURRENT_DATA_SCHEMA_VERSION,
+      storedAppCode,
+      appVer.versionCode,
+      hasExistingUserData
+    );
+
+    const normalizedItems = catRes.repairedCount + taskRes.repairedCount + recRes.repairedCount
+      + (settingsRes.migratedFromLegacyKey ? 1 : 0);
+    let createdSafetySnapshot = false;
+
+    if (upgradeEval.isDowngrade) {
+      this.isDowngradeReadOnlyMode = true;
+      hilog.warn(
+        DOMAIN,
+        TAG,
+        `Detected downgrade (storedSchema=${storedSchema}, storedApp=${storedAppCode}, current=${appVer.versionCode}); preserving higher-version metadata`
+      );
+    } else if (upgradeEval.needsMigration) {
+      this.isDowngradeReadOnlyMode = false;
+      // 1. Create a protected pre-upgrade safety snapshot BEFORE writing migrated schema
+      if (!isPreviewMode && (realTasks.length > 0 || realRecords.length > 0 || hasCustomCategories || settingsRes.hasStoredValue)) {
+        this.snapshotHistory.createSnapshot(
+          this.storage,
+          this.settings,
+          this.categories,
+          this.tasks,
+          this.records,
+          SNAPSHOT_TRIGGER_PRE_UPGRADE,
+          this.settings.autoSnapshotMaxKeep,
+          true
+        );
+        createdSafetySnapshot = true;
+      }
+      // 2. Idempotently write normalized data to latest stable keys
+      this.storage.saveSettings(this.settings);
+      this.storage.saveCategories(this.categories);
+      this.storage.saveTasks(this.tasks);
+      this.storage.saveRecords(this.records);
+      this.storage.markDemoSeeded();
+
+      const now = new Date();
+      const nowLabel = `${formatDateKey(now)} ${formatTimeHM(now.getTime())}`;
+      this.storage.saveVersionTracking(
+        CURRENT_DATA_SCHEMA_VERSION,
+        appVer.versionCode,
+        appVer.versionName,
+        nowLabel
+      );
+      this.storage.writePrimaryMirror(this.settings, this.categories, this.tasks, this.records, false);
+      this.storage.flushNow();
+      hilog.info(
+        DOMAIN,
+        TAG,
+        `Migration completed: schema ${storedSchema}->${CURRENT_DATA_SCHEMA_VERSION}, app ${storedAppCode}->${appVer.versionCode}, safetySnapshot=${createdSafetySnapshot}`
+      );
+    } else {
+      this.isDowngradeReadOnlyMode = false;
+      if (upgradeEval.isFirstInstall || storedAppCode === 0 || storedSchema === 0) {
+        this.storage.saveVersionTracking(CURRENT_DATA_SCHEMA_VERSION, appVer.versionCode, appVer.versionName);
+      }
+      // Persist any single-item field repairs or legacy key normalization silently
+      if (settingsRes.migratedFromLegacyKey) {
+        this.storage.saveSettings(this.settings);
+      }
+      if (!catRes.corrupted && catRes.repairedCount > 0) {
+        this.storage.saveCategories(this.categories);
+      }
+      if (!taskRes.corrupted && taskRes.repairedCount > 0) {
+        this.storage.saveTasks(this.tasks);
+      }
+      if (!recRes.corrupted && recRes.repairedCount > 0) {
+        this.storage.saveRecords(this.records);
+      }
+      if (hasExistingUserData && !this.storage.hasPrimaryMirrorFile()) {
+        this.storage.writePrimaryMirror(this.settings, this.categories, this.tasks, this.records, false);
+      }
+    }
+
+    this.lastMigrationSummary = {
+      upgraded: upgradeEval.needsMigration,
+      fromSchemaVersion: storedSchema,
+      toSchemaVersion: CURRENT_DATA_SCHEMA_VERSION,
+      fromAppVersionCode: storedAppCode,
+      toAppVersionCode: appVer.versionCode,
+      recoveredFromMirror: recoveredFromMirror,
+      createdSafetySnapshot: createdSafetySnapshot,
+      normalizedItems: normalizedItems
+    };
+
+    // Seed rich demonstration data in Debug builds ONLY on clean fresh installs (never after upgrade or mirror recovery)
+    if (this.storage.isDebugBuild() && !this.storage.hasSeededDemoBefore() && !hasExistingUserData
+      && this.tasks.length === 0 && this.records.length === 0) {
+      this.applyDemoSeedInternal(false);
+    }
+
+    if (isPreviewMode) {
+      return '';
+    }
+    if (recoveredFromMirror) {
+      return `检测到存储异常，已从${mirrorSourceLabel}无损自愈恢复数据`;
+    }
+    if (upgradeEval.isAppUpgrade) {
+      return createdSafetySnapshot
+        ? `已升级至 v${appVer.versionName}，已自动留存升级前快照并完整保留数据`
+        : `已平滑升级至 v${appVer.versionName}，用户数据已完整保留`;
+    }
+    if (upgradeEval.isDowngrade) {
+      return '检测到更高版本数据，已开启只读保护避免覆盖新版本字段';
+    }
+    return '';
+  }
+
+  private syncPrimaryMirrorNow(allowEmptyOverwrite: boolean = false): void {
+    if (this.mirrorSyncTimerId !== -1) {
+      clearTimeout(this.mirrorSyncTimerId);
+      this.mirrorSyncTimerId = -1;
+    }
+    this.hasPendingMirrorSync = false;
+    if (this.isDowngradeReadOnlyMode) {
+      return;
+    }
+    this.storage.writePrimaryMirror(
+      this.settings,
+      this.categories,
+      this.tasks,
+      this.records,
+      allowEmptyOverwrite
+    );
+  }
+
+  private schedulePrimaryMirrorSync(): void {
+    if (this.isDowngradeReadOnlyMode) {
+      return;
+    }
+    this.hasPendingMirrorSync = true;
+    if (this.mirrorSyncTimerId !== -1) {
+      clearTimeout(this.mirrorSyncTimerId);
+    }
+    this.mirrorSyncTimerId = setTimeout(() => {
+      this.mirrorSyncTimerId = -1;
+      this.syncPrimaryMirrorNow(false);
+    }, 1200);
+  }
+
+  private buildDataProtectionStatusText(): string {
+    const appVer = this.storage.getCurrentAppVersion();
+    if (this.isDowngradeReadOnlyMode) {
+      return `v${appVer.versionName} · 检测到更高版本数据，已启用只读防覆盖保护`;
+    }
+    if (this.lastMigrationSummary && this.lastMigrationSummary.recoveredFromMirror) {
+      return `v${appVer.versionName} · 架构 v${CURRENT_DATA_SCHEMA_VERSION} · 已通过双写镜像完成无损自愈`;
+    }
+    const migratedAt = this.storage.loadLastMigratedAt();
+    if (migratedAt.length > 0) {
+      return `v${appVer.versionName} · 架构 v${CURRENT_DATA_SCHEMA_VERSION} · 双写自愈保护中（上次迁移 ${migratedAt}）`;
+    }
+    return `v${appVer.versionName} · 架构 v${CURRENT_DATA_SCHEMA_VERSION} · 双写镜像与升级前自动快照保护中`;
   }
 
   private resetDailyRepeatTasksIfNeeded(): void {
@@ -310,6 +548,7 @@ export class PomodoroController {
     if (changed) {
       this.tasks = updated;
       this.storage.saveTasks(this.tasks);
+      this.syncPrimaryMirrorNow(false);
     }
   }
 
@@ -360,6 +599,7 @@ export class PomodoroController {
     this.storage.saveTasks(this.tasks);
     this.storage.saveRecords(this.records);
     this.storage.markDemoSeeded();
+    this.syncPrimaryMirrorNow(false);
     this.ensureValidActiveTask();
     this.pushReactiveState();
     this.bumpDataVersion();
@@ -499,6 +739,7 @@ export class PomodoroController {
       this.tasks = this.storage.loadTasks();
       this.records = this.storage.loadRecords();
       this.resetDailyRepeatTasksIfNeeded();
+      this.syncPrimaryMirrorNow(true);
       this.ensureValidActiveTask();
       this.totalSeconds = this.getDurationForPhase(this.phase);
       this.remainingSeconds = this.totalSeconds;
@@ -540,6 +781,10 @@ export class PomodoroController {
       this.backgroundEnteredAtMs = 0;
     }
     this.persistTimerState();
+    if (this.hasPendingMirrorSync) {
+      this.syncPrimaryMirrorNow(false);
+    }
+    this.storage.flushNow();
     this.syncWidgetsNow();
   }
 
@@ -611,6 +856,7 @@ export class PomodoroController {
     };
     this.categories = this.categories.concat([created]);
     this.storage.saveCategories(this.categories);
+    this.syncPrimaryMirrorNow(false);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.showBanner(`已新建分类「${label}」`);
@@ -653,6 +899,7 @@ export class PomodoroController {
     }
     this.categories = next;
     this.storage.saveCategories(this.categories);
+    this.syncPrimaryMirrorNow(false);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.showBanner(`已更新分类「${label}」`);
@@ -697,6 +944,7 @@ export class PomodoroController {
     this.tasks = updatedTasks;
     this.storage.saveCategories(this.categories);
     this.storage.saveTasks(this.tasks);
+    this.syncPrimaryMirrorNow(false);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.syncWidgetsNow();
@@ -1008,6 +1256,7 @@ export class PomodoroController {
     next.focusMinutes = safeMin;
     this.settings = next;
     this.storage.saveSettings(this.settings);
+    this.schedulePrimaryMirrorSync();
     if (!this.isRunning && this.phase === TimerPhase.FOCUS) {
       this.totalSeconds = safeMin * 60;
       this.remainingSeconds = this.totalSeconds;
@@ -1152,6 +1401,7 @@ export class PomodoroController {
       this.tasks = updatedTasks;
       this.storage.saveTasks(this.tasks);
     }
+    this.syncPrimaryMirrorNow(false);
 
     const newTodayMinutes = computeTodaySummary(this.records, todayKey).minutes;
     const goal = Math.max(15, this.settings.dailyGoalMinutes);
@@ -1195,6 +1445,7 @@ export class PomodoroController {
     }
     this.records = updated;
     this.storage.saveRecords(this.records);
+    this.syncPrimaryMirrorNow(false);
     this.dismissPendingReflection();
     this.haptic.tapLight();
     this.bumpDataVersion();
@@ -1313,6 +1564,7 @@ export class PomodoroController {
     next.soundVolume = cleaned.length > 0 ? cleaned[0].volume : next.soundVolume;
     this.settings = next;
     this.storage.saveSettings(this.settings);
+    this.schedulePrimaryMirrorSync();
     this.pushSoundState();
     this.syncAmbientPlayback(previewAudio && cleaned.length > 0);
     this.bumpDataVersion();
@@ -1373,6 +1625,7 @@ export class PomodoroController {
     next.customSoundPresets.unshift(preset);
     this.settings = next;
     this.storage.saveSettings(this.settings);
+    this.syncPrimaryMirrorNow(false);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.showBanner(`已保存自定义配方「${name}」`);
@@ -1384,6 +1637,7 @@ export class PomodoroController {
     next.customSoundPresets = next.customSoundPresets.filter((p: SoundMixPreset) => p.id !== presetId);
     this.settings = next;
     this.storage.saveSettings(this.settings);
+    this.syncPrimaryMirrorNow(false);
     this.haptic.tapLight();
     this.bumpDataVersion();
   }
@@ -1437,6 +1691,7 @@ export class PomodoroController {
     next.distributedSyncEnabled = enabled;
     this.settings = next;
     this.storage.saveSettings(this.settings);
+    this.syncPrimaryMirrorNow(false);
     if (enabled) {
       await this.enableDistributedSyncInternal(true);
     } else {
@@ -1470,6 +1725,7 @@ export class PomodoroController {
         reverted.distributedSyncEnabled = false;
         this.settings = reverted;
         this.storage.saveSettings(this.settings);
+        this.schedulePrimaryMirrorSync();
         this.showBanner(this.distributedSync.getStatusText());
       }
     }
@@ -1553,9 +1809,9 @@ export class PomodoroController {
       this.showBanner('所选文件不是有效的番茄专注备份文件');
       return;
     }
-    // Persist imported settings then reload through StorageService for full schema normalization
-    this.storage.saveSettings(sanitized.settings);
-    this.settings = this.storage.loadSettings();
+    // Normalize imported settings through StorageService directly before persisting
+    this.settings = this.storage.normalizeSettings(sanitized.settings);
+    this.storage.saveSettings(this.settings);
     this.categories = sanitized.categories;
     this.tasks = sanitized.tasks;
     this.records = sanitized.records;
@@ -1563,6 +1819,7 @@ export class PomodoroController {
     this.storage.saveCategories(this.categories);
     this.storage.saveTasks(this.tasks);
     this.storage.saveRecords(this.records);
+    this.syncPrimaryMirrorNow(true);
     this.ensureValidActiveTask();
     this.syncFlipFocusService();
     this.syncAmbientPlayback(false);
@@ -1613,7 +1870,7 @@ export class PomodoroController {
       this.categories,
       this.tasks,
       this.records,
-      '自动快照',
+      SNAPSHOT_TRIGGER_AUTO,
       this.settings.autoSnapshotMaxKeep,
       true
     );
@@ -1629,7 +1886,7 @@ export class PomodoroController {
       this.categories,
       this.tasks,
       this.records,
-      '手动快照',
+      SNAPSHOT_TRIGGER_MANUAL,
       this.settings.autoSnapshotMaxKeep,
       false
     );
@@ -1670,8 +1927,8 @@ export class PomodoroController {
       this.showBanner('快照内容格式校验失败');
       return false;
     }
-    this.storage.saveSettings(sanitized.settings);
-    this.settings = this.storage.loadSettings();
+    this.settings = this.storage.normalizeSettings(sanitized.settings);
+    this.storage.saveSettings(this.settings);
     this.categories = sanitized.categories;
     this.tasks = sanitized.tasks;
     this.records = sanitized.records;
@@ -1679,6 +1936,7 @@ export class PomodoroController {
     this.storage.saveCategories(this.categories);
     this.storage.saveTasks(this.tasks);
     this.storage.saveRecords(this.records);
+    this.syncPrimaryMirrorNow(true);
     this.ensureValidActiveTask();
     if (!this.isRunning && this.phase !== TimerPhase.COUNT_UP) {
       this.totalSeconds = this.getDurationForPhase(this.phase);
@@ -1758,6 +2016,7 @@ export class PomodoroController {
       this.activeTaskId = task.id;
     }
     this.storage.saveTasks(this.tasks);
+    this.syncPrimaryMirrorNow(false);
     this.haptic.tapLight();
     this.pushReactiveState();
     this.bumpDataVersion();
@@ -1800,6 +2059,7 @@ export class PomodoroController {
     }
     this.tasks = updated;
     this.storage.saveTasks(this.tasks);
+    this.syncPrimaryMirrorNow(false);
     this.pushReactiveState();
     this.bumpDataVersion();
     this.syncWidgetsNow();
@@ -1829,6 +2089,7 @@ export class PomodoroController {
     }
     this.tasks = updated;
     this.storage.saveTasks(this.tasks);
+    this.syncPrimaryMirrorNow(false);
     this.haptic.tapLight();
     this.bumpDataVersion();
   }
@@ -1840,6 +2101,7 @@ export class PomodoroController {
       this.activeTaskId = nextOpen ? nextOpen.id : '';
     }
     this.storage.saveTasks(this.tasks);
+    this.syncPrimaryMirrorNow(true);
     this.haptic.tapLight();
     this.pushReactiveState();
     this.bumpDataVersion();
@@ -1855,6 +2117,7 @@ export class PomodoroController {
 
     this.settings = cloneSettings(nextSettings);
     this.storage.saveSettings(this.settings);
+    this.schedulePrimaryMirrorSync();
     this.haptic.setEnabled(this.settings.vibrationEnabled);
 
     if (!this.isRunning) {
@@ -1896,6 +2159,7 @@ export class PomodoroController {
   clearAllRecords(): void {
     this.records = [];
     this.storage.saveRecords([]);
+    this.syncPrimaryMirrorNow(true);
     this.pushReactiveState();
     this.bumpDataVersion();
     this.syncWidgetsNow();
@@ -2065,6 +2329,8 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.FLIP_STATUS, this.flipFocus.getStatusText());
     AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
     AppStorage.setOrCreate<string>(StoreKeys.CLOUD_BACKUP_INFO, this.buildCloudBackupStatusText());
+    AppStorage.setOrCreate<string>(StoreKeys.DATA_PROTECTION_INFO, this.buildDataProtectionStatusText());
+    AppStorage.setOrCreate<string>(StoreKeys.APP_VERSION_LABEL, `v${this.storage.getCurrentAppVersion().versionName}`);
     this.pushSnapshotReactiveMeta();
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
     AppStorage.setOrCreate<boolean>(StoreKeys.HAS_DEMO_DATA, this.hasDemoData());
@@ -2078,6 +2344,10 @@ export class PomodoroController {
   async destroy(): Promise<void> {
     this.stopTickLoop();
     this.persistTimerState();
+    if (this.hasPendingMirrorSync) {
+      this.syncPrimaryMirrorNow(false);
+    }
+    await this.storage.flushNow();
     this.flipFocus.stop();
     await this.distributedSync.disable();
     this.dnd.release();

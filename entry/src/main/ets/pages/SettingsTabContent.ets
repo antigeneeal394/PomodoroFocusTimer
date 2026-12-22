@@ -1,5 +1,6 @@
 import {
   cloneSettings,
+  CURRENT_DATA_SCHEMA_VERSION,
   getAutoSnapshotFrequencyLabel,
   getClockStyleLabel,
   LandscapeClockMode,
@@ -29,6 +30,8 @@ export struct SettingsTabContent {
   @StorageProp(StoreKeys.FLIP_STATUS) flipStatus: string = '未开启';
   @StorageProp(StoreKeys.DIST_SYNC_STATUS) distSyncStatus: string = '未开启';
   @StorageProp(StoreKeys.CLOUD_BACKUP_INFO) cloudBackupInfo: string = '已接入 · 随系统云备份与手机克隆自动迁移';
+  @StorageProp(StoreKeys.DATA_PROTECTION_INFO) dataProtectionInfo: string = `数据架构 v${CURRENT_DATA_SCHEMA_VERSION} · 双写镜像与升级前快照保护中`;
+  @StorageProp(StoreKeys.APP_VERSION_LABEL) appVersionLabel: string = 'v1.0.0';
   @StorageProp(StoreKeys.SNAPSHOT_COUNT) snapshotCount: number = 0;
   @StorageProp(StoreKeys.LAST_SNAPSHOT_TIME) lastSnapshotTime: string = '';
   @StorageProp(StoreKeys.IS_DEBUG_BUILD) isDebugBuild: boolean = false;
@@ -683,6 +686,34 @@ export struct SettingsTabContent {
 
           Row({ space: 10 }) {
             Column({ space: 3 }) {
+              Text('版本升级数据保护')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+              Text(this.dataProtectionInfo)
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+                .lineHeight(17)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Text('保护中')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#D97706')
+              .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+              .borderRadius(10)
+              .backgroundColor('#1AD97706')
+          }
+          .width('100%')
+
+          Divider()
+            .color($r('app.color.divider_subtle'))
+            .strokeWidth(0.5)
+
+          Row({ space: 10 }) {
+            Column({ space: 3 }) {
               Text('鸿蒙整机云备份 & 手机克隆')
                 .fontSize(15)
                 .fontWeight(FontWeight.Medium)
@@ -898,6 +929,13 @@ export struct SettingsTabContent {
                 }
               });
             })
+
+          Text(`番茄专注 ${this.appVersionLabel} · 数据架构 v${CURRENT_DATA_SCHEMA_VERSION}`)
+            .fontSize(11)
+            .fontColor($r('app.color.text_tertiary'))
+            .textAlign(TextAlign.Center)
+            .width('100%')
+            .padding({ top: 6 })
         }
         .width('100%')
         .padding({ bottom: 96 + this.bottomSafeVp })

@@ -3,6 +3,7 @@ import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BackupArchive,
+  CURRENT_DATA_SCHEMA_VERSION,
   formatDateKey,
   formatTimeHM,
   SnapshotEntryMeta
@@ -87,23 +88,58 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
   }
 
   private writeSnapshotText(filePath: string, content: string): boolean {
+    const tmpPath = `${filePath}.tmp`;
     let file: fileIo.File | null = null;
     try {
       file = fileIo.openSync(
-        filePath,
+        tmpPath,
         fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
       );
       fileIo.writeSync(file.fd, content);
+      try {
+        fileIo.fsyncSync(file.fd);
+      } catch (fsyncErr) {
+        // Ignore
+      }
+      fileIo.closeSync(file.fd);
+      file = null;
+      fileIo.renameSync(tmpPath, filePath);
       return true;
     } catch (err) {
-      hilog.error(DOMAIN, TAG, `writeSnapshotText failed for ${filePath}: ${JSON.stringify(err)}`);
-      return false;
-    } finally {
+      hilog.warn(DOMAIN, TAG, `atomic cloud snapshot write fallback for ${filePath}: ${JSON.stringify(err)}`);
       if (file) {
         try {
           fileIo.closeSync(file.fd);
         } catch (closeErr) {
-          // Ignore close error
+          // Ignore
+        }
+        file = null;
+      }
+      try {
+        if (fileIo.accessSync(tmpPath)) {
+          fileIo.unlinkSync(tmpPath);
+        }
+      } catch (unlinkErr) {
+        // Ignore
+      }
+      let directFile: fileIo.File | null = null;
+      try {
+        directFile = fileIo.openSync(
+          filePath,
+          fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
+        );
+        fileIo.writeSync(directFile.fd, content);
+        return true;
+      } catch (directErr) {
+        hilog.error(DOMAIN, TAG, `writeSnapshotText failed for ${filePath}: ${JSON.stringify(directErr)}`);
+        return false;
+      } finally {
+        if (directFile) {
+          try {
+            fileIo.closeSync(directFile.fd);
+          } catch (closeErr2) {
+            // Ignore close error
+          }
         }
       }
     }
@@ -175,7 +211,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     this.progressPercent = 45;
 
     // Build clean, demo-free portable JSON snapshot for Phone Clone & Cloud Backup
-    const archive = buildCleanBackupArchive(settings, categories, tasks, records);
+    const archive = buildCleanBackupArchive(settings, categories, tasks, records, storage.getCurrentAppVersion());
     const snapshotDir = this.getPrimarySnapshotDir();
     this.ensureDirectory(snapshotDir);
     this.writeSnapshotText(this.getPrimarySnapshotPath(), JSON.stringify(archive));
@@ -273,9 +309,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
           const sanitized = sanitizeRestoredBackupArchive(parsed, localSettings, localCategories);
           if (sanitized) {
             const merged = mergeRestoredBackupData(localCategories, localTasks, localRecords, sanitized);
-            storage.saveSettings(merged.settings);
-            // Reload settings once through StorageService for full schema normalization
-            const normalizedSettings = storage.loadSettings();
+            const normalizedSettings = storage.normalizeSettings(merged.settings);
             storage.saveSettings(normalizedSettings);
             storage.saveCategories(merged.categories);
             storage.saveTasks(merged.tasks);
@@ -299,6 +333,16 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     }
     this.progressPercent = 80;
 
+    // Sync primary dual-write mirror & version tracking after OS restore
+    const finalSettings = storage.loadSettings();
+    const finalCategories = storage.loadCategories();
+    const finalTasks = stripDemoTasks(storage.loadTasks());
+    const finalRecords = stripDemoRecords(storage.loadRecords());
+    const appVer = storage.getCurrentAppVersion();
+    const nowLabel = this.formatNowLabel();
+    storage.writePrimaryMirror(finalSettings, finalCategories, finalTasks, finalRecords, true);
+    storage.saveVersionTracking(CURRENT_DATA_SCHEMA_VERSION, appVer.versionCode, appVer.versionName, nowLabel);
+
     // Sync rolling local snapshot history files & prune missing index entries
     this.syncRestoredHistorySnapshots(storage);
 
@@ -306,7 +350,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     storage.clearFormIds();
     storage.clearTimerState();
     storage.markDemoSeeded();
-    storage.saveCloudRestoreAt(this.formatNowLabel());
+    storage.saveCloudRestoreAt(nowLabel);
     await storage.flushNow();
     this.progressPercent = 100;
     hilog.info(DOMAIN, TAG, 'onRestore completed successfully');

@@ -1,6 +1,8 @@
 import {
   AutoSnapshotFrequency,
   getAutoSnapshotFrequencyLabel,
+  SNAPSHOT_TRIGGER_AUTO,
+  SNAPSHOT_TRIGGER_PRE_UPGRADE,
   SnapshotEntryMeta
 } from '../model/PomodoroModels';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
@@ -38,6 +40,26 @@ export struct SnapshotHistorySheet {
   private showInlineFeedback(msg: string, isError: boolean): void {
     this.feedbackText = msg;
     this.feedbackIsError = isError;
+  }
+
+  private getTriggerColor(trigger: string): string {
+    if (trigger === SNAPSHOT_TRIGGER_PRE_UPGRADE) {
+      return '#D97706';
+    }
+    if (trigger === SNAPSHOT_TRIGGER_AUTO) {
+      return '#1A9E86';
+    }
+    return '#316CE6';
+  }
+
+  private getTriggerBg(trigger: string): string {
+    if (trigger === SNAPSHOT_TRIGGER_PRE_UPGRADE) {
+      return '#1AD97706';
+    }
+    if (trigger === SNAPSHOT_TRIGGER_AUTO) {
+      return '#1A1A9E86';
+    }
+    return '#1A316CE6';
   }
 
   private confirmRestore(snap: SnapshotEntryMeta): void {
@@ -156,7 +178,7 @@ export struct SnapshotHistorySheet {
             }
             .width('100%')
 
-            Text('开启后，每日首次打开应用或完成专注时会自动保存一份无演示数据的本地快照，误删任务或清空统计时可随时一键回滚。')
+            Text('开启后，每日首次打开应用或完成专注时会自动保存一份无演示数据的本地快照；版本升级前也会自动留存受保护的「升级前快照」，误删或升级异常时可随时一键回滚。')
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
               .lineHeight(17)
@@ -230,15 +252,17 @@ export struct SnapshotHistorySheet {
                       .fontWeight(FontWeight.Medium)
                       .fontColor($r('app.color.text_primary'))
                       .fontFeature('"tnum" 1')
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
                       .layoutWeight(1)
 
                     Text(snap.trigger)
                       .fontSize(10)
                       .fontWeight(FontWeight.Medium)
-                      .fontColor(snap.trigger === '自动快照' ? '#1A9E86' : '#316CE6')
+                      .fontColor(this.getTriggerColor(snap.trigger))
                       .padding({ left: 8, right: 8, top: 3, bottom: 3 })
                       .borderRadius(9)
-                      .backgroundColor(snap.trigger === '自动快照' ? '#1A1A9E86' : '#1A316CE6')
+                      .backgroundColor(this.getTriggerBg(snap.trigger))
                   }
                   .width('100%')
 

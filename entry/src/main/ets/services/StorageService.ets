@@ -1,12 +1,14 @@
 import { preferences } from '@kit.ArkData';
-import { common } from '@kit.AbilityKit';
+import { bundleManager, common } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import BuildProfile from 'BuildProfile';
 import {
   AmbientSoundId,
+  AppVersionInfo,
   AutoSnapshotFrequency,
-  buildSoftBgHex,
+  BackupArchive,
   CategoryMeta,
   cloneMixTracks,
   clonePresets,
@@ -23,6 +25,7 @@ import {
   normalizeClockStyle,
   normalizePhase,
   PersistedTimerState,
+  ResilientParseResult,
   SnapshotEntryMeta,
   SoundMixPreset,
   SoundMixTrack,
@@ -30,7 +33,16 @@ import {
   TimerSettings,
   WidgetPayload
 } from '../model/PomodoroModels';
-import { stripDemoRecords, stripDemoTasks } from '../model/PomodoroAnalytics';
+import {
+  buildCleanBackupArchive,
+  resilientParseCategories,
+  resilientParseRecords,
+  resilientParseTasks,
+  SanitizedBackupData,
+  sanitizeRestoredBackupArchive,
+  stripDemoRecords,
+  stripDemoTasks
+} from '../model/PomodoroAnalytics';
 
 const DOMAIN = 0x0001;
 const TAG = 'StorageService';
@@ -43,12 +55,35 @@ const KEY_TASKS = 'focus_tasks_v1';
 const KEY_CATEGORIES = 'task_categories_v1';
 const KEY_RECORDS = 'focus_records_v1';
 const KEY_TIMER_STATE = 'timer_state_v2';
+const KEY_TIMER_STATE_LEGACY_V1 = 'timer_state_v1';
 const KEY_FORM_IDS = 'widget_form_ids_v1';
 const KEY_WIDGET_PAYLOAD = 'widget_payload_v1';
 const KEY_DEMO_SEEDED = 'demo_seeded_v2';
+const KEY_DEMO_SEEDED_LEGACY_V1 = 'demo_seeded_v1';
 const KEY_CLOUD_BACKUP_AT = 'cloud_backup_last_at_v1';
 const KEY_CLOUD_RESTORE_AT = 'cloud_restore_last_at_v1';
 const KEY_SNAPSHOT_INDEX = 'auto_snapshot_index_v1';
+const KEY_DATA_SCHEMA_VER = 'data_schema_version_v1';
+const KEY_APP_VERSION_CODE = 'last_app_version_code_v1';
+const KEY_APP_VERSION_NAME = 'last_app_version_name_v1';
+const KEY_LAST_MIGRATED_AT = 'last_migrated_at_v1';
+
+const MIRROR_SUBDIR = 'backup_snapshot';
+const PRIMARY_MIRROR_FILE = 'pomodoro_primary_mirror.json';
+const CLOUD_SNAPSHOT_FILE = 'pomodoro_cloud_snapshot.json';
+const HISTORY_SUBDIR = 'backup_snapshot/history';
+
+export interface SettingsLoadOutcome {
+  settings: TimerSettings;
+  corrupted: boolean;
+  migratedFromLegacyKey: boolean;
+  hasStoredValue: boolean;
+}
+
+export interface MirrorRecoveryOutcome {
+  sourceLabel: string;
+  data: SanitizedBackupData;
+}
 
 interface LegacyTimerSettings {
   focusMinutes?: number;
@@ -86,6 +121,7 @@ export class StorageService {
   private pref: preferences.Preferences | null = null;
   private context: common.Context | null = null;
   private memoryFallback: Map<string, string> = new Map();
+  private memoryMirrorJson: string = '';
 
   init(context: common.Context): void {
     this.context = context;
@@ -123,6 +159,82 @@ export class StorageService {
     return BuildProfile.DEBUG;
   }
 
+  getCurrentAppVersion(): AppVersionInfo {
+    try {
+      const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      if (info && typeof info.versionCode === 'number' && info.versionCode > 0) {
+        return {
+          versionCode: info.versionCode,
+          versionName: info.versionName && info.versionName.length > 0 ? info.versionName : BuildProfile.VERSION_NAME
+        };
+      }
+    } catch (err) {
+      hilog.debug(DOMAIN, TAG, `getBundleInfoForSelfSync fallback to BuildProfile: ${JSON.stringify(err)}`);
+    }
+    return {
+      versionCode: BuildProfile.VERSION_CODE,
+      versionName: BuildProfile.VERSION_NAME
+    };
+  }
+
+  loadStoredSchemaVersion(): number {
+    const raw = this.readString(KEY_DATA_SCHEMA_VER, '');
+    if (!raw) {
+      return 0;
+    }
+    const parsed = Number(raw);
+    return !isNaN(parsed) && isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  }
+
+  loadStoredAppVersionCode(): number {
+    const raw = this.readString(KEY_APP_VERSION_CODE, '');
+    if (!raw) {
+      return 0;
+    }
+    const parsed = Number(raw);
+    return !isNaN(parsed) && isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  }
+
+  loadStoredAppVersionName(): string {
+    return this.readString(KEY_APP_VERSION_NAME, '');
+  }
+
+  loadLastMigratedAt(): string {
+    return this.readString(KEY_LAST_MIGRATED_AT, '');
+  }
+
+  saveVersionTracking(
+    schemaVersion: number,
+    appVersionCode: number,
+    appVersionName: string,
+    migratedAt?: string
+  ): void {
+    this.writeString(KEY_DATA_SCHEMA_VER, `${schemaVersion}`);
+    this.writeString(KEY_APP_VERSION_CODE, `${appVersionCode}`);
+    this.writeString(KEY_APP_VERSION_NAME, appVersionName);
+    if (migratedAt && migratedAt.length > 0) {
+      this.writeString(KEY_LAST_MIGRATED_AT, migratedAt);
+    }
+  }
+
+  hasAnyCorePreference(): boolean {
+    return this.readString(KEY_SETTINGS, '').length > 0
+      || this.readString(KEY_SETTINGS_LEGACY_V2, '').length > 0
+      || this.readString(KEY_SETTINGS_LEGACY_V1, '').length > 0
+      || this.readString(KEY_CATEGORIES, '').length > 0
+      || this.readString(KEY_TASKS, '').length > 0
+      || this.readString(KEY_RECORDS, '').length > 0
+      || this.readString(KEY_DATA_SCHEMA_VER, '').length > 0;
+  }
+
+  private quarantineCorruptedRaw(label: string, raw: string): void {
+    if (!raw || raw.length === 0) {
+      return;
+    }
+    const capped = raw.length > 131072 ? raw.substring(0, 131072) : raw;
+    this.writeString(`corrupted_quarantine_${label}_v1`, capped);
+  }
+
   private readString(key: string, defaultVal: string): string {
     try {
       if (this.pref) {
@@ -152,85 +264,138 @@ export class StorageService {
     }
   }
 
-  loadSettings(): TimerSettings {
-    const raw = this.readString(KEY_SETTINGS, '')
-      || this.readString(KEY_SETTINGS_LEGACY_V2, '')
-      || this.readString(KEY_SETTINGS_LEGACY_V1, '');
+  normalizeSettings(src: TimerSettings): TimerSettings {
+    try {
+      const parsed = JSON.parse(JSON.stringify(src)) as LegacyTimerSettings;
+      return this.normalizeSettingsFromRaw(parsed);
+    } catch (err) {
+      return createDefaultSettings();
+    }
+  }
+
+  private normalizeSettingsFromRaw(parsed: LegacyTimerSettings): TimerSettings {
+    const defaults = createDefaultSettings();
+    const migratedBreak = typeof parsed.breakMinutes === 'number' && !isNaN(parsed.breakMinutes)
+      ? Math.max(1, Math.min(60, Math.round(parsed.breakMinutes)))
+      : (typeof parsed.shortBreakMinutes === 'number' && !isNaN(parsed.shortBreakMinutes)
+        ? Math.max(1, Math.min(60, Math.round(parsed.shortBreakMinutes)))
+        : defaults.breakMinutes);
+    const selectedSound = parsed.selectedSound !== undefined ? parsed.selectedSound : defaults.selectedSound;
+    const soundVolume = typeof parsed.soundVolume === 'number' && !isNaN(parsed.soundVolume)
+      ? Math.max(0, Math.min(1, parsed.soundVolume))
+      : defaults.soundVolume;
+
+    let soundMixTracks: SoundMixTrack[] = [];
+    if (Array.isArray(parsed.soundMixTracks)) {
+      soundMixTracks = cloneMixTracks(parsed.soundMixTracks);
+    } else if (selectedSound !== AmbientSoundId.NONE) {
+      soundMixTracks = [{ soundId: selectedSound, volume: soundVolume }];
+    }
+
+    const customPresets: SoundMixPreset[] = Array.isArray(parsed.customSoundPresets)
+      ? clonePresets(parsed.customSoundPresets)
+      : [];
+
+    return {
+      focusMinutes: typeof parsed.focusMinutes === 'number' && !isNaN(parsed.focusMinutes)
+        ? Math.max(1, Math.min(90, Math.round(parsed.focusMinutes)))
+        : defaults.focusMinutes,
+      breakMinutes: migratedBreak,
+      dailyGoalMinutes: typeof parsed.dailyGoalMinutes === 'number' && !isNaN(parsed.dailyGoalMinutes)
+        ? Math.max(15, Math.min(480, Math.round(parsed.dailyGoalMinutes)))
+        : defaults.dailyGoalMinutes,
+      autoStartBreak: typeof parsed.autoStartBreak === 'boolean' ? parsed.autoStartBreak : defaults.autoStartBreak,
+      autoStartFocus: typeof parsed.autoStartFocus === 'boolean' ? parsed.autoStartFocus : defaults.autoStartFocus,
+      soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : defaults.soundEnabled,
+      vibrationEnabled: typeof parsed.vibrationEnabled === 'boolean' ? parsed.vibrationEnabled : defaults.vibrationEnabled,
+      keepScreenOn: typeof parsed.keepScreenOn === 'boolean' ? parsed.keepScreenOn : defaults.keepScreenOn,
+      pauseSoundWithTimer: typeof parsed.pauseSoundWithTimer === 'boolean' ? parsed.pauseSoundWithTimer : defaults.pauseSoundWithTimer,
+      reminderEnabled: typeof parsed.reminderEnabled === 'boolean' ? parsed.reminderEnabled : defaults.reminderEnabled,
+      liveViewEnabled: typeof parsed.liveViewEnabled === 'boolean' ? parsed.liveViewEnabled : defaults.liveViewEnabled,
+      dndEnabled: typeof parsed.dndEnabled === 'boolean' ? parsed.dndEnabled : defaults.dndEnabled,
+      dndHideStatusBar: typeof parsed.dndHideStatusBar === 'boolean' ? parsed.dndHideStatusBar : defaults.dndHideStatusBar,
+      dndMuteInteractiveFeedback: typeof parsed.dndMuteInteractiveFeedback === 'boolean'
+        ? parsed.dndMuteInteractiveFeedback
+        : defaults.dndMuteInteractiveFeedback,
+      landscapeClockEnabled: typeof parsed.landscapeClockEnabled === 'boolean'
+        ? parsed.landscapeClockEnabled
+        : defaults.landscapeClockEnabled,
+      landscapeClockMode: parsed.landscapeClockMode === LandscapeClockMode.COUNT_UP
+        ? LandscapeClockMode.COUNT_UP
+        : LandscapeClockMode.COUNTDOWN,
+      landscapeClockStyle: normalizeClockStyle(parsed.landscapeClockStyle),
+      flipToFocusEnabled: typeof parsed.flipToFocusEnabled === 'boolean'
+        ? parsed.flipToFocusEnabled
+        : defaults.flipToFocusEnabled,
+      strictModeEnabled: typeof parsed.strictModeEnabled === 'boolean'
+        ? parsed.strictModeEnabled
+        : defaults.strictModeEnabled,
+      strictAwayThresholdSec: typeof parsed.strictAwayThresholdSec === 'number' && !isNaN(parsed.strictAwayThresholdSec)
+        ? Math.max(5, Math.min(120, Math.round(parsed.strictAwayThresholdSec)))
+        : defaults.strictAwayThresholdSec,
+      reflectionPromptEnabled: typeof parsed.reflectionPromptEnabled === 'boolean'
+        ? parsed.reflectionPromptEnabled
+        : defaults.reflectionPromptEnabled,
+      distributedSyncEnabled: typeof parsed.distributedSyncEnabled === 'boolean'
+        ? parsed.distributedSyncEnabled
+        : defaults.distributedSyncEnabled,
+      autoSnapshotFrequency: normalizeAutoSnapshotFrequency(parsed.autoSnapshotFrequency),
+      autoSnapshotMaxKeep: typeof parsed.autoSnapshotMaxKeep === 'number' && !isNaN(parsed.autoSnapshotMaxKeep)
+        ? Math.max(1, Math.min(30, Math.round(parsed.autoSnapshotMaxKeep)))
+        : defaults.autoSnapshotMaxKeep,
+      selectedSound: selectedSound,
+      soundVolume: soundVolume,
+      soundMixTracks: soundMixTracks,
+      customSoundPresets: customPresets
+    };
+  }
+
+  loadSettingsDetailed(): SettingsLoadOutcome {
+    const v3Raw = this.readString(KEY_SETTINGS, '');
+    const v2Raw = v3Raw.length > 0 ? '' : this.readString(KEY_SETTINGS_LEGACY_V2, '');
+    const v1Raw = (v3Raw.length > 0 || v2Raw.length > 0) ? '' : this.readString(KEY_SETTINGS_LEGACY_V1, '');
+    const raw = v3Raw || v2Raw || v1Raw;
+    const migratedFromLegacyKey = v3Raw.length === 0 && raw.length > 0;
     const defaults = createDefaultSettings();
     if (!raw) {
-      return defaults;
+      return {
+        settings: defaults,
+        corrupted: false,
+        migratedFromLegacyKey: false,
+        hasStoredValue: false
+      };
     }
     try {
       const parsed = JSON.parse(raw) as LegacyTimerSettings;
-      const migratedBreak = typeof parsed.breakMinutes === 'number'
-        ? parsed.breakMinutes
-        : (typeof parsed.shortBreakMinutes === 'number' ? parsed.shortBreakMinutes : defaults.breakMinutes);
-      const selectedSound = parsed.selectedSound !== undefined ? parsed.selectedSound : defaults.selectedSound;
-      const soundVolume = typeof parsed.soundVolume === 'number' ? parsed.soundVolume : defaults.soundVolume;
-
-      let soundMixTracks: SoundMixTrack[] = [];
-      if (Array.isArray(parsed.soundMixTracks)) {
-        soundMixTracks = cloneMixTracks(parsed.soundMixTracks);
-      } else if (selectedSound !== AmbientSoundId.NONE) {
-        soundMixTracks = [{ soundId: selectedSound, volume: soundVolume }];
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        this.quarantineCorruptedRaw('settings', raw);
+        return {
+          settings: defaults,
+          corrupted: true,
+          migratedFromLegacyKey: false,
+          hasStoredValue: true
+        };
       }
-
-      const customPresets: SoundMixPreset[] = Array.isArray(parsed.customSoundPresets)
-        ? clonePresets(parsed.customSoundPresets)
-        : [];
-
       return {
-        focusMinutes: typeof parsed.focusMinutes === 'number' ? parsed.focusMinutes : defaults.focusMinutes,
-        breakMinutes: migratedBreak,
-        dailyGoalMinutes: typeof parsed.dailyGoalMinutes === 'number' ? parsed.dailyGoalMinutes : defaults.dailyGoalMinutes,
-        autoStartBreak: typeof parsed.autoStartBreak === 'boolean' ? parsed.autoStartBreak : defaults.autoStartBreak,
-        autoStartFocus: typeof parsed.autoStartFocus === 'boolean' ? parsed.autoStartFocus : defaults.autoStartFocus,
-        soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : defaults.soundEnabled,
-        vibrationEnabled: typeof parsed.vibrationEnabled === 'boolean' ? parsed.vibrationEnabled : defaults.vibrationEnabled,
-        keepScreenOn: typeof parsed.keepScreenOn === 'boolean' ? parsed.keepScreenOn : defaults.keepScreenOn,
-        pauseSoundWithTimer: typeof parsed.pauseSoundWithTimer === 'boolean' ? parsed.pauseSoundWithTimer : defaults.pauseSoundWithTimer,
-        reminderEnabled: typeof parsed.reminderEnabled === 'boolean' ? parsed.reminderEnabled : defaults.reminderEnabled,
-        liveViewEnabled: typeof parsed.liveViewEnabled === 'boolean' ? parsed.liveViewEnabled : defaults.liveViewEnabled,
-        dndEnabled: typeof parsed.dndEnabled === 'boolean' ? parsed.dndEnabled : defaults.dndEnabled,
-        dndHideStatusBar: typeof parsed.dndHideStatusBar === 'boolean' ? parsed.dndHideStatusBar : defaults.dndHideStatusBar,
-        dndMuteInteractiveFeedback: typeof parsed.dndMuteInteractiveFeedback === 'boolean'
-          ? parsed.dndMuteInteractiveFeedback
-          : defaults.dndMuteInteractiveFeedback,
-        landscapeClockEnabled: typeof parsed.landscapeClockEnabled === 'boolean'
-          ? parsed.landscapeClockEnabled
-          : defaults.landscapeClockEnabled,
-        landscapeClockMode: parsed.landscapeClockMode === LandscapeClockMode.COUNT_UP
-          ? LandscapeClockMode.COUNT_UP
-          : LandscapeClockMode.COUNTDOWN,
-        landscapeClockStyle: normalizeClockStyle(parsed.landscapeClockStyle),
-        flipToFocusEnabled: typeof parsed.flipToFocusEnabled === 'boolean'
-          ? parsed.flipToFocusEnabled
-          : defaults.flipToFocusEnabled,
-        strictModeEnabled: typeof parsed.strictModeEnabled === 'boolean'
-          ? parsed.strictModeEnabled
-          : defaults.strictModeEnabled,
-        strictAwayThresholdSec: typeof parsed.strictAwayThresholdSec === 'number'
-          ? parsed.strictAwayThresholdSec
-          : defaults.strictAwayThresholdSec,
-        reflectionPromptEnabled: typeof parsed.reflectionPromptEnabled === 'boolean'
-          ? parsed.reflectionPromptEnabled
-          : defaults.reflectionPromptEnabled,
-        distributedSyncEnabled: typeof parsed.distributedSyncEnabled === 'boolean'
-          ? parsed.distributedSyncEnabled
-          : defaults.distributedSyncEnabled,
-        autoSnapshotFrequency: normalizeAutoSnapshotFrequency(parsed.autoSnapshotFrequency),
-        autoSnapshotMaxKeep: typeof parsed.autoSnapshotMaxKeep === 'number'
-          ? Math.max(1, Math.min(30, Math.round(parsed.autoSnapshotMaxKeep)))
-          : defaults.autoSnapshotMaxKeep,
-        selectedSound: selectedSound,
-        soundVolume: soundVolume,
-        soundMixTracks: soundMixTracks,
-        customSoundPresets: customPresets
+        settings: this.normalizeSettingsFromRaw(parsed),
+        corrupted: false,
+        migratedFromLegacyKey: migratedFromLegacyKey,
+        hasStoredValue: true
       };
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `parse settings failed: ${JSON.stringify(err)}`);
-      return defaults;
+      this.quarantineCorruptedRaw('settings', raw);
+      return {
+        settings: defaults,
+        corrupted: true,
+        migratedFromLegacyKey: false,
+        hasStoredValue: true
+      };
     }
+  }
+
+  loadSettings(): TimerSettings {
+    return this.loadSettingsDetailed().settings;
   }
 
   saveSettings(settings: TimerSettings): void {
@@ -256,99 +421,101 @@ export class StorageService {
   }
 
   hasSeededDemoBefore(): boolean {
-    return this.readString(KEY_DEMO_SEEDED, '') === '1';
+    return this.readString(KEY_DEMO_SEEDED, '') === '1'
+      || this.readString(KEY_DEMO_SEEDED_LEGACY_V1, '') === '1';
   }
 
   markDemoSeeded(): void {
     this.writeString(KEY_DEMO_SEEDED, '1');
   }
 
-  loadTasks(): FocusTask[] {
+  loadTasksDetailed(categories: CategoryMeta[]): ResilientParseResult<FocusTask> {
     const raw = this.readString(KEY_TASKS, '');
     if (!raw) {
-      return [];
+      return { items: [], corrupted: false, droppedCount: 0, repairedCount: 0 };
     }
-    try {
-      const parsed = JSON.parse(raw) as FocusTask[];
-      if (!Array.isArray(parsed)) {
-        return [];
-      }
-      if (!BuildProfile.DEBUG) {
-        const cleaned = stripDemoTasks(parsed);
-        if (cleaned.length !== parsed.length) {
-          this.saveTasks(cleaned);
-        }
-        return cleaned;
-      }
-      return parsed;
-    } catch (err) {
-      hilog.warn(DOMAIN, TAG, `parse tasks failed: ${JSON.stringify(err)}`);
-      return [];
+    const res = resilientParseTasks(raw, categories);
+    if (res.corrupted) {
+      hilog.warn(DOMAIN, TAG, 'tasks storage corrupted; preserving raw string in quarantine');
+      this.quarantineCorruptedRaw('tasks', raw);
+      return res;
     }
+    if (!BuildProfile.DEBUG) {
+      const cleaned = stripDemoTasks(res.items);
+      if (cleaned.length !== res.items.length) {
+        this.saveTasks(cleaned);
+        return {
+          items: cleaned,
+          corrupted: false,
+          droppedCount: res.droppedCount,
+          repairedCount: res.repairedCount
+        };
+      }
+    }
+    return res;
+  }
+
+  loadTasks(): FocusTask[] {
+    return this.loadTasksDetailed(this.loadCategories()).items;
   }
 
   saveTasks(tasks: FocusTask[]): void {
     this.writeString(KEY_TASKS, JSON.stringify(tasks));
   }
 
-  loadCategories(): CategoryMeta[] {
+  loadCategoriesDetailed(): ResilientParseResult<CategoryMeta> {
     const raw = this.readString(KEY_CATEGORIES, '');
     if (!raw) {
+      return { items: [], corrupted: false, droppedCount: 0, repairedCount: 0 };
+    }
+    const res = resilientParseCategories(raw);
+    if (res.corrupted) {
+      hilog.warn(DOMAIN, TAG, 'categories storage corrupted; preserving raw string in quarantine');
+      this.quarantineCorruptedRaw('categories', raw);
+    }
+    return res;
+  }
+
+  loadCategories(): CategoryMeta[] {
+    const res = this.loadCategoriesDetailed();
+    if (res.corrupted || res.items.length === 0) {
       return createDefaultCategories();
     }
-    try {
-      const parsed = JSON.parse(raw) as CategoryMeta[];
-      if (!Array.isArray(parsed) || parsed.length === 0) {
-        return createDefaultCategories();
-      }
-      const valid: CategoryMeta[] = [];
-      for (let i = 0; i < parsed.length; i++) {
-        const item = parsed[i];
-        if (item && typeof item.id === 'string' && item.id.trim().length > 0
-          && typeof item.label === 'string' && item.label.trim().length > 0) {
-          const color = typeof item.color === 'string' && item.color.startsWith('#') ? item.color : '#316CE6';
-          valid.push({
-            id: item.id.trim(),
-            label: item.label.trim(),
-            color: color,
-            softBg: typeof item.softBg === 'string' && item.softBg.startsWith('#') ? item.softBg : buildSoftBgHex(color),
-            isSystem: item.isSystem
-          });
-        }
-      }
-      return valid.length > 0 ? valid : createDefaultCategories();
-    } catch (err) {
-      hilog.warn(DOMAIN, TAG, `parse categories failed: ${JSON.stringify(err)}`);
-      return createDefaultCategories();
-    }
+    return res.items;
   }
 
   saveCategories(categories: CategoryMeta[]): void {
     this.writeString(KEY_CATEGORIES, JSON.stringify(categories));
   }
 
-  loadRecords(): FocusRecord[] {
+  loadRecordsDetailed(categories: CategoryMeta[]): ResilientParseResult<FocusRecord> {
     const raw = this.readString(KEY_RECORDS, '');
     if (!raw) {
-      return [];
+      return { items: [], corrupted: false, droppedCount: 0, repairedCount: 0 };
     }
-    try {
-      const parsed = JSON.parse(raw) as FocusRecord[];
-      if (!Array.isArray(parsed)) {
-        return [];
-      }
-      if (!BuildProfile.DEBUG) {
-        const cleaned = stripDemoRecords(parsed);
-        if (cleaned.length !== parsed.length) {
-          this.saveRecords(cleaned);
-        }
-        return cleaned;
-      }
-      return parsed;
-    } catch (err) {
-      hilog.warn(DOMAIN, TAG, `parse records failed: ${JSON.stringify(err)}`);
-      return [];
+    const res = resilientParseRecords(raw, categories);
+    if (res.corrupted) {
+      hilog.warn(DOMAIN, TAG, 'records storage corrupted; preserving raw string in quarantine');
+      this.quarantineCorruptedRaw('records', raw);
+      return res;
     }
+    if (!BuildProfile.DEBUG) {
+      const cleaned = stripDemoRecords(res.items);
+      if (cleaned.length !== res.items.length) {
+        this.saveRecords(cleaned);
+        return {
+          items: cleaned,
+          corrupted: false,
+          droppedCount: res.droppedCount,
+          repairedCount: res.repairedCount
+        };
+      }
+    }
+    return res;
+  }
+
+  loadRecords(): FocusRecord[] {
+    return this.loadRecordsDetailed(this.loadCategories()).items;
   }
 
   saveRecords(records: FocusRecord[]): void {
@@ -366,7 +533,7 @@ export class StorageService {
       countUpStartTimeMs: 0,
       activeTaskId: ''
     };
-    const raw = this.readString(KEY_TIMER_STATE, '');
+    const raw = this.readString(KEY_TIMER_STATE, '') || this.readString(KEY_TIMER_STATE_LEGACY_V1, '');
     if (!raw) {
       return fallback;
     }
@@ -376,16 +543,275 @@ export class StorageService {
       return {
         phase: normalized,
         isRunning: typeof parsed.isRunning === 'boolean' ? parsed.isRunning : false,
-        remainingSeconds: typeof parsed.remainingSeconds === 'number' ? parsed.remainingSeconds : fallback.remainingSeconds,
-        totalSeconds: typeof parsed.totalSeconds === 'number' ? parsed.totalSeconds : fallback.totalSeconds,
-        targetEndTimeMs: typeof parsed.targetEndTimeMs === 'number' ? parsed.targetEndTimeMs : 0,
-        elapsedSeconds: typeof parsed.elapsedSeconds === 'number' ? parsed.elapsedSeconds : 0,
-        countUpStartTimeMs: typeof parsed.countUpStartTimeMs === 'number' ? parsed.countUpStartTimeMs : 0,
+        remainingSeconds: typeof parsed.remainingSeconds === 'number' && !isNaN(parsed.remainingSeconds)
+          ? parsed.remainingSeconds : fallback.remainingSeconds,
+        totalSeconds: typeof parsed.totalSeconds === 'number' && !isNaN(parsed.totalSeconds)
+          ? parsed.totalSeconds : fallback.totalSeconds,
+        targetEndTimeMs: typeof parsed.targetEndTimeMs === 'number' && !isNaN(parsed.targetEndTimeMs)
+          ? parsed.targetEndTimeMs : 0,
+        elapsedSeconds: typeof parsed.elapsedSeconds === 'number' && !isNaN(parsed.elapsedSeconds)
+          ? parsed.elapsedSeconds : 0,
+        countUpStartTimeMs: typeof parsed.countUpStartTimeMs === 'number' && !isNaN(parsed.countUpStartTimeMs)
+          ? parsed.countUpStartTimeMs : 0,
         activeTaskId: typeof parsed.activeTaskId === 'string' ? parsed.activeTaskId : ''
       };
     } catch (err) {
       return fallback;
     }
+  }
+
+  // --- Atomic Dual-Write Primary Mirror & Self-Healing Recovery ---
+
+  private getMirrorDir(): string {
+    if (!this.context || !this.context.filesDir) {
+      return '';
+    }
+    return `${this.context.filesDir}/${MIRROR_SUBDIR}`;
+  }
+
+  private getPrimaryMirrorPath(): string {
+    const dir = this.getMirrorDir();
+    return dir.length > 0 ? `${dir}/${PRIMARY_MIRROR_FILE}` : '';
+  }
+
+  private ensureDirSafe(dirPath: string): boolean {
+    if (!dirPath) {
+      return false;
+    }
+    try {
+      if (!fileIo.accessSync(dirPath)) {
+        fileIo.mkdirSync(dirPath, true);
+      }
+      return true;
+    } catch (err) {
+      try {
+        fileIo.mkdirSync(dirPath, true);
+        return true;
+      } catch (mkdirErr) {
+        hilog.debug(DOMAIN, TAG, `ensureDirSafe skipped for ${dirPath}: ${JSON.stringify(mkdirErr)}`);
+        return false;
+      }
+    }
+  }
+
+  private writeFileAtomically(filePath: string, content: string): boolean {
+    const tmpPath = `${filePath}.tmp`;
+    let file: fileIo.File | null = null;
+    try {
+      file = fileIo.openSync(
+        tmpPath,
+        fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
+      );
+      fileIo.writeSync(file.fd, content);
+      try {
+        fileIo.fsyncSync(file.fd);
+      } catch (fsyncErr) {
+        // Ignore fsync unsupported in previewer
+      }
+      fileIo.closeSync(file.fd);
+      file = null;
+      fileIo.renameSync(tmpPath, filePath);
+      return true;
+    } catch (err) {
+      hilog.warn(DOMAIN, TAG, `atomic write fallback for ${filePath}: ${JSON.stringify(err)}`);
+      if (file) {
+        try {
+          fileIo.closeSync(file.fd);
+        } catch (closeErr) {
+          // Ignore
+        }
+        file = null;
+      }
+      try {
+        if (fileIo.accessSync(tmpPath)) {
+          fileIo.unlinkSync(tmpPath);
+        }
+      } catch (unlinkErr) {
+        // Ignore
+      }
+      let directFile: fileIo.File | null = null;
+      try {
+        directFile = fileIo.openSync(
+          filePath,
+          fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
+        );
+        fileIo.writeSync(directFile.fd, content);
+        return true;
+      } catch (directErr) {
+        hilog.warn(DOMAIN, TAG, `direct write failed for ${filePath}: ${JSON.stringify(directErr)}`);
+        return false;
+      } finally {
+        if (directFile) {
+          try {
+            fileIo.closeSync(directFile.fd);
+          } catch (closeErr2) {
+            // Ignore
+          }
+        }
+      }
+    }
+  }
+
+  private readFileUtf8(filePath: string): string {
+    let file: fileIo.File | null = null;
+    try {
+      if (!filePath || !fileIo.accessSync(filePath)) {
+        return '';
+      }
+      file = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
+      const stat = fileIo.statSync(file.fd);
+      if (stat.size <= 0) {
+        return '';
+      }
+      const buf = new ArrayBuffer(stat.size);
+      const bytesRead = fileIo.readSync(file.fd, buf);
+      const decoder = util.TextDecoder.create('utf-8');
+      return decoder.decodeToString(new Uint8Array(buf, 0, bytesRead));
+    } catch (err) {
+      hilog.debug(DOMAIN, TAG, `readFileUtf8 skipped for ${filePath}: ${JSON.stringify(err)}`);
+      return '';
+    } finally {
+      if (file) {
+        try {
+          fileIo.closeSync(file.fd);
+        } catch (closeErr) {
+          // Ignore
+        }
+      }
+    }
+  }
+
+  hasPrimaryMirrorFile(): boolean {
+    const mirrorPath = this.getPrimaryMirrorPath();
+    if (mirrorPath.length > 0) {
+      try {
+        if (fileIo.accessSync(mirrorPath)) {
+          return true;
+        }
+      } catch (err) {
+        // Ignore
+      }
+    }
+    return this.memoryMirrorJson.length > 0;
+  }
+
+  private parseArchiveText(
+    rawText: string,
+    fallbackSettings: TimerSettings,
+    fallbackCategories: CategoryMeta[]
+  ): SanitizedBackupData | null {
+    if (!rawText || rawText.trim().length === 0) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(rawText) as Partial<BackupArchive>;
+      const sanitized = sanitizeRestoredBackupArchive(
+        parsed,
+        fallbackSettings,
+        fallbackCategories,
+        !BuildProfile.DEBUG
+      );
+      if (!sanitized) {
+        return null;
+      }
+      const normalizedSettings = this.normalizeSettings(sanitized.settings);
+      return {
+        settings: normalizedSettings,
+        categories: sanitized.categories,
+        tasks: sanitized.tasks,
+        records: sanitized.records
+      };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  writePrimaryMirror(
+    settings: TimerSettings,
+    categories: CategoryMeta[],
+    tasks: FocusTask[],
+    records: FocusRecord[],
+    allowEmptyOverwrite: boolean = false
+  ): boolean {
+    const appVer = this.getCurrentAppVersion();
+    const archive = buildCleanBackupArchive(settings, categories, tasks, records, appVer);
+    const mirrorDir = this.getMirrorDir();
+    const mirrorPath = this.getPrimaryMirrorPath();
+
+    // Guardrail: never overwrite an existing non-empty real-data mirror with an incidental empty Debug state
+    if (!allowEmptyOverwrite && archive.tasks.length === 0 && archive.records.length === 0
+      && (!archive.categories || archive.categories.length === 5)) {
+      const existingRaw = mirrorPath.length > 0 ? this.readFileUtf8(mirrorPath) : this.memoryMirrorJson;
+      if (existingRaw.length > 0) {
+        const existingData = this.parseArchiveText(existingRaw, settings, categories);
+        if (existingData && (existingData.tasks.length > 0 || existingData.records.length > 0
+          || existingData.categories.length !== 5)) {
+          hilog.info(DOMAIN, TAG, 'Skipped empty mirror overwrite to protect existing real user mirror');
+          return false;
+        }
+      }
+    }
+
+    const serialized = JSON.stringify(archive);
+    this.memoryMirrorJson = serialized;
+    if (mirrorDir.length === 0 || mirrorPath.length === 0) {
+      return true;
+    }
+    if (!this.ensureDirSafe(mirrorDir)) {
+      return false;
+    }
+    return this.writeFileAtomically(mirrorPath, serialized);
+  }
+
+  tryReadBestBackupMirror(
+    fallbackSettings: TimerSettings,
+    fallbackCategories: CategoryMeta[]
+  ): MirrorRecoveryOutcome | null {
+    const mirrorDir = this.getMirrorDir();
+
+    // Priority 1: Atomic primary mirror on disk (or in-memory mirror)
+    const primaryPath = this.getPrimaryMirrorPath();
+    const primaryRaw = primaryPath.length > 0 ? this.readFileUtf8(primaryPath) : this.memoryMirrorJson;
+    if (primaryRaw.length > 0) {
+      const parsed = this.parseArchiveText(primaryRaw, fallbackSettings, fallbackCategories);
+      if (parsed) {
+        return { sourceLabel: '本地双写主镜像', data: parsed };
+      }
+    }
+
+    // Priority 2: HarmonyOS Cloud Backup / Phone Clone snapshot file
+    if (mirrorDir.length > 0) {
+      const cloudRaw = this.readFileUtf8(`${mirrorDir}/${CLOUD_SNAPSHOT_FILE}`);
+      if (cloudRaw.length > 0) {
+        const parsed = this.parseArchiveText(cloudRaw, fallbackSettings, fallbackCategories);
+        if (parsed) {
+          return { sourceLabel: '系统云备份快照', data: parsed };
+        }
+      }
+    }
+
+    // Priority 3: Newest valid rolling history snapshot on disk (even if Preferences index was wiped!)
+    if (this.context && this.context.filesDir) {
+      const historyDir = `${this.context.filesDir}/${HISTORY_SUBDIR}`;
+      try {
+        if (fileIo.accessSync(historyDir)) {
+          const entries: string[] = fileIo.listFileSync(historyDir);
+          const jsonFiles = entries.filter((name: string) => name.endsWith('.json') && !name.endsWith('.tmp'));
+          jsonFiles.sort((a: string, b: string) => b.localeCompare(a));
+          for (let i = 0; i < jsonFiles.length; i++) {
+            const raw = this.readFileUtf8(`${historyDir}/${jsonFiles[i]}`);
+            const parsed = this.parseArchiveText(raw, fallbackSettings, fallbackCategories);
+            if (parsed) {
+              return { sourceLabel: '本地历史快照', data: parsed };
+            }
+          }
+        }
+      } catch (err) {
+        hilog.debug(DOMAIN, TAG, `scan history fallback skipped: ${JSON.stringify(err)}`);
+      }
+    }
+
+    return null;
   }
 
   saveTimerState(state: PersistedTimerState): void {

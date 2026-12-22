@@ -1,4 +1,5 @@
 import {
+  AppVersionInfo,
   AutoSnapshotFrequency,
   BackupArchive,
   buildSoftBgHex,
@@ -7,6 +8,7 @@ import {
   CategoryStat,
   cloneCategories,
   cloneSettings,
+  CURRENT_DATA_SCHEMA_VERSION,
   DailyStat,
   FocusMoodTag,
   FocusRecord,
@@ -20,9 +22,12 @@ import {
   normalizeCategory,
   normalizeMoodTag,
   QualitySummary,
+  ResilientParseResult,
+  SNAPSHOT_TRIGGER_PRE_UPGRADE,
   SnapshotEntryMeta,
   TimerPhase,
-  TimerSettings
+  TimerSettings,
+  UpgradeEvaluation
 } from './PomodoroModels';
 
 export interface TodaySummary {
@@ -445,10 +450,14 @@ export function buildCleanBackupArchive(
   settings: TimerSettings,
   categories: CategoryMeta[],
   tasks: FocusTask[],
-  records: FocusRecord[]
+  records: FocusRecord[],
+  appVersion?: AppVersionInfo
 ): BackupArchive {
   return {
     version: 2,
+    schemaVersion: CURRENT_DATA_SCHEMA_VERSION,
+    appVersionCode: appVersion ? appVersion.versionCode : undefined,
+    appVersionName: appVersion ? appVersion.versionName : undefined,
     exportedAt: new Date().toISOString(),
     settings: cloneSettings(settings),
     categories: cloneCategories(categories),
@@ -657,8 +666,327 @@ export function shouldCreateAutoSnapshot(
 export function pruneSnapshotMetas(metas: SnapshotEntryMeta[], maxKeep: number): SnapshotPruneResult {
   const safeMax = Math.max(1, Math.round(maxKeep));
   const sorted = metas.slice().sort((a: SnapshotEntryMeta, b: SnapshotEntryMeta) => b.createdAt - a.createdAt);
+  if (sorted.length <= safeMax) {
+    return {
+      kept: sorted,
+      removed: []
+    };
+  }
+
+  // Reserve up to 2 most recent pre-upgrade safety snapshots so routine daily snapshots cannot evict them
+  const protectLimit = Math.min(2, safeMax);
+  const protectedIds: Set<string> = new Set();
+  for (let i = 0; i < sorted.length && protectedIds.size < protectLimit; i++) {
+    if (sorted[i].trigger === SNAPSHOT_TRIGGER_PRE_UPGRADE) {
+      protectedIds.add(sorted[i].id);
+    }
+  }
+
+  const kept: SnapshotEntryMeta[] = [];
+  const removed: SnapshotEntryMeta[] = [];
+  const regularSlots = Math.max(0, safeMax - protectedIds.size);
+  let regularUsed = 0;
+
+  for (let i = 0; i < sorted.length; i++) {
+    const item = sorted[i];
+    if (protectedIds.has(item.id)) {
+      kept.push(item);
+    } else if (regularUsed < regularSlots) {
+      kept.push(item);
+      regularUsed += 1;
+    } else {
+      removed.push(item);
+    }
+  }
+
+  kept.sort((a: SnapshotEntryMeta, b: SnapshotEntryMeta) => b.createdAt - a.createdAt);
+  removed.sort((a: SnapshotEntryMeta, b: SnapshotEntryMeta) => b.createdAt - a.createdAt);
+  return { kept, removed };
+}
+
+export function evaluateUpgradeNeed(
+  storedSchema: number,
+  currentSchema: number,
+  storedAppCode: number,
+  currentAppCode: number,
+  hasExistingUserData: boolean
+): UpgradeEvaluation {
+  const safeStoredSchema = storedSchema > 0 ? storedSchema : 0;
+  const safeStoredApp = storedAppCode > 0 ? storedAppCode : 0;
+
+  if (safeStoredSchema === 0 && safeStoredApp === 0 && !hasExistingUserData) {
+    return {
+      needsMigration: false,
+      isAppUpgrade: false,
+      isSchemaUpgrade: false,
+      isFirstInstall: true,
+      isDowngrade: false
+    };
+  }
+
+  const schemaDowngrade = safeStoredSchema > currentSchema;
+  const appDowngrade = safeStoredApp > 0 && currentAppCode > 0 && safeStoredApp > currentAppCode;
+  if (schemaDowngrade || appDowngrade) {
+    return {
+      needsMigration: false,
+      isAppUpgrade: false,
+      isSchemaUpgrade: false,
+      isFirstInstall: false,
+      isDowngrade: true
+    };
+  }
+
+  const isLegacyPreTracking = safeStoredSchema === 0 && safeStoredApp === 0 && hasExistingUserData;
+  const isAppUpgrade = safeStoredApp > 0 && currentAppCode > safeStoredApp;
+  const isSchemaUpgrade = isLegacyPreTracking || (safeStoredSchema > 0 && safeStoredSchema < currentSchema);
+
   return {
-    kept: sorted.slice(0, safeMax),
-    removed: sorted.slice(safeMax)
+    needsMigration: isAppUpgrade || isSchemaUpgrade,
+    isAppUpgrade: isAppUpgrade,
+    isSchemaUpgrade: isSchemaUpgrade,
+    isFirstInstall: false,
+    isDowngrade: false
   };
+}
+
+function isValidFiniteNumber(val: number | undefined): boolean {
+  return typeof val === 'number' && !isNaN(val) && isFinite(val);
+}
+
+export function resilientParseCategories(rawJson: string): ResilientParseResult<CategoryMeta> {
+  if (!rawJson || rawJson.trim().length === 0) {
+    return { items: [], corrupted: false, droppedCount: 0, repairedCount: 0 };
+  }
+  try {
+    const parsed = JSON.parse(rawJson) as Partial<CategoryMeta>[];
+    if (!Array.isArray(parsed)) {
+      return { items: [], corrupted: true, droppedCount: 0, repairedCount: 0 };
+    }
+    const items: CategoryMeta[] = [];
+    const seenIds: Set<string> = new Set();
+    let droppedCount = 0;
+    let repairedCount = 0;
+
+    for (let i = 0; i < parsed.length; i++) {
+      const item = parsed[i];
+      if (!item || typeof item !== 'object'
+        || typeof item.id !== 'string' || item.id.trim().length === 0
+        || typeof item.label !== 'string' || item.label.trim().length === 0) {
+        droppedCount += 1;
+        continue;
+      }
+      const cid = item.id.trim();
+      if (seenIds.has(cid)) {
+        droppedCount += 1;
+        continue;
+      }
+      seenIds.add(cid);
+
+      const hasValidColor = typeof item.color === 'string' && item.color.startsWith('#') && item.color.length >= 4;
+      const color = hasValidColor ? item.color as string : '#316CE6';
+      const hasValidSoftBg = typeof item.softBg === 'string' && item.softBg.startsWith('#') && item.softBg.length >= 4;
+      const softBg = hasValidSoftBg ? item.softBg as string : buildSoftBgHex(color);
+      if (!hasValidColor || !hasValidSoftBg) {
+        repairedCount += 1;
+      }
+
+      items.push({
+        id: cid,
+        label: item.label.trim(),
+        color: color,
+        softBg: softBg,
+        isSystem: item.isSystem === true
+      });
+    }
+
+    const fullyCorrupted = parsed.length > 0 && items.length === 0;
+    return { items, corrupted: fullyCorrupted, droppedCount, repairedCount };
+  } catch (err) {
+    return { items: [], corrupted: true, droppedCount: 0, repairedCount: 0 };
+  }
+}
+
+export function resilientParseTasks(
+  rawJson: string,
+  categories: CategoryMeta[] = CATEGORY_LIST
+): ResilientParseResult<FocusTask> {
+  if (!rawJson || rawJson.trim().length === 0) {
+    return { items: [], corrupted: false, droppedCount: 0, repairedCount: 0 };
+  }
+  try {
+    const parsed = JSON.parse(rawJson) as Partial<FocusTask>[];
+    if (!Array.isArray(parsed)) {
+      return { items: [], corrupted: true, droppedCount: 0, repairedCount: 0 };
+    }
+    const items: FocusTask[] = [];
+    const seenIds: Set<string> = new Set();
+    let droppedCount = 0;
+    let repairedCount = 0;
+    const fallbackNow = Date.now();
+
+    for (let i = 0; i < parsed.length; i++) {
+      const t = parsed[i];
+      if (!t || typeof t !== 'object') {
+        droppedCount += 1;
+        continue;
+      }
+      const hasTitle = typeof t.title === 'string' && t.title.trim().length > 0;
+      const hasId = typeof t.id === 'string' && t.id.trim().length > 0;
+      if (!hasTitle && !hasId) {
+        droppedCount += 1;
+        continue;
+      }
+
+      const tid = hasId ? (t.id as string).trim() : `task_migrated_${fallbackNow}_${i}`;
+      if (seenIds.has(tid)) {
+        droppedCount += 1;
+        continue;
+      }
+      seenIds.add(tid);
+
+      let itemRepaired = !hasId || !hasTitle;
+      const title = hasTitle ? (t.title as string).trim() : '未命名任务';
+      const note = typeof t.note === 'string' ? t.note : '';
+      if (typeof t.note !== 'string') {
+        itemRepaired = true;
+      }
+      const rawCat = typeof t.category === 'string' ? t.category : '';
+      const category = normalizeCategory(rawCat, categories);
+      if (rawCat !== category) {
+        itemRepaired = true;
+      }
+
+      const estValid = isValidFiniteNumber(t.estimatedPomodoros);
+      const estimatedPomodoros = estValid
+        ? Math.max(1, Math.min(16, Math.round(t.estimatedPomodoros as number)))
+        : 2;
+      if (!estValid) {
+        itemRepaired = true;
+      }
+
+      const doneValid = isValidFiniteNumber(t.completedPomodoros);
+      const completedPomodoros = doneValid ? Math.max(0, Math.round(t.completedPomodoros as number)) : 0;
+      if (!doneValid) {
+        itemRepaired = true;
+      }
+
+      const createdValid = isValidFiniteNumber(t.createdAt) && (t.createdAt as number) > 0;
+      const createdAt = createdValid ? Math.round(t.createdAt as number) : fallbackNow;
+      if (!createdValid) {
+        itemRepaired = true;
+      }
+
+      if (itemRepaired) {
+        repairedCount += 1;
+      }
+
+      items.push({
+        id: tid,
+        title: title,
+        note: note,
+        category: category,
+        estimatedPomodoros: estimatedPomodoros,
+        completedPomodoros: completedPomodoros,
+        isCompleted: t.isCompleted === true,
+        createdAt: createdAt,
+        isDailyRepeat: t.isDailyRepeat === true,
+        lastResetDateKey: typeof t.lastResetDateKey === 'string' ? t.lastResetDateKey : undefined,
+        isDemo: t.isDemo === true
+      });
+    }
+
+    const fullyCorrupted = parsed.length > 0 && items.length === 0;
+    return { items, corrupted: fullyCorrupted, droppedCount, repairedCount };
+  } catch (err) {
+    return { items: [], corrupted: true, droppedCount: 0, repairedCount: 0 };
+  }
+}
+
+export function resilientParseRecords(
+  rawJson: string,
+  categories: CategoryMeta[] = CATEGORY_LIST
+): ResilientParseResult<FocusRecord> {
+  if (!rawJson || rawJson.trim().length === 0) {
+    return { items: [], corrupted: false, droppedCount: 0, repairedCount: 0 };
+  }
+  try {
+    const parsed = JSON.parse(rawJson) as Partial<FocusRecord>[];
+    if (!Array.isArray(parsed)) {
+      return { items: [], corrupted: true, droppedCount: 0, repairedCount: 0 };
+    }
+    const items: FocusRecord[] = [];
+    const seenIds: Set<string> = new Set();
+    let droppedCount = 0;
+    let repairedCount = 0;
+    const fallbackNow = Date.now();
+
+    for (let i = 0; i < parsed.length; i++) {
+      const r = parsed[i];
+      if (!r || typeof r !== 'object') {
+        droppedCount += 1;
+        continue;
+      }
+      const hasDuration = isValidFiniteNumber(r.durationMinutes) && (r.durationMinutes as number) > 0;
+      const hasCompletedAt = isValidFiniteNumber(r.completedAt) && (r.completedAt as number) > 0;
+      const hasId = typeof r.id === 'string' && r.id.trim().length > 0;
+      if (!hasId && !hasDuration && !hasCompletedAt) {
+        droppedCount += 1;
+        continue;
+      }
+
+      const rid = hasId ? (r.id as string).trim() : `rec_migrated_${fallbackNow}_${i}`;
+      if (seenIds.has(rid)) {
+        droppedCount += 1;
+        continue;
+      }
+      seenIds.add(rid);
+
+      let itemRepaired = !hasId || !hasDuration || !hasCompletedAt;
+      const completedAt = hasCompletedAt ? Math.round(r.completedAt as number) : fallbackNow;
+      const durationMinutes = hasDuration ? Math.max(1, Math.round(r.durationMinutes as number)) : 25;
+      const taskTitle = typeof r.taskTitle === 'string' && r.taskTitle.trim().length > 0
+        ? r.taskTitle.trim()
+        : '自由专注';
+      if (typeof r.taskTitle !== 'string' || r.taskTitle.trim().length === 0) {
+        itemRepaired = true;
+      }
+      const rawCat = typeof r.category === 'string' ? r.category : '';
+      const category = normalizeCategory(rawCat, categories);
+      if (rawCat !== category) {
+        itemRepaired = true;
+      }
+      const hasDateKey = typeof r.dateKey === 'string' && r.dateKey.trim().length >= 8;
+      const dateKey = hasDateKey ? (r.dateKey as string).trim() : formatDateKey(new Date(completedAt));
+      if (!hasDateKey) {
+        itemRepaired = true;
+      }
+      const interruptions = isValidFiniteNumber(r.interruptions)
+        ? Math.max(0, Math.round(r.interruptions as number))
+        : 0;
+
+      if (itemRepaired) {
+        repairedCount += 1;
+      }
+
+      items.push({
+        id: rid,
+        taskId: typeof r.taskId === 'string' ? r.taskId : '',
+        taskTitle: taskTitle,
+        category: category,
+        durationMinutes: durationMinutes,
+        completedAt: completedAt,
+        dateKey: dateKey,
+        moodTag: normalizeMoodTag(r.moodTag),
+        reflectionNote: typeof r.reflectionNote === 'string' ? r.reflectionNote : '',
+        interruptions: interruptions,
+        isDemo: r.isDemo === true
+      });
+    }
+
+    items.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
+    const fullyCorrupted = parsed.length > 0 && items.length === 0;
+    return { items, corrupted: fullyCorrupted, droppedCount, repairedCount };
+  } catch (err) {
+    return { items: [], corrupted: true, droppedCount: 0, repairedCount: 0 };
+  }
 }

@@ -7,10 +7,12 @@ import {
   CategoryMeta,
   cloneCategories,
   cloneSettings,
+  CURRENT_DATA_SCHEMA_VERSION,
   FocusRecord,
   FocusTask,
   formatDateKey,
   formatTimeHMS,
+  SNAPSHOT_TRIGGER_AUTO,
   SnapshotEntryMeta,
   TimerSettings
 } from '../model/PomodoroModels';
@@ -57,23 +59,58 @@ export class SnapshotHistoryService {
   }
 
   private writeFileSafe(filePath: string, content: string): boolean {
+    const tmpPath = `${filePath}.tmp`;
     let file: fileIo.File | null = null;
     try {
       file = fileIo.openSync(
-        filePath,
+        tmpPath,
         fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
       );
       fileIo.writeSync(file.fd, content);
+      try {
+        fileIo.fsyncSync(file.fd);
+      } catch (fsyncErr) {
+        // Ignore fsync unsupported in previewer
+      }
+      fileIo.closeSync(file.fd);
+      file = null;
+      fileIo.renameSync(tmpPath, filePath);
       return true;
     } catch (err) {
-      hilog.warn(DOMAIN, TAG, `writeFileSafe failed for ${filePath}: ${JSON.stringify(err)}`);
-      return false;
-    } finally {
+      hilog.warn(DOMAIN, TAG, `atomic snapshot write fallback for ${filePath}: ${JSON.stringify(err)}`);
       if (file) {
         try {
           fileIo.closeSync(file.fd);
         } catch (closeErr) {
           // Ignore
+        }
+        file = null;
+      }
+      try {
+        if (fileIo.accessSync(tmpPath)) {
+          fileIo.unlinkSync(tmpPath);
+        }
+      } catch (unlinkErr) {
+        // Ignore
+      }
+      let directFile: fileIo.File | null = null;
+      try {
+        directFile = fileIo.openSync(
+          filePath,
+          fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
+        );
+        fileIo.writeSync(directFile.fd, content);
+        return true;
+      } catch (directErr) {
+        hilog.warn(DOMAIN, TAG, `writeFileSafe failed for ${filePath}: ${JSON.stringify(directErr)}`);
+        return false;
+      } finally {
+        if (directFile) {
+          try {
+            fileIo.closeSync(directFile.fd);
+          } catch (closeErr2) {
+            // Ignore
+          }
         }
       }
     }
@@ -146,10 +183,14 @@ export class SnapshotHistoryService {
     const id = `snap_${nowMs}_${Math.floor(Math.random() * 1000)}`;
     const fileName = `${id}.json`;
 
+    const appVer = storage.getCurrentAppVersion();
     const archive: BackupArchive = stripDemo
-      ? buildCleanBackupArchive(settings, categories, tasks, records)
+      ? buildCleanBackupArchive(settings, categories, tasks, records, appVer)
       : {
         version: 2,
+        schemaVersion: CURRENT_DATA_SCHEMA_VERSION,
+        appVersionCode: appVer.versionCode,
+        appVersionName: appVer.versionName,
         exportedAt: now.toISOString(),
         settings: cloneSettings(settings),
         categories: cloneCategories(categories),
@@ -205,6 +246,72 @@ export class SnapshotHistoryService {
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `parse snapshot failed for ${fileName}: ${JSON.stringify(err)}`);
       return null;
+    }
+  }
+
+  rebuildIndexIfMissing(storage: StorageService): number {
+    const existing = storage.loadSnapshotIndex();
+    if (existing.length > 0) {
+      return 0;
+    }
+    const dir = this.getHistoryDir();
+    if (!dir) {
+      return 0;
+    }
+    try {
+      if (!fileIo.accessSync(dir)) {
+        return 0;
+      }
+      const entries: string[] = fileIo.listFileSync(dir);
+      const jsonFiles = entries.filter((name: string) => name.endsWith('.json') && !name.endsWith('.tmp'));
+      if (jsonFiles.length === 0) {
+        return 0;
+      }
+      const rebuilt: SnapshotEntryMeta[] = [];
+      for (let i = 0; i < jsonFiles.length; i++) {
+        const fileName = jsonFiles[i];
+        const rawText = this.readFileSafe(`${dir}/${fileName}`);
+        if (!rawText) {
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(rawText) as Partial<BackupArchive>;
+          if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.records)) {
+            continue;
+          }
+          let createdAt = Date.now();
+          if (typeof parsed.exportedAt === 'string' && parsed.exportedAt.length > 0) {
+            const parsedTime = Date.parse(parsed.exportedAt);
+            if (!isNaN(parsedTime) && parsedTime > 0) {
+              createdAt = parsedTime;
+            }
+          }
+          const d = new Date(createdAt);
+          const id = fileName.endsWith('.json') ? fileName.substring(0, fileName.length - 5) : fileName;
+          rebuilt.push({
+            id: id,
+            fileName: fileName,
+            dateKey: formatDateKey(d),
+            createdAt: createdAt,
+            timeLabel: formatTimeHMS(createdAt),
+            trigger: SNAPSHOT_TRIGGER_AUTO,
+            categoryCount: Array.isArray(parsed.categories) ? parsed.categories.length : 5,
+            taskCount: parsed.tasks.length,
+            recordCount: parsed.records.length
+          });
+        } catch (parseErr) {
+          // Skip malformed snapshot file
+        }
+      }
+      if (rebuilt.length > 0) {
+        rebuilt.sort((a: SnapshotEntryMeta, b: SnapshotEntryMeta) => b.createdAt - a.createdAt);
+        storage.saveSnapshotIndex(rebuilt);
+        hilog.info(DOMAIN, TAG, `Rebuilt snapshot index from disk: ${rebuilt.length} entries`);
+      }
+      return rebuilt.length;
+    } catch (err) {
+      hilog.debug(DOMAIN, TAG, `rebuildIndexIfMissing skipped: ${JSON.stringify(err)}`);
+      return 0;
     }
   }
 

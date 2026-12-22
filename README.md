@@ -29,6 +29,7 @@
 6. **升级版统计洞察与本地数据备份恢复**
    - 提供每日目标进度环、今日/累计概览、连续专注天数（Streak）、可切换 **近 7 日 / 近 30 日** 柱状趋势图、**近 12 周（84 天）专注热力图**、**专注质量与中断分析**、领域分布与带复盘标签的历史时间线。
    - 接入 `@kit.CoreFileKit` 系统文件选择器，支持完整本地数据 **JSON 一键导出与导入恢复**、带 UTF-8 BOM 的 **CSV 专注历史表格导出**，以及 **本地定时自动快照（每天 / 每 3 天，循环留存最近 7 份，支持一键回滚历史版本）**。
+   - 内置 **版本更新零数据丢失防护体系**：自动追踪应用 `versionCode` 与数据 Schema 版本号（当前 v4），覆盖升级前自动留存受保护的「升级前快照」；核心数据采用 `Preferences` + 原子替换磁盘镜像（`files/backup_snapshot/pomodoro_primary_mirror.json`）双写兜底，并具备逐条容错解析与损坏无损自愈恢复能力。
 
 7. **鸿蒙原生特色能力**
    - **原生整机云备份 & 手机克隆（`@kit.CoreFileKit` `BackupExtensionAbility`）**：注册 `PomodoroBackupAbility` 与 `backup_config.json`（仅纳入 `el2` 合法路径），实现 `onBackup/onBackupEx`、`onRestore/onRestoreEx` 与 `onProcess`，自动导出无演示数据的便携快照，并在新机恢复时智能合并任务/分类/专注记录、清理旧设备桌面卡片 ID 与过时计时状态。
@@ -38,6 +39,22 @@
    - **后台代理提醒（`@kit.BackgroundTasksKit`）**：通过 `reminderAgentManager` 注册系统级倒计时代理提醒，应用退至后台仍能准时触发通知。
    - **状态栏实况窗（`@kit.LiveViewKit`）**：完整接入 `TIMER` 场景实况窗、`TimerCapsule` 状态栏倒计时胶囊及进度扩展区。
    - **深浅色自动适配与全屏沉浸布局**：内置 `base` + `dark` 双套语义化颜色资源，监听 `onConfigurationUpdate` 动态切换状态栏反色。
+
+## 版本更新零数据丢失机制与发版规范
+
+应用在代码层与系统层共同保障版本升级不丢用户数据：
+
+1. **应用内五重防护机制**
+   - **Schema & 版本号自动迁移**：启动时对比持久化 `data_schema_version` 与当前 `versionCode`，兼容读取历史老版本 Key（如 `timer_settings_v1/v2`、`timer_state_v1`、`demo_seeded_v1`）并幂等规范化写回最新稳定 Key；遇到调试降级时自动启用只读保护，避免旧版覆盖新版字段。
+   - **升级前自动保护快照**：检测到版本更新或数据架构升级时，在执行迁移写回之前自动生成一份受保护的「升级前快照」（最多额外保留 2 份，不被日常自动快照挤掉），随时可在「设置 -> 本地定时快照与回滚」中一键恢复。
+   - **原子双写镜像兜底**：所有设置、任务分类、任务清单与专注记录除存入 `Preferences` 外，同步通过「写 `.tmp` 临时文件 -> `fsyncSync` -> `renameSync` 原子替换」双写至 `files/backup_snapshot/pomodoro_primary_mirror.json`（同时位于 `backup_config.json` 的 `el2` 云备份白名单中）。
+   - **逐项容错解析与损坏自愈**：单条旧数据异常仅自动修复该字段或跳过单条坏记录，绝不因一条数据异常清空整份列表；若 `Preferences` 意外损坏或空白，启动时自动按「双写主镜像 -> 系统云备份快照 -> 磁盘历史快照」三级优先级无损自愈，并将原始坏串隔离存证。
+   - **主动清空一致性**：用户主动清空历史记录或删除全部任务时，同步更新磁盘主镜像，避免下次启动被误还原。
+
+2. **鸿蒙发版打包 3 条必须遵守的规则**
+   - 保持 `AppScope/app.json5` 中的 `bundleName`（`com.purefocus.pomodoro`）始终不变；
+   - 每次发布新版本时严格递增 `versionCode`（如 `1000000 -> 1000100`）并更新 `versionName`；
+   - 升级包必须使用与线上旧版**同一套签名证书**进行签名，HarmonyOS 覆盖安装即可 100% 保留沙箱 `el2/preferences/` 与 `el2/files/` 下的全部用户数据。
 
 ## 在 DevEco Studio 中打开与运行
 

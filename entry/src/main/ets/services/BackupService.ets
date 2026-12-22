@@ -4,11 +4,13 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BackupArchive,
   CategoryMeta,
+  CURRENT_DATA_SCHEMA_VERSION,
   FocusRecord,
   FocusTask,
   getTodayDateKey,
   TimerSettings
 } from '../model/PomodoroModels';
+import BuildProfile from 'BuildProfile';
 import { buildRecordsCsv } from '../model/PomodoroAnalytics';
 
 const DOMAIN = 0x0001;
@@ -42,6 +44,9 @@ export class BackupService {
 
       const payload: BackupArchive = {
         version: 2,
+        schemaVersion: CURRENT_DATA_SCHEMA_VERSION,
+        appVersionCode: BuildProfile.VERSION_CODE,
+        appVersionName: BuildProfile.VERSION_NAME,
         exportedAt: new Date().toISOString(),
         settings: settings,
         categories: categories,

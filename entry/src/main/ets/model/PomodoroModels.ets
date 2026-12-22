@@ -28,6 +28,42 @@ export enum AutoSnapshotFrequency {
   EVERY_3_DAYS = 'every_3_days'
 }
 
+export const CURRENT_DATA_SCHEMA_VERSION: number = 4;
+export const SNAPSHOT_TRIGGER_AUTO: string = '自动快照';
+export const SNAPSHOT_TRIGGER_MANUAL: string = '手动快照';
+export const SNAPSHOT_TRIGGER_PRE_UPGRADE: string = '升级前快照';
+
+export interface AppVersionInfo {
+  versionCode: number;
+  versionName: string;
+}
+
+export interface UpgradeEvaluation {
+  needsMigration: boolean;
+  isAppUpgrade: boolean;
+  isSchemaUpgrade: boolean;
+  isFirstInstall: boolean;
+  isDowngrade: boolean;
+}
+
+export interface ResilientParseResult<T> {
+  items: T[];
+  corrupted: boolean;
+  droppedCount: number;
+  repairedCount: number;
+}
+
+export interface MigrationSummary {
+  upgraded: boolean;
+  fromSchemaVersion: number;
+  toSchemaVersion: number;
+  fromAppVersionCode: number;
+  toAppVersionCode: number;
+  recoveredFromMirror: boolean;
+  createdSafetySnapshot: boolean;
+  normalizedItems: number;
+}
+
 export interface SnapshotEntryMeta {
   id: string;
   fileName: string;
@@ -213,6 +249,9 @@ export interface WidgetPayload {
 
 export interface BackupArchive {
   version: number;
+  schemaVersion?: number;
+  appVersionCode?: number;
+  appVersionName?: string;
   exportedAt: string;
   settings: TimerSettings;
   categories?: CategoryMeta[];
