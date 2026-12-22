@@ -1,5 +1,6 @@
-# Obfuscation rules for PomodoroFocus
--enable-property-obfuscation
+# Obfuscation rules for PomodoroFocus (Release safe defaults)
+# Property & export obfuscation are intentionally omitted to keep JSON backup,
+# Preferences schema, FormBindingData widget payloads, and DistributedDataObject
+# field names 100% stable across releases.
 -enable-toplevel-obfuscation
 -enable-filename-obfuscation
--enable-export-obfuscation

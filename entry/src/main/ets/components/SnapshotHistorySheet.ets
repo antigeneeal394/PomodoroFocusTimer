@@ -178,7 +178,7 @@ export struct SnapshotHistorySheet {
             }
             .width('100%')
 
-            Text('开启后，每日首次打开应用或完成专注时会自动保存一份无演示数据的本地快照；版本升级前也会自动留存受保护的「升级前快照」，误删或升级异常时可随时一键回滚。')
+            Text('开启后，每日首次打开应用或完成专注时会自动保存一份本地快照；版本升级前也会自动留存受保护的「升级前快照」，误删或升级异常时可随时一键回滚。')
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
               .lineHeight(17)

@@ -61,9 +61,7 @@ import {
   resetDailyRepeatTasksForDate,
   sanitizeRestoredBackupArchive,
   shouldActivateDnd,
-  shouldCreateAutoSnapshot,
-  stripDemoRecords,
-  stripDemoTasks
+  shouldCreateAutoSnapshot
 } from '../model/PomodoroAnalytics';
 import { StorageService } from '../services/StorageService';
 import { AmbientAudioService } from '../services/AmbientAudioService';
@@ -124,8 +122,6 @@ export class StoreKeys {
   static readonly APP_VERSION_LABEL = 'pomo_app_version_label';
   static readonly SNAPSHOT_COUNT = 'pomo_snapshot_count';
   static readonly LAST_SNAPSHOT_TIME = 'pomo_last_snapshot_time';
-  static readonly IS_DEBUG_BUILD = 'pomo_is_debug_build';
-  static readonly HAS_DEMO_DATA = 'pomo_has_demo_data';
 }
 
 export class PomodoroController {
@@ -229,8 +225,6 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.APP_VERSION_LABEL, 'v1.0.0');
     AppStorage.setOrCreate<number>(StoreKeys.SNAPSHOT_COUNT, 0);
     AppStorage.setOrCreate<string>(StoreKeys.LAST_SNAPSHOT_TIME, '');
-    AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
-    AppStorage.setOrCreate<boolean>(StoreKeys.HAS_DEMO_DATA, false);
   }
 
   init(context: common.UIAbilityContext): void {
@@ -339,7 +333,6 @@ export class PomodoroController {
           this.storage.saveCategories(this.categories);
           this.storage.saveTasks(this.tasks);
           this.storage.saveRecords(this.records);
-          this.storage.markDemoSeeded();
           this.snapshotHistory.rebuildIndexIfMissing(this.storage);
           recoveredFromMirror = true;
         } else {
@@ -368,10 +361,8 @@ export class PomodoroController {
       }
     }
 
-    const realTasks = stripDemoTasks(this.tasks);
-    const realRecords = stripDemoRecords(this.records);
     const hasCustomCategories = this.categories.length !== 5;
-    const hasExistingUserData = realTasks.length > 0 || realRecords.length > 0 || hasCustomCategories
+    const hasExistingUserData = this.tasks.length > 0 || this.records.length > 0 || hasCustomCategories
       || settingsRes.hasStoredValue || (!catRes.corrupted && catRes.items.length > 0) || recoveredFromMirror;
 
     const upgradeEval = evaluateUpgradeNeed(
@@ -396,7 +387,7 @@ export class PomodoroController {
     } else if (upgradeEval.needsMigration) {
       this.isDowngradeReadOnlyMode = false;
       // 1. Create a protected pre-upgrade safety snapshot BEFORE writing migrated schema
-      if (!isPreviewMode && (realTasks.length > 0 || realRecords.length > 0 || hasCustomCategories || settingsRes.hasStoredValue)) {
+      if (!isPreviewMode && (this.tasks.length > 0 || this.records.length > 0 || hasCustomCategories || settingsRes.hasStoredValue)) {
         this.snapshotHistory.createSnapshot(
           this.storage,
           this.settings,
@@ -404,8 +395,7 @@ export class PomodoroController {
           this.tasks,
           this.records,
           SNAPSHOT_TRIGGER_PRE_UPGRADE,
-          this.settings.autoSnapshotMaxKeep,
-          true
+          this.settings.autoSnapshotMaxKeep
         );
         createdSafetySnapshot = true;
       }
@@ -414,7 +404,6 @@ export class PomodoroController {
       this.storage.saveCategories(this.categories);
       this.storage.saveTasks(this.tasks);
       this.storage.saveRecords(this.records);
-      this.storage.markDemoSeeded();
 
       const now = new Date();
       const nowLabel = `${formatDateKey(now)} ${formatTimeHM(now.getTime())}`;
@@ -464,12 +453,6 @@ export class PomodoroController {
       createdSafetySnapshot: createdSafetySnapshot,
       normalizedItems: normalizedItems
     };
-
-    // Seed rich demonstration data in Debug builds ONLY on clean fresh installs (never after upgrade or mirror recovery)
-    if (this.storage.isDebugBuild() && !this.storage.hasSeededDemoBefore() && !hasExistingUserData
-      && this.tasks.length === 0 && this.records.length === 0) {
-      this.applyDemoSeedInternal(false);
-    }
 
     if (isPreviewMode) {
       return '';
@@ -562,67 +545,6 @@ export class PomodoroController {
         this.activeTaskId = firstOpen.id;
       }
     }
-  }
-
-  private applyDemoSeedInternal(showToast: boolean): void {
-    const demo = this.storage.loadDemoSeedFromRawfile();
-    if (!demo) {
-      return;
-    }
-    const existingRealTasks = stripDemoTasks(this.tasks);
-    const existingRealRecords = stripDemoRecords(this.records);
-    this.tasks = existingRealTasks.concat(demo.tasks);
-    this.records = existingRealRecords.concat(demo.records);
-    this.records.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
-    this.storage.saveTasks(this.tasks);
-    this.storage.saveRecords(this.records);
-    this.storage.markDemoSeeded();
-    this.ensureValidActiveTask();
-    this.pushReactiveState();
-    this.bumpDataVersion();
-    this.syncWidgetsNow();
-    if (showToast) {
-      this.showBanner('已载入多周演示数据（Release 打包时将自动删除）');
-    }
-  }
-
-  reloadDemoData(): void {
-    if (!this.storage.isDebugBuild()) {
-      return;
-    }
-    this.applyDemoSeedInternal(true);
-  }
-
-  clearDemoData(): void {
-    this.tasks = stripDemoTasks(this.tasks);
-    this.records = stripDemoRecords(this.records);
-    this.storage.saveTasks(this.tasks);
-    this.storage.saveRecords(this.records);
-    this.storage.markDemoSeeded();
-    this.syncPrimaryMirrorNow(false);
-    this.ensureValidActiveTask();
-    this.pushReactiveState();
-    this.bumpDataVersion();
-    this.syncWidgetsNow();
-    this.showBanner('演示数据已清除');
-  }
-
-  hasDemoData(): boolean {
-    for (let i = 0; i < this.tasks.length; i++) {
-      if (this.tasks[i].isDemo) {
-        return true;
-      }
-    }
-    for (let i = 0; i < this.records.length; i++) {
-      if (this.records[i].isDemo) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  isDebugBuild(): boolean {
-    return this.storage.isDebugBuild();
   }
 
   attachWindow(win: window.Window): void {
@@ -933,8 +855,7 @@ export class PomodoroController {
           isCompleted: t.isCompleted,
           createdAt: t.createdAt,
           isDailyRepeat: t.isDailyRepeat,
-          lastResetDateKey: t.lastResetDateKey,
-          isDemo: t.isDemo
+          lastResetDateKey: t.lastResetDateKey
         });
       } else {
         updatedTasks.push(t);
@@ -1370,8 +1291,7 @@ export class PomodoroController {
       dateKey: formatDateKey(new Date(finishedAtMs)),
       moodTag: FocusMoodTag.NONE,
       reflectionNote: '',
-      interruptions: interruptions,
-      isDemo: false
+      interruptions: interruptions
     };
     this.records.unshift(record);
     this.storage.saveRecords(this.records);
@@ -1391,8 +1311,7 @@ export class PomodoroController {
             isCompleted: t.isCompleted,
             createdAt: t.createdAt,
             isDailyRepeat: t.isDailyRepeat,
-            lastResetDateKey: t.lastResetDateKey,
-            isDemo: t.isDemo
+            lastResetDateKey: t.lastResetDateKey
           });
         } else {
           updatedTasks.push(t);
@@ -1436,8 +1355,7 @@ export class PomodoroController {
           dateKey: r.dateKey,
           moodTag: moodTag,
           reflectionNote: trimmed,
-          interruptions: r.interruptions,
-          isDemo: r.isDemo
+          interruptions: r.interruptions
         });
       } else {
         updated.push(r);
@@ -1804,7 +1722,7 @@ export class PomodoroController {
       this.showBanner(res.message);
       return;
     }
-    const sanitized = sanitizeRestoredBackupArchive(res.archive, this.settings, this.categories, false);
+    const sanitized = sanitizeRestoredBackupArchive(res.archive, this.settings, this.categories);
     if (!sanitized) {
       this.showBanner('所选文件不是有效的番茄专注备份文件');
       return;
@@ -1857,11 +1775,9 @@ export class PomodoroController {
     if (!shouldCreateAutoSnapshot(freq, existing, new Date())) {
       return false;
     }
-    // Avoid noisy empty auto-snapshots on fresh installs before any real user data exists
-    const realTasks = stripDemoTasks(this.tasks);
-    const realRecords = stripDemoRecords(this.records);
-    const hasRealContent = realTasks.length > 0 || realRecords.length > 0 || this.categories.length !== 5;
-    if (!hasRealContent) {
+    // Avoid noisy empty auto-snapshots on fresh installs before any user data exists
+    const hasUserContent = this.tasks.length > 0 || this.records.length > 0 || this.categories.length !== 5;
+    if (!hasUserContent) {
       return false;
     }
     this.snapshotHistory.createSnapshot(
@@ -1871,8 +1787,7 @@ export class PomodoroController {
       this.tasks,
       this.records,
       SNAPSHOT_TRIGGER_AUTO,
-      this.settings.autoSnapshotMaxKeep,
-      true
+      this.settings.autoSnapshotMaxKeep
     );
     this.pushSnapshotReactiveMeta();
     this.bumpDataVersion();
@@ -1887,8 +1802,7 @@ export class PomodoroController {
       this.tasks,
       this.records,
       SNAPSHOT_TRIGGER_MANUAL,
-      this.settings.autoSnapshotMaxKeep,
-      false
+      this.settings.autoSnapshotMaxKeep
     );
     this.haptic.tapLight();
     this.pushSnapshotReactiveMeta();
@@ -1922,7 +1836,7 @@ export class PomodoroController {
       this.showBanner('快照文件已损坏或不可读');
       return false;
     }
-    const sanitized = sanitizeRestoredBackupArchive(rawArchive, this.settings, this.categories, false);
+    const sanitized = sanitizeRestoredBackupArchive(rawArchive, this.settings, this.categories);
     if (!sanitized) {
       this.showBanner('快照内容格式校验失败');
       return false;
@@ -2008,8 +1922,7 @@ export class PomodoroController {
       isCompleted: false,
       createdAt: Date.now(),
       isDailyRepeat: isDailyRepeat,
-      lastResetDateKey: getTodayDateKey(),
-      isDemo: false
+      lastResetDateKey: getTodayDateKey()
     };
     this.tasks.unshift(task);
     if (!this.activeTaskId) {
@@ -2050,8 +1963,7 @@ export class PomodoroController {
           isCompleted: t.isCompleted,
           createdAt: t.createdAt,
           isDailyRepeat: isDailyRepeat,
-          lastResetDateKey: t.lastResetDateKey || getTodayDateKey(),
-          isDemo: false
+          lastResetDateKey: t.lastResetDateKey || getTodayDateKey()
         });
       } else {
         updated.push(t);
@@ -2080,8 +1992,7 @@ export class PomodoroController {
           isCompleted: !t.isCompleted,
           createdAt: t.createdAt,
           isDailyRepeat: t.isDailyRepeat,
-          lastResetDateKey: t.lastResetDateKey,
-          isDemo: t.isDemo
+          lastResetDateKey: t.lastResetDateKey
         });
       } else {
         updated.push(t);
@@ -2332,8 +2243,6 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.DATA_PROTECTION_INFO, this.buildDataProtectionStatusText());
     AppStorage.setOrCreate<string>(StoreKeys.APP_VERSION_LABEL, `v${this.storage.getCurrentAppVersion().versionName}`);
     this.pushSnapshotReactiveMeta();
-    AppStorage.setOrCreate<boolean>(StoreKeys.IS_DEBUG_BUILD, this.storage.isDebugBuild());
-    AppStorage.setOrCreate<boolean>(StoreKeys.HAS_DEMO_DATA, this.hasDemoData());
   }
 
   private bumpDataVersion(): void {

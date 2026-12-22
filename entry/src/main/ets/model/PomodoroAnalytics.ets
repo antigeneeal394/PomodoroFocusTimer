@@ -135,8 +135,7 @@ export function resetDailyRepeatTasksForDate(tasks: FocusTask[], todayKey: strin
         isCompleted: false,
         createdAt: t.createdAt,
         isDailyRepeat: true,
-        lastResetDateKey: todayKey,
-        isDemo: t.isDemo
+        lastResetDateKey: todayKey
       });
     } else {
       result.push(t);
@@ -205,14 +204,6 @@ export function groupTasksByCategory(
     });
   }
   return groups;
-}
-
-export function stripDemoTasks(tasks: FocusTask[]): FocusTask[] {
-  return tasks.filter((t: FocusTask) => t.isDemo !== true);
-}
-
-export function stripDemoRecords(records: FocusRecord[]): FocusRecord[] {
-  return records.filter((r: FocusRecord) => r.isDemo !== true);
 }
 
 export function computeTodaySummary(records: FocusRecord[], todayKey: string): TodaySummary {
@@ -461,16 +452,15 @@ export function buildCleanBackupArchive(
     exportedAt: new Date().toISOString(),
     settings: cloneSettings(settings),
     categories: cloneCategories(categories),
-    tasks: stripDemoTasks(tasks),
-    records: stripDemoRecords(records)
+    tasks: tasks.slice(),
+    records: records.slice()
   };
 }
 
 export function sanitizeRestoredBackupArchive(
   parsed: Partial<BackupArchive>,
   fallbackSettings: TimerSettings,
-  fallbackCategories: CategoryMeta[],
-  stripDemo: boolean = true
+  fallbackCategories: CategoryMeta[]
 ): SanitizedBackupData | null {
   if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.records)) {
     return null;
@@ -506,7 +496,7 @@ export function sanitizeRestoredBackupArchive(
   const seenTaskIds: Set<string> = new Set();
   for (let i = 0; i < parsed.tasks.length; i++) {
     const t = parsed.tasks[i];
-    if (!t || (stripDemo && t.isDemo === true)) {
+    if (!t) {
       continue;
     }
     const tid = typeof t.id === 'string' && t.id.trim().length > 0 ? t.id.trim() : `task_restore_${i}`;
@@ -526,8 +516,7 @@ export function sanitizeRestoredBackupArchive(
       isCompleted: t.isCompleted === true,
       createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now(),
       isDailyRepeat: t.isDailyRepeat === true,
-      lastResetDateKey: typeof t.lastResetDateKey === 'string' ? t.lastResetDateKey : undefined,
-      isDemo: false
+      lastResetDateKey: typeof t.lastResetDateKey === 'string' ? t.lastResetDateKey : undefined
     });
   }
 
@@ -535,7 +524,7 @@ export function sanitizeRestoredBackupArchive(
   const seenRecIds: Set<string> = new Set();
   for (let i = 0; i < parsed.records.length; i++) {
     const r = parsed.records[i];
-    if (!r || (stripDemo && r.isDemo === true)) {
+    if (!r) {
       continue;
     }
     const rid = typeof r.id === 'string' && r.id.trim().length > 0 ? r.id.trim() : `rec_restore_${i}`;
@@ -554,8 +543,7 @@ export function sanitizeRestoredBackupArchive(
       dateKey: typeof r.dateKey === 'string' && r.dateKey.length >= 8 ? r.dateKey : formatDateKey(new Date(completedAt)),
       moodTag: normalizeMoodTag(r.moodTag),
       reflectionNote: typeof r.reflectionNote === 'string' ? r.reflectionNote : '',
-      interruptions: typeof r.interruptions === 'number' ? Math.max(0, Math.round(r.interruptions)) : 0,
-      isDemo: false
+      interruptions: typeof r.interruptions === 'number' ? Math.max(0, Math.round(r.interruptions)) : 0
     });
   }
   restoredRecords.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
@@ -587,17 +575,16 @@ export function mergeRestoredBackupData(
     }
   }
 
-  // Tasks: keep restored tasks, preserve non-demo local tasks with distinct IDs
+  // Tasks: keep restored tasks, preserve local tasks with distinct IDs
   const mergedTasks: FocusTask[] = restored.tasks.slice();
   const taskIdSet: Set<string> = new Set();
   for (let i = 0; i < mergedTasks.length; i++) {
     taskIdSet.add(mergedTasks[i].id);
   }
-  const cleanLocalTasks = stripDemoTasks(existingTasks);
-  for (let i = 0; i < cleanLocalTasks.length; i++) {
-    if (!taskIdSet.has(cleanLocalTasks[i].id)) {
-      taskIdSet.add(cleanLocalTasks[i].id);
-      mergedTasks.push(cleanLocalTasks[i]);
+  for (let i = 0; i < existingTasks.length; i++) {
+    if (!taskIdSet.has(existingTasks[i].id)) {
+      taskIdSet.add(existingTasks[i].id);
+      mergedTasks.push(existingTasks[i]);
     }
   }
 
@@ -607,11 +594,10 @@ export function mergeRestoredBackupData(
   for (let i = 0; i < mergedRecords.length; i++) {
     recIdSet.add(mergedRecords[i].id);
   }
-  const cleanLocalRecords = stripDemoRecords(existingRecords);
-  for (let i = 0; i < cleanLocalRecords.length; i++) {
-    if (!recIdSet.has(cleanLocalRecords[i].id)) {
-      recIdSet.add(cleanLocalRecords[i].id);
-      mergedRecords.push(cleanLocalRecords[i]);
+  for (let i = 0; i < existingRecords.length; i++) {
+    if (!recIdSet.has(existingRecords[i].id)) {
+      recIdSet.add(existingRecords[i].id);
+      mergedRecords.push(existingRecords[i]);
     }
   }
   mergedRecords.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
@@ -890,8 +876,7 @@ export function resilientParseTasks(
         isCompleted: t.isCompleted === true,
         createdAt: createdAt,
         isDailyRepeat: t.isDailyRepeat === true,
-        lastResetDateKey: typeof t.lastResetDateKey === 'string' ? t.lastResetDateKey : undefined,
-        isDemo: t.isDemo === true
+        lastResetDateKey: typeof t.lastResetDateKey === 'string' ? t.lastResetDateKey : undefined
       });
     }
 
@@ -978,8 +963,7 @@ export function resilientParseRecords(
         dateKey: dateKey,
         moodTag: normalizeMoodTag(r.moodTag),
         reflectionNote: typeof r.reflectionNote === 'string' ? r.reflectionNote : '',
-        interruptions: interruptions,
-        isDemo: r.isDemo === true
+        interruptions: interruptions
       });
     }
 

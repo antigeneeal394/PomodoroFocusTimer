@@ -147,7 +147,6 @@ export interface FocusTask {
   createdAt: number;
   isDailyRepeat?: boolean;
   lastResetDateKey?: string;
-  isDemo?: boolean;
 }
 
 export interface FocusRecord {
@@ -161,7 +160,6 @@ export interface FocusRecord {
   moodTag?: FocusMoodTag;
   reflectionNote?: string;
   interruptions?: number;
-  isDemo?: boolean;
 }
 
 export interface PersistedTimerState {
@@ -255,41 +253,6 @@ export interface BackupArchive {
   exportedAt: string;
   settings: TimerSettings;
   categories?: CategoryMeta[];
-  tasks: FocusTask[];
-  records: FocusRecord[];
-}
-
-export interface DemoTaskSeed {
-  id: string;
-  title: string;
-  note: string;
-  category: string;
-  estimatedPomodoros: number;
-  completedPomodoros: number;
-  isCompleted: boolean;
-  hoursAgo: number;
-  isDailyRepeat?: boolean;
-}
-
-export interface DemoRecordSeed {
-  id: string;
-  taskId: string;
-  taskTitle: string;
-  category: string;
-  durationMinutes: number;
-  daysAgo: number;
-  hour: number;
-  minute: number;
-  moodTag?: string;
-  interruptions?: number;
-}
-
-export interface DemoSeedPayload {
-  tasks: DemoTaskSeed[];
-  records: DemoRecordSeed[];
-}
-
-export interface MaterializedDemoData {
   tasks: FocusTask[];
   records: FocusRecord[];
 }
@@ -763,49 +726,4 @@ export function formatTimeHMS(timestampMs: number): string {
   const mStr = m < 10 ? `0${m}` : `${m}`;
   const sStr = s < 10 ? `0${s}` : `${s}`;
   return `${hStr}:${mStr}:${sStr}`;
-}
-
-export function materializeDemoSeed(seed: DemoSeedPayload, nowDate: Date): MaterializedDemoData {
-  const nowMs = nowDate.getTime();
-  const todayKey = formatDateKey(nowDate);
-  const tasks: FocusTask[] = [];
-  for (let i = 0; i < seed.tasks.length; i++) {
-    const item = seed.tasks[i];
-    tasks.push({
-      id: item.id,
-      title: item.title,
-      note: item.note,
-      category: normalizeCategory(item.category),
-      estimatedPomodoros: item.estimatedPomodoros,
-      completedPomodoros: item.completedPomodoros,
-      isCompleted: item.isCompleted,
-      createdAt: Math.round(nowMs - item.hoursAgo * 3600000),
-      isDailyRepeat: item.isDailyRepeat === true,
-      lastResetDateKey: todayKey,
-      isDemo: true
-    });
-  }
-
-  const records: FocusRecord[] = [];
-  for (let i = 0; i < seed.records.length; i++) {
-    const rec = seed.records[i];
-    const d = new Date(nowDate.getTime());
-    d.setDate(d.getDate() - rec.daysAgo);
-    d.setHours(rec.hour, rec.minute, 0, 0);
-    records.push({
-      id: rec.id,
-      taskId: rec.taskId,
-      taskTitle: rec.taskTitle,
-      category: normalizeCategory(rec.category),
-      durationMinutes: rec.durationMinutes,
-      completedAt: d.getTime(),
-      dateKey: formatDateKey(d),
-      moodTag: normalizeMoodTag(rec.moodTag),
-      interruptions: typeof rec.interruptions === 'number' ? rec.interruptions : 0,
-      isDemo: true
-    });
-  }
-
-  records.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
-  return { tasks, records };
 }

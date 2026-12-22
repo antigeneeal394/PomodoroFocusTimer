@@ -4,9 +4,6 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BackupArchive,
   CategoryMeta,
-  cloneCategories,
-  cloneSettings,
-  CURRENT_DATA_SCHEMA_VERSION,
   FocusRecord,
   FocusTask,
   formatDateKey,
@@ -68,8 +65,7 @@ export class SnapshotHistoryService {
     tasks: FocusTask[],
     records: FocusRecord[],
     trigger: string,
-    maxKeep: number,
-    stripDemo: boolean
+    maxKeep: number
   ): SnapshotEntryMeta {
     const now = new Date();
     const nowMs = now.getTime();
@@ -79,19 +75,7 @@ export class SnapshotHistoryService {
     const fileName = `${id}.json`;
 
     const appVer = storage.getCurrentAppVersion();
-    const archive: BackupArchive = stripDemo
-      ? buildCleanBackupArchive(settings, categories, tasks, records, appVer)
-      : {
-        version: 2,
-        schemaVersion: CURRENT_DATA_SCHEMA_VERSION,
-        appVersionCode: appVer.versionCode,
-        appVersionName: appVer.versionName,
-        exportedAt: now.toISOString(),
-        settings: cloneSettings(settings),
-        categories: cloneCategories(categories),
-        tasks: tasks.slice(),
-        records: records.slice()
-      };
+    const archive: BackupArchive = buildCleanBackupArchive(settings, categories, tasks, records, appVer);
 
     const jsonText = JSON.stringify(archive);
     this.memoryPayloads.set(fileName, jsonText);

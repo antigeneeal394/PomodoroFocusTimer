@@ -10,9 +10,7 @@ import {
 import {
   buildCleanBackupArchive,
   mergeRestoredBackupData,
-  sanitizeRestoredBackupArchive,
-  stripDemoRecords,
-  stripDemoTasks
+  sanitizeRestoredBackupArchive
 } from '../model/PomodoroAnalytics';
 import { StorageService } from '../services/StorageService';
 import {
@@ -112,7 +110,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     const records = storage.loadRecords();
     this.progressPercent = 45;
 
-    // Build clean, demo-free portable JSON snapshot for Phone Clone & Cloud Backup
+    // Build portable JSON snapshot for Phone Clone & Cloud Backup
     const archive = buildCleanBackupArchive(settings, categories, tasks, records, storage.getCurrentAppVersion());
     const snapshotDir = this.getPrimarySnapshotDir();
     ensureDirectorySafe(snapshotDir);
@@ -198,8 +196,8 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
 
     const localSettings = storage.loadSettings();
     const localCategories = storage.loadCategories();
-    const localTasks = stripDemoTasks(storage.loadTasks());
-    const localRecords = stripDemoRecords(storage.loadRecords());
+    const localTasks = storage.loadTasks();
+    const localRecords = storage.loadRecords();
     this.progressPercent = 40;
 
     const snapshotPath = this.resolveRestoredSnapshotPath();
@@ -227,7 +225,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
         }
       }
     } else {
-      // Fallback: system restored Preferences directly — still normalize & strip demo data
+      // Fallback: system restored Preferences directly — normalize and persist
       storage.saveSettings(localSettings);
       storage.saveCategories(localCategories);
       storage.saveTasks(localTasks);
@@ -238,8 +236,8 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     // Sync primary dual-write mirror & version tracking after OS restore
     const finalSettings = storage.loadSettings();
     const finalCategories = storage.loadCategories();
-    const finalTasks = stripDemoTasks(storage.loadTasks());
-    const finalRecords = stripDemoRecords(storage.loadRecords());
+    const finalTasks = storage.loadTasks();
+    const finalRecords = storage.loadRecords();
     const appVer = storage.getCurrentAppVersion();
     const nowLabel = this.formatNowLabel();
     storage.writePrimaryMirror(finalSettings, finalCategories, finalTasks, finalRecords, true);
@@ -251,7 +249,6 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     // Sanitize device-specific state: clear old phone's desktop widget formIds & active timer timestamps
     storage.clearFormIds();
     storage.clearTimerState();
-    storage.markDemoSeeded();
     storage.saveCloudRestoreAt(nowLabel);
     await storage.flushNow();
     this.progressPercent = 100;

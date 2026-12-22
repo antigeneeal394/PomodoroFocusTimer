@@ -1,7 +1,6 @@
 import { preferences } from '@kit.ArkData';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import BuildProfile from 'BuildProfile';
 import {
@@ -14,13 +13,10 @@ import {
   clonePresets,
   createDefaultCategories,
   createDefaultSettings,
-  DemoSeedPayload,
   FocusRecord,
   FocusTask,
   LandscapeClockMode,
   LandscapeClockStyle,
-  MaterializedDemoData,
-  materializeDemoSeed,
   normalizeAutoSnapshotFrequency,
   normalizeClockStyle,
   normalizePhase,
@@ -39,9 +35,7 @@ import {
   resilientParseRecords,
   resilientParseTasks,
   SanitizedBackupData,
-  sanitizeRestoredBackupArchive,
-  stripDemoRecords,
-  stripDemoTasks
+  sanitizeRestoredBackupArchive
 } from '../model/PomodoroAnalytics';
 import {
   ensureDirectorySafe,
@@ -63,8 +57,6 @@ const KEY_TIMER_STATE = 'timer_state_v2';
 const KEY_TIMER_STATE_LEGACY_V1 = 'timer_state_v1';
 const KEY_FORM_IDS = 'widget_form_ids_v1';
 const KEY_WIDGET_PAYLOAD = 'widget_payload_v1';
-const KEY_DEMO_SEEDED = 'demo_seeded_v2';
-const KEY_DEMO_SEEDED_LEGACY_V1 = 'demo_seeded_v1';
 const KEY_CLOUD_BACKUP_AT = 'cloud_backup_last_at_v1';
 const KEY_CLOUD_RESTORE_AT = 'cloud_restore_last_at_v1';
 const KEY_SNAPSHOT_INDEX = 'auto_snapshot_index_v1';
@@ -158,10 +150,6 @@ export class StorageService {
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `flushNow failed: ${JSON.stringify(err)}`);
     }
-  }
-
-  isDebugBuild(): boolean {
-    return BuildProfile.DEBUG;
   }
 
   getCurrentAppVersion(): AppVersionInfo {
@@ -407,33 +395,6 @@ export class StorageService {
     this.writeString(KEY_SETTINGS, JSON.stringify(settings));
   }
 
-  loadDemoSeedFromRawfile(): MaterializedDemoData | null {
-    if (!BuildProfile.DEBUG) {
-      return null;
-    }
-    try {
-      if (this.context) {
-        const bytes: Uint8Array = this.context.resourceManager.getRawFileContentSync('demo_seed.json');
-        const decoder = util.TextDecoder.create('utf-8');
-        const jsonText = decoder.decodeToString(bytes);
-        const parsed = JSON.parse(jsonText) as DemoSeedPayload;
-        return materializeDemoSeed(parsed, new Date());
-      }
-    } catch (err) {
-      hilog.debug(DOMAIN, TAG, `demo_seed.json unavailable in rawfile: ${JSON.stringify(err)}`);
-    }
-    return null;
-  }
-
-  hasSeededDemoBefore(): boolean {
-    return this.readString(KEY_DEMO_SEEDED, '') === '1'
-      || this.readString(KEY_DEMO_SEEDED_LEGACY_V1, '') === '1';
-  }
-
-  markDemoSeeded(): void {
-    this.writeString(KEY_DEMO_SEEDED, '1');
-  }
-
   loadTasksDetailed(categories: CategoryMeta[]): ResilientParseResult<FocusTask> {
     const raw = this.readString(KEY_TASKS, '');
     if (!raw) {
@@ -444,18 +405,6 @@ export class StorageService {
       hilog.warn(DOMAIN, TAG, 'tasks storage corrupted; preserving raw string in quarantine');
       this.quarantineCorruptedRaw('tasks', raw);
       return res;
-    }
-    if (!BuildProfile.DEBUG) {
-      const cleaned = stripDemoTasks(res.items);
-      if (cleaned.length !== res.items.length) {
-        this.saveTasks(cleaned);
-        return {
-          items: cleaned,
-          corrupted: false,
-          droppedCount: res.droppedCount,
-          repairedCount: res.repairedCount
-        };
-      }
     }
     return res;
   }
@@ -503,18 +452,6 @@ export class StorageService {
       hilog.warn(DOMAIN, TAG, 'records storage corrupted; preserving raw string in quarantine');
       this.quarantineCorruptedRaw('records', raw);
       return res;
-    }
-    if (!BuildProfile.DEBUG) {
-      const cleaned = stripDemoRecords(res.items);
-      if (cleaned.length !== res.items.length) {
-        this.saveRecords(cleaned);
-        return {
-          items: cleaned,
-          corrupted: false,
-          droppedCount: res.droppedCount,
-          repairedCount: res.repairedCount
-        };
-      }
     }
     return res;
   }
@@ -606,8 +543,7 @@ export class StorageService {
       const sanitized = sanitizeRestoredBackupArchive(
         parsed,
         fallbackSettings,
-        fallbackCategories,
-        !BuildProfile.DEBUG
+        fallbackCategories
       );
       if (!sanitized) {
         return null;

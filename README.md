@@ -22,9 +22,8 @@
    - 专注结束自动弹出 1 秒轻复盘半模态（支持「心流满满 / 平稳专注 / 略有分心」标签与一句话复盘备注），沉淀为可视化专注质量洞察。
 
 5. **任务分类分组、关键词搜索与每日重复任务**
-   - 任务清单支持关键词即时搜索、按类型筛选（全部 / 工作 / 学习 / 阅读 / 创作 / 运动）与分组展示，支持新建/编辑/左滑删除与一键绑定开始专注。
+   - 任务清单支持关键词即时搜索、自定义分类完整增删改查（CRUD）与分组展示，支持新建/编辑/左滑删除与一键绑定开始专注。
    - 支持「每日重复任务」（跨零点自动重置打卡状态与番茄进度），适合背单词、晨读、运动等每日习惯养成。
-   - Debug 调试/预览版自动内置多周演示数据（`demo_seed.json`），方便直接查看每日重复任务、30 日趋势、12 周热力图与质量分析；在执行 Release 正式打包时，通过 `entry/hvigorfile.ts` 插件与 `BuildProfile.DEBUG` 双重机制自动剔除演示资源并清除演示数据。
 
 6. **升级版统计洞察与本地数据备份恢复**
    - 提供每日目标进度环、今日/累计概览、连续专注天数（Streak）、可切换 **近 7 日 / 近 30 日** 柱状趋势图、**近 12 周（84 天）专注热力图**、**专注质量与中断分析**、领域分布与带复盘标签的历史时间线。
@@ -32,7 +31,7 @@
    - 内置 **版本更新零数据丢失防护体系**：自动追踪应用 `versionCode` 与数据 Schema 版本号（当前 v4），覆盖升级前自动留存受保护的「升级前快照」；核心数据采用 `Preferences` + 原子替换磁盘镜像（`files/backup_snapshot/pomodoro_primary_mirror.json`）双写兜底，并具备逐条容错解析与损坏无损自愈恢复能力。
 
 7. **鸿蒙原生特色能力**
-   - **原生整机云备份 & 手机克隆（`@kit.CoreFileKit` `BackupExtensionAbility`）**：注册 `PomodoroBackupAbility` 与 `backup_config.json`（仅纳入 `el2` 合法路径），实现 `onBackup/onBackupEx`、`onRestore/onRestoreEx` 与 `onProcess`，自动导出无演示数据的便携快照，并在新机恢复时智能合并任务/分类/专注记录、清理旧设备桌面卡片 ID 与过时计时状态。
+   - **原生整机云备份 & 手机克隆（`@kit.CoreFileKit` `BackupExtensionAbility`）**：注册 `PomodoroBackupAbility` 与 `backup_config.json`（仅纳入 `el2` 合法路径），实现 `onBackup/onBackupEx`、`onRestore/onRestoreEx` 与 `onProcess`，自动导出便携快照，并在新机恢复时智能合并任务/分类/专注记录、清理旧设备桌面卡片 ID 与过时计时状态。
    - **翻转手机自动专注（`@kit.SensorServiceKit`）**：扣放桌面经防抖确认自动开始专注，拿起手机自动暂停。
    - **跨设备分布式同步（`@kit.ArkData` `distributedDataObject`）**：同华为账号鸿蒙设备间实时同步当前专注计时与任务状态。
    - **桌面万能卡片（`@kit.FormKit`）**：支持 `2×2` 与 `2×4` 动态卡片，展示实时进度、绑定任务与今日番茄数，支持一键拉起并开启专注及手动刷新。
@@ -45,7 +44,7 @@
 应用在代码层与系统层共同保障版本升级不丢用户数据：
 
 1. **应用内五重防护机制**
-   - **Schema & 版本号自动迁移**：启动时对比持久化 `data_schema_version` 与当前 `versionCode`，兼容读取历史老版本 Key（如 `timer_settings_v1/v2`、`timer_state_v1`、`demo_seeded_v1`）并幂等规范化写回最新稳定 Key；遇到调试降级时自动启用只读保护，避免旧版覆盖新版字段。
+   - **Schema & 版本号自动迁移**：启动时对比持久化 `data_schema_version` 与当前 `versionCode`，兼容读取历史老版本 Key（如 `timer_settings_v1/v2`、`timer_state_v1`）并幂等规范化写回最新稳定 Key；遇到调试降级时自动启用只读保护，避免旧版覆盖新版字段。
    - **升级前自动保护快照**：检测到版本更新或数据架构升级时，在执行迁移写回之前自动生成一份受保护的「升级前快照」（最多额外保留 2 份，不被日常自动快照挤掉），随时可在「设置 -> 本地定时快照与回滚」中一键恢复。
    - **原子双写镜像兜底**：所有设置、任务分类、任务清单与专注记录除存入 `Preferences` 外，同步通过「写 `.tmp` 临时文件 -> `fsyncSync` -> `renameSync` 原子替换」双写至 `files/backup_snapshot/pomodoro_primary_mirror.json`（同时位于 `backup_config.json` 的 `el2` 云备份白名单中）。
    - **逐项容错解析与损坏自愈**：单条旧数据异常仅自动修复该字段或跳过单条坏记录，绝不因一条数据异常清空整份列表；若 `Preferences` 意外损坏或空白，启动时自动按「双写主镜像 -> 系统云备份快照 -> 磁盘历史快照」三级优先级无损自愈，并将原始坏串隔离存证。

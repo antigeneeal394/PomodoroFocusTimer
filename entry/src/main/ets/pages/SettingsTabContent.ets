@@ -34,8 +34,6 @@ export struct SettingsTabContent {
   @StorageProp(StoreKeys.APP_VERSION_LABEL) appVersionLabel: string = 'v1.0.0';
   @StorageProp(StoreKeys.SNAPSHOT_COUNT) snapshotCount: number = 0;
   @StorageProp(StoreKeys.LAST_SNAPSHOT_TIME) lastSnapshotTime: string = '';
-  @StorageProp(StoreKeys.IS_DEBUG_BUILD) isDebugBuild: boolean = false;
-  @StorageProp(StoreKeys.HAS_DEMO_DATA) hasDemoData: boolean = false;
 
   @State showSnapshotSheet: boolean = false;
 
@@ -830,63 +828,6 @@ export struct SettingsTabContent {
         .backgroundColor($r('app.color.surface_card'))
         .backgroundBlurStyle(BlurStyle.Thin)
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
-
-        // Debug-only Demo Data Manager (automatically hidden & stripped in Release packages)
-        if (this.isDebugBuild) {
-          Column({ space: 10 }) {
-            Row() {
-              Text('演示数据（仅调试版可见）')
-                .fontSize(13)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_secondary'))
-              Blank()
-              Text(this.hasDemoData ? '已载入' : '未载入')
-                .fontSize(11)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.hasDemoData ? '#1A9E86' : $r('app.color.text_tertiary'))
-            }
-            .width('100%')
-
-            Text('用于预览任务分类、30 日趋势与 12 周热力图；在 Release 正式打包时会自动剔除演示资源并清除演示数据。')
-              .fontSize(12)
-              .fontColor($r('app.color.text_secondary'))
-              .lineHeight(17)
-              .width('100%')
-
-            Row({ space: 10 }) {
-              Button('载入演示数据')
-                .layoutWeight(1)
-                .height(38)
-                .fontSize(13)
-                .fontWeight(FontWeight.Medium)
-                .fontColor('#1A9E86')
-                .backgroundColor('#1A1A9E86')
-                .borderRadius(19)
-                .onClick(() => {
-                  this.controller.reloadDemoData();
-                })
-
-              Button('清除演示数据')
-                .layoutWeight(1)
-                .height(38)
-                .fontSize(13)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_secondary'))
-                .backgroundColor($r('app.color.surface_pill'))
-                .borderRadius(19)
-                .onClick(() => {
-                  this.controller.clearDemoData();
-                })
-            }
-            .width('100%')
-          }
-          .width('100%')
-          .padding(18)
-          .borderRadius(24)
-          .backgroundColor($r('app.color.surface_card'))
-          .backgroundBlurStyle(BlurStyle.Thin)
-          .border({ width: 0.5, color: $r('app.color.border_hairline') })
-        }
 
         // Section 4: Maintenance & Reset
         Column({ space: 10 }) {
