@@ -2343,11 +2343,13 @@ export class PomodoroController {
 
   async destroy(): Promise<void> {
     this.stopTickLoop();
+    this.dismissBanner();
     this.persistTimerState();
     if (this.hasPendingMirrorSync) {
       this.syncPrimaryMirrorNow(false);
     }
     await this.storage.flushNow();
+    this.haptic.release();
     this.flipFocus.stop();
     await this.distributedSync.disable();
     this.dnd.release();

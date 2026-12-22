@@ -591,16 +591,16 @@ export struct TasksTabContent {
                     this.taskCardItem(task)
                   }
                   .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
-                }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${task.isDailyRepeat ? 1 : 0}_${this.activeTaskId}_${this.dataVersion}`)
+                }, (task: FocusTask) => `${task.id}_${this.activeTaskId === task.id}_${this.dataVersion}`)
               }
-            }, (group: TaskCategoryGroup) => `grp_${group.category}_${group.label}_${group.color}_${group.tasks.length}_${this.dataVersion}_${this.activeTaskId}_${this.searchQuery}`)
+            }, (group: TaskCategoryGroup) => `grp_${group.category}_${group.tasks.length}_${this.dataVersion}_${this.activeTaskId}_${this.searchQuery}`)
           } else {
             ForEach(this.getFilteredTasks(), (task: FocusTask) => {
               ListItem() {
                 this.taskCardItem(task)
               }
               .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
-            }, (task: FocusTask) => `${task.id}_${task.title}_${task.category}_${task.completedPomodoros}_${task.isCompleted}_${task.isDailyRepeat ? 1 : 0}_${this.activeTaskId}_${this.dataVersion}`)
+            }, (task: FocusTask) => `${task.id}_${this.activeTaskId === task.id}_${this.dataVersion}`)
           }
         }
         .width('100%')

@@ -204,7 +204,7 @@ struct PomodoroWidgetCard {
         ]
       })
       .onClick(() => {
-        this.openAppWithAction('start_focus');
+        this.openAppWithAction(this.isRunning ? 'open_focus' : 'start_focus');
       })
     }
   }

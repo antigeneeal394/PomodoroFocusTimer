@@ -7,6 +7,7 @@ const TAG = 'HapticService';
 export class HapticService {
   private enabled: boolean = true;
   private interactiveMuted: boolean = false;
+  private celebrateTimerId: number = -1;
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
@@ -35,9 +36,20 @@ export class HapticService {
       return;
     }
     this.vibrateMs(120);
-    setTimeout(() => {
+    if (this.celebrateTimerId !== -1) {
+      clearTimeout(this.celebrateTimerId);
+    }
+    this.celebrateTimerId = setTimeout(() => {
+      this.celebrateTimerId = -1;
       this.vibrateMs(180);
     }, 240);
+  }
+
+  release(): void {
+    if (this.celebrateTimerId !== -1) {
+      clearTimeout(this.celebrateTimerId);
+      this.celebrateTimerId = -1;
+    }
   }
 
   private vibrateMs(duration: number): void {

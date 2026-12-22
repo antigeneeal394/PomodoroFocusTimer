@@ -37,6 +37,14 @@ export struct FocusTabContent {
   private controller: PomodoroController = PomodoroController.getInstance();
   private readonly phases: TimerPhase[] = [TimerPhase.FOCUS, TimerPhase.BREAK, TimerPhase.COUNT_UP];
   private readonly quickPresets: number[] = [15, 25, 45, 60];
+  private cachedGoalKey: string = '';
+  private cachedGoalProgress: DailyGoalProgress = {
+    completedMinutes: 0,
+    goalMinutes: 120,
+    percent: 0,
+    isAchieved: false,
+    remainingMinutes: 120
+  };
 
   private getCurrentPhase(): TimerPhase {
     if (this.phase === TimerPhase.BREAK) {
@@ -68,9 +76,12 @@ export struct FocusTabContent {
   }
 
   private getDailyGoalProgress(): DailyGoalProgress {
-    const _v = this.dataVersion;
-    const _g = this.dailyGoalMinutes;
-    return (_v >= 0 && _g > 0) ? this.controller.getDailyGoalProgress() : this.controller.getDailyGoalProgress();
+    const key = `${this.dataVersion}_${this.dailyGoalMinutes}`;
+    if (key !== this.cachedGoalKey) {
+      this.cachedGoalKey = key;
+      this.cachedGoalProgress = this.controller.getDailyGoalProgress();
+    }
+    return this.cachedGoalProgress;
   }
 
   private getDialCaption(): string {
@@ -284,6 +295,9 @@ export struct FocusTabContent {
               .backgroundBlurStyle(BlurStyle.Thin)
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
               .onClick(() => {
+                if (this.landscapeEnabled && !this.isRunning) {
+                  this.controller.prepareLandscapeClockEntry();
+                }
                 this.getUIContext().getRouter().pushUrl({
                   url: 'pages/ImmersivePage',
                   params: { forceLandscape: this.landscapeEnabled }

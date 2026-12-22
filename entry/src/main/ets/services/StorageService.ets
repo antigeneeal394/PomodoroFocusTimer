@@ -43,6 +43,11 @@ import {
   stripDemoRecords,
   stripDemoTasks
 } from '../model/PomodoroAnalytics';
+import {
+  ensureDirectorySafe,
+  readFileUtf8Safe,
+  writeFileAtomically
+} from '../utils/SafeFileUtils';
 
 const DOMAIN = 0x0001;
 const TAG = 'StorageService';
@@ -574,113 +579,6 @@ export class StorageService {
     return dir.length > 0 ? `${dir}/${PRIMARY_MIRROR_FILE}` : '';
   }
 
-  private ensureDirSafe(dirPath: string): boolean {
-    if (!dirPath) {
-      return false;
-    }
-    try {
-      if (!fileIo.accessSync(dirPath)) {
-        fileIo.mkdirSync(dirPath, true);
-      }
-      return true;
-    } catch (err) {
-      try {
-        fileIo.mkdirSync(dirPath, true);
-        return true;
-      } catch (mkdirErr) {
-        hilog.debug(DOMAIN, TAG, `ensureDirSafe skipped for ${dirPath}: ${JSON.stringify(mkdirErr)}`);
-        return false;
-      }
-    }
-  }
-
-  private writeFileAtomically(filePath: string, content: string): boolean {
-    const tmpPath = `${filePath}.tmp`;
-    let file: fileIo.File | null = null;
-    try {
-      file = fileIo.openSync(
-        tmpPath,
-        fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
-      );
-      fileIo.writeSync(file.fd, content);
-      try {
-        fileIo.fsyncSync(file.fd);
-      } catch (fsyncErr) {
-        // Ignore fsync unsupported in previewer
-      }
-      fileIo.closeSync(file.fd);
-      file = null;
-      fileIo.renameSync(tmpPath, filePath);
-      return true;
-    } catch (err) {
-      hilog.warn(DOMAIN, TAG, `atomic write fallback for ${filePath}: ${JSON.stringify(err)}`);
-      if (file) {
-        try {
-          fileIo.closeSync(file.fd);
-        } catch (closeErr) {
-          // Ignore
-        }
-        file = null;
-      }
-      try {
-        if (fileIo.accessSync(tmpPath)) {
-          fileIo.unlinkSync(tmpPath);
-        }
-      } catch (unlinkErr) {
-        // Ignore
-      }
-      let directFile: fileIo.File | null = null;
-      try {
-        directFile = fileIo.openSync(
-          filePath,
-          fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
-        );
-        fileIo.writeSync(directFile.fd, content);
-        return true;
-      } catch (directErr) {
-        hilog.warn(DOMAIN, TAG, `direct write failed for ${filePath}: ${JSON.stringify(directErr)}`);
-        return false;
-      } finally {
-        if (directFile) {
-          try {
-            fileIo.closeSync(directFile.fd);
-          } catch (closeErr2) {
-            // Ignore
-          }
-        }
-      }
-    }
-  }
-
-  private readFileUtf8(filePath: string): string {
-    let file: fileIo.File | null = null;
-    try {
-      if (!filePath || !fileIo.accessSync(filePath)) {
-        return '';
-      }
-      file = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
-      const stat = fileIo.statSync(file.fd);
-      if (stat.size <= 0) {
-        return '';
-      }
-      const buf = new ArrayBuffer(stat.size);
-      const bytesRead = fileIo.readSync(file.fd, buf);
-      const decoder = util.TextDecoder.create('utf-8');
-      return decoder.decodeToString(new Uint8Array(buf, 0, bytesRead));
-    } catch (err) {
-      hilog.debug(DOMAIN, TAG, `readFileUtf8 skipped for ${filePath}: ${JSON.stringify(err)}`);
-      return '';
-    } finally {
-      if (file) {
-        try {
-          fileIo.closeSync(file.fd);
-        } catch (closeErr) {
-          // Ignore
-        }
-      }
-    }
-  }
-
   hasPrimaryMirrorFile(): boolean {
     const mirrorPath = this.getPrimaryMirrorPath();
     if (mirrorPath.length > 0) {
@@ -741,7 +639,7 @@ export class StorageService {
     // Guardrail: never overwrite an existing non-empty real-data mirror with an incidental empty Debug state
     if (!allowEmptyOverwrite && archive.tasks.length === 0 && archive.records.length === 0
       && (!archive.categories || archive.categories.length === 5)) {
-      const existingRaw = mirrorPath.length > 0 ? this.readFileUtf8(mirrorPath) : this.memoryMirrorJson;
+      const existingRaw = mirrorPath.length > 0 ? readFileUtf8Safe(mirrorPath) : this.memoryMirrorJson;
       if (existingRaw.length > 0) {
         const existingData = this.parseArchiveText(existingRaw, settings, categories);
         if (existingData && (existingData.tasks.length > 0 || existingData.records.length > 0
@@ -757,10 +655,10 @@ export class StorageService {
     if (mirrorDir.length === 0 || mirrorPath.length === 0) {
       return true;
     }
-    if (!this.ensureDirSafe(mirrorDir)) {
+    if (!ensureDirectorySafe(mirrorDir)) {
       return false;
     }
-    return this.writeFileAtomically(mirrorPath, serialized);
+    return writeFileAtomically(mirrorPath, serialized);
   }
 
   tryReadBestBackupMirror(
@@ -771,7 +669,7 @@ export class StorageService {
 
     // Priority 1: Atomic primary mirror on disk (or in-memory mirror)
     const primaryPath = this.getPrimaryMirrorPath();
-    const primaryRaw = primaryPath.length > 0 ? this.readFileUtf8(primaryPath) : this.memoryMirrorJson;
+    const primaryRaw = primaryPath.length > 0 ? readFileUtf8Safe(primaryPath) : this.memoryMirrorJson;
     if (primaryRaw.length > 0) {
       const parsed = this.parseArchiveText(primaryRaw, fallbackSettings, fallbackCategories);
       if (parsed) {
@@ -781,7 +679,7 @@ export class StorageService {
 
     // Priority 2: HarmonyOS Cloud Backup / Phone Clone snapshot file
     if (mirrorDir.length > 0) {
-      const cloudRaw = this.readFileUtf8(`${mirrorDir}/${CLOUD_SNAPSHOT_FILE}`);
+      const cloudRaw = readFileUtf8Safe(`${mirrorDir}/${CLOUD_SNAPSHOT_FILE}`);
       if (cloudRaw.length > 0) {
         const parsed = this.parseArchiveText(cloudRaw, fallbackSettings, fallbackCategories);
         if (parsed) {
@@ -799,7 +697,7 @@ export class StorageService {
           const jsonFiles = entries.filter((name: string) => name.endsWith('.json') && !name.endsWith('.tmp'));
           jsonFiles.sort((a: string, b: string) => b.localeCompare(a));
           for (let i = 0; i < jsonFiles.length; i++) {
-            const raw = this.readFileUtf8(`${historyDir}/${jsonFiles[i]}`);
+            const raw = readFileUtf8Safe(`${historyDir}/${jsonFiles[i]}`);
             const parsed = this.parseArchiveText(raw, fallbackSettings, fallbackCategories);
             if (parsed) {
               return { sourceLabel: '本地历史快照', data: parsed };

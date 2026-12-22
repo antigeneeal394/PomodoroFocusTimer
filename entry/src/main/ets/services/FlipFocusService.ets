@@ -74,6 +74,8 @@ export class FlipFocusService {
   }
 
   stop(): void {
+    this.onFaceDownCb = null;
+    this.onFaceUpCb = null;
     if (!this.isListening) {
       this.statusText = '未开启';
       return;

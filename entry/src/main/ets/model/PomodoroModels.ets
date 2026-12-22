@@ -740,13 +740,6 @@ export function getTodayDateKey(): string {
   return formatDateKey(new Date());
 }
 
-export function getDateOffset(daysAgo: number): Date {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() - daysAgo);
-  return d;
-}
-
 export function getWeekdayShort(date: Date): string {
   const labels: string[] = ['日', '一', '二', '三', '四', '五', '六'];
   return `周${labels[date.getDay()]}`;

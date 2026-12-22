@@ -14,12 +14,12 @@ export interface RingerStatusInfo {
 
 export class DoNotDisturbService {
   private volumeGroupManager: audio.AudioVolumeGroupManager | null = null;
-  private isDndActive: boolean = false;
   private ringerLabel: string = '未检测';
   private systemQuiet: boolean = false;
   private onRingerChangeCb: ((info: RingerStatusInfo) => void) | null = null;
 
   init(onRingerChange: (info: RingerStatusInfo) => void): void {
+    this.release();
     this.onRingerChangeCb = onRingerChange;
     this.initAudioRingerMonitor();
   }
@@ -81,18 +81,6 @@ export class DoNotDisturbService {
     };
   }
 
-  getRingerLabel(): string {
-    return this.ringerLabel;
-  }
-
-  isSystemQuiet(): boolean {
-    return this.systemQuiet;
-  }
-
-  getIsDndActive(): boolean {
-    return this.isDndActive;
-  }
-
   applyWindowDndState(
     active: boolean,
     hideStatusBar: boolean,
@@ -100,7 +88,6 @@ export class DoNotDisturbService {
     preferLandscape: boolean,
     win: window.Window | null
   ): void {
-    this.isDndActive = active;
     if (!win) {
       return;
     }
@@ -163,5 +150,6 @@ export class DoNotDisturbService {
       }
       this.volumeGroupManager = null;
     }
+    this.onRingerChangeCb = null;
   }
 }

@@ -7,6 +7,18 @@ export struct WeeklyBarChart {
   @State rangeDays: number = 7;
   @State selectedIndex: number = 6;
   private monthScroller: Scroller = new Scroller();
+  private scrollTimerId: number = -1;
+
+  aboutToDisappear(): void {
+    this.clearScrollTimer();
+  }
+
+  private clearScrollTimer(): void {
+    if (this.scrollTimerId !== -1) {
+      clearTimeout(this.scrollTimerId);
+      this.scrollTimerId = -1;
+    }
+  }
 
   private activeStats(): DailyStat[] {
     if (this.rangeDays === 30 && this.monthStats.length > 0) {
@@ -62,8 +74,10 @@ export struct WeeklyBarChart {
     this.rangeDays = days;
     const nextList = days === 30 && this.monthStats.length > 0 ? this.monthStats : this.stats;
     this.selectedIndex = Math.max(0, nextList.length - 1);
+    this.clearScrollTimer();
     if (days === 30) {
-      setTimeout(() => {
+      this.scrollTimerId = setTimeout(() => {
+        this.scrollTimerId = -1;
         this.monthScroller.scrollEdge(Edge.End);
       }, 60);
     }

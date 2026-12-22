@@ -17,77 +17,60 @@ import { FocusHeatmapCard } from '../components/FocusHeatmapCard';
 
 @Component
 export struct StatsTabContent {
-  @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
-  @StorageProp(StoreKeys.DAILY_GOAL_MIN) dailyGoalMinutes: number = 120;
+  @StorageProp(StoreKeys.DATA_VERSION) @Watch('refreshStats') dataVersion: number = 0;
+  @StorageProp(StoreKeys.DAILY_GOAL_MIN) @Watch('refreshStats') dailyGoalMinutes: number = 120;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
 
+  @State goalProgress: DailyGoalProgress = {
+    completedMinutes: 0,
+    goalMinutes: 120,
+    percent: 0,
+    isAchieved: false,
+    remainingMinutes: 120
+  };
+  @State todayMinutesText: string = '0 分钟';
+  @State todayPomodoros: number = 0;
+  @State streakDays: number = 0;
+  @State totalPomodoros: number = 0;
+  @State totalMinutesText: string = '0 分钟';
+  @State weeklyStats: DailyStat[] = [];
+  @State monthlyStats: DailyStat[] = [];
+  @State heatmapCells: HeatmapCell[] = [];
+  @State qualitySummary: QualitySummary = {
+    flowCount: 0,
+    steadyCount: 0,
+    distractedCount: 0,
+    taggedTotal: 0,
+    totalInterruptions: 0,
+    flowRatePercent: 0
+  };
+  @State categoryStats: CategoryStat[] = [];
+  @State recentRecords: FocusRecord[] = [];
+
   private controller: PomodoroController = PomodoroController.getInstance();
 
-  private getDailyGoalProgress(): DailyGoalProgress {
-    const _v = this.dataVersion;
-    const _g = this.dailyGoalMinutes;
-    return (_v >= 0 && _g > 0) ? this.controller.getDailyGoalProgress() : this.controller.getDailyGoalProgress();
+  aboutToAppear(): void {
+    this.refreshStats();
   }
 
-  private getTodayMinutesText(): string {
-    const _v = this.dataVersion;
-    return _v >= 0 ? formatMinutesReadable(this.controller.getTodayMinutes()) : '0 分钟';
-  }
-
-  private getTodayPomodoros(): number {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getTodayPomodoros() : 0;
-  }
-
-  private getStreakDays(): number {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getCurrentStreakDays() : 0;
-  }
-
-  private getTotalPomodoros(): number {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getTotalPomodoros() : 0;
-  }
-
-  private getTotalMinutesText(): string {
-    const _v = this.dataVersion;
-    return _v >= 0 ? formatMinutesReadable(this.controller.getTotalMinutes()) : '0 分钟';
-  }
-
-  private getWeeklyStats(): DailyStat[] {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getWeeklyStats() : [];
-  }
-
-  private getMonthlyStats(): DailyStat[] {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getRangeStats(30) : [];
-  }
-
-  private getHeatmapCells(): HeatmapCell[] {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getHeatmapCells(12) : [];
-  }
-
-  private getQualitySummary(): QualitySummary {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getQualitySummary() : this.controller.getQualitySummary();
-  }
-
-  private getCategoryStats(): CategoryStat[] {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getCategoryStats() : [];
+  private refreshStats(): void {
+    this.goalProgress = this.controller.getDailyGoalProgress();
+    this.todayMinutesText = formatMinutesReadable(this.controller.getTodayMinutes());
+    this.todayPomodoros = this.controller.getTodayPomodoros();
+    this.streakDays = this.controller.getCurrentStreakDays();
+    this.totalPomodoros = this.controller.getTotalPomodoros();
+    this.totalMinutesText = formatMinutesReadable(this.controller.getTotalMinutes());
+    this.weeklyStats = this.controller.getWeeklyStats();
+    this.monthlyStats = this.controller.getRangeStats(30);
+    this.heatmapCells = this.controller.getHeatmapCells(12);
+    this.qualitySummary = this.controller.getQualitySummary();
+    this.categoryStats = this.controller.getCategoryStats();
+    this.recentRecords = this.controller.getRecords().slice(0, 15);
   }
 
   private getCategoryMetaFor(catId: string): CategoryMeta {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getCategoryById(catId) : this.controller.getCategoryById(catId);
-  }
-
-  private getRecentRecords(): FocusRecord[] {
-    const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getRecords().slice(0, 15) : [];
+    return this.controller.getCategoryById(catId);
   }
 
   @Builder
@@ -139,20 +122,20 @@ export struct StatsTabContent {
         Row({ space: 16 }) {
           Stack({ alignContent: Alignment.Center }) {
             Progress({
-              value: this.getDailyGoalProgress().percent,
+              value: this.goalProgress.percent,
               total: 100,
               type: ProgressType.Ring
             })
               .width(72)
               .height(72)
               .style({ strokeWidth: 7 })
-              .color(this.getDailyGoalProgress().isAchieved ? '#1A9E86' : '#E54D3C')
+              .color(this.goalProgress.isAchieved ? '#1A9E86' : '#E54D3C')
               .backgroundColor($r('app.color.ring_track'))
 
-            Text(`${this.getDailyGoalProgress().percent}%`)
+            Text(`${this.goalProgress.percent}%`)
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
-              .fontColor(this.getDailyGoalProgress().isAchieved ? '#1A9E86' : $r('app.color.text_primary'))
+              .fontColor(this.goalProgress.isAchieved ? '#1A9E86' : $r('app.color.text_primary'))
               .fontFeature('"tnum" 1')
           }
 
@@ -162,7 +145,7 @@ export struct StatsTabContent {
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_secondary'))
-              if (this.getDailyGoalProgress().isAchieved) {
+              if (this.goalProgress.isAchieved) {
                 Text('已达标')
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
@@ -173,15 +156,15 @@ export struct StatsTabContent {
               }
             }
 
-            Text(`${this.getDailyGoalProgress().completedMinutes} / ${this.getDailyGoalProgress().goalMinutes} 分钟`)
+            Text(`${this.goalProgress.completedMinutes} / ${this.goalProgress.goalMinutes} 分钟`)
               .fontSize(20)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
               .fontFeature('"tnum" 1')
 
-            Text(this.getDailyGoalProgress().isAchieved
+            Text(this.goalProgress.isAchieved
               ? '今日目标已达成，保持节奏进入深度心流！'
-              : `距今日目标还差 ${this.getDailyGoalProgress().remainingMinutes} 分钟`)
+              : `距今日目标还差 ${this.goalProgress.remainingMinutes} 分钟`)
               .fontSize(12)
               .fontColor($r('app.color.text_tertiary'))
           }
@@ -199,12 +182,12 @@ export struct StatsTabContent {
         Column({ space: 12 }) {
           Row({ space: 12 }) {
             Column() {
-              this.metricCard('今日专注时长', this.getTodayMinutesText(), '持续投入心流', '#E54D3C')
+              this.metricCard('今日专注时长', this.todayMinutesText, '持续投入心流', '#E54D3C')
             }
             .layoutWeight(1)
 
             Column() {
-              this.metricCard('今日番茄数', `${this.getTodayPomodoros()} 个`, '已完成专注轮次', '#1A9E86')
+              this.metricCard('今日番茄数', `${this.todayPomodoros} 个`, '已完成专注轮次', '#1A9E86')
             }
             .layoutWeight(1)
           }
@@ -212,12 +195,12 @@ export struct StatsTabContent {
 
           Row({ space: 12 }) {
             Column() {
-              this.metricCard('连续专注天数', `${this.getStreakDays()} 天`, '保持每日专注节奏', '#EA580C')
+              this.metricCard('连续专注天数', `${this.streakDays} 天`, '保持每日专注节奏', '#EA580C')
             }
             .layoutWeight(1)
 
             Column() {
-              this.metricCard('累计番茄数', `${this.getTotalPomodoros()} 个`, `共 ${this.getTotalMinutesText()}`, '#316CE6')
+              this.metricCard('累计番茄数', `${this.totalPomodoros} 个`, `共 ${this.totalMinutesText}`, '#316CE6')
             }
             .layoutWeight(1)
           }
@@ -227,12 +210,12 @@ export struct StatsTabContent {
 
         // 7-day / 30-day Interactive Trend Chart
         WeeklyBarChart({
-          stats: this.getWeeklyStats(),
-          monthStats: this.getMonthlyStats()
+          stats: this.weeklyStats,
+          monthStats: this.monthlyStats
         })
 
         // 12-Week Focus Calendar Heatmap
-        FocusHeatmapCard({ cells: this.getHeatmapCells() })
+        FocusHeatmapCard({ cells: this.heatmapCells })
 
         // Focus Quality & Interruption Insights Card
         Column({ space: 12 }) {
@@ -242,8 +225,8 @@ export struct StatsTabContent {
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
             Blank()
-            Text(this.getQualitySummary().taggedTotal > 0
-              ? `高效专注率 ${this.getQualitySummary().flowRatePercent}%`
+            Text(this.qualitySummary.taggedTotal > 0
+              ? `高效专注率 ${this.qualitySummary.flowRatePercent}%`
               : '完成复盘后生成')
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
@@ -253,7 +236,7 @@ export struct StatsTabContent {
 
           Row({ space: 10 }) {
             Column({ space: 4 }) {
-              Text(`${this.getQualitySummary().flowCount}`)
+              Text(`${this.qualitySummary.flowCount}`)
                 .fontSize(20)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#1A9E86')
@@ -268,7 +251,7 @@ export struct StatsTabContent {
             .backgroundColor('#141A9E86')
 
             Column({ space: 4 }) {
-              Text(`${this.getQualitySummary().steadyCount}`)
+              Text(`${this.qualitySummary.steadyCount}`)
                 .fontSize(20)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#316CE6')
@@ -283,7 +266,7 @@ export struct StatsTabContent {
             .backgroundColor('#14316CE6')
 
             Column({ space: 4 }) {
-              Text(`${this.getQualitySummary().distractedCount}`)
+              Text(`${this.qualitySummary.distractedCount}`)
                 .fontSize(20)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#EA580C')
@@ -300,11 +283,11 @@ export struct StatsTabContent {
           .width('100%')
 
           Row() {
-            Text(`累计记录切出中断：${this.getQualitySummary().totalInterruptions} 次`)
+            Text(`累计记录切出中断：${this.qualitySummary.totalInterruptions} 次`)
               .fontSize(12)
               .fontColor($r('app.color.text_tertiary'))
             Blank()
-            Text(`已复盘 ${this.getQualitySummary().taggedTotal} 轮`)
+            Text(`已复盘 ${this.qualitySummary.taggedTotal} 轮`)
               .fontSize(12)
               .fontColor($r('app.color.text_tertiary'))
           }
@@ -318,7 +301,7 @@ export struct StatsTabContent {
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Category Breakdown Card
-        if (this.getCategoryStats().length > 0) {
+        if (this.categoryStats.length > 0) {
           Column({ space: 12 }) {
             Text('专注领域分布')
               .fontSize(16)
@@ -326,7 +309,7 @@ export struct StatsTabContent {
               .fontColor($r('app.color.text_primary'))
               .width('100%')
 
-            ForEach(this.getCategoryStats(), (cat: CategoryStat) => {
+            ForEach(this.categoryStats, (cat: CategoryStat) => {
               Column({ space: 6 }) {
                 Row() {
                   Row({ space: 8 }) {
@@ -372,13 +355,13 @@ export struct StatsTabContent {
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
             Blank()
-            Text(`最近 ${this.getRecentRecords().length} 条`)
+            Text(`最近 ${this.recentRecords.length} 条`)
               .fontSize(12)
               .fontColor($r('app.color.text_tertiary'))
           }
           .width('100%')
 
-          if (this.getRecentRecords().length === 0) {
+          if (this.recentRecords.length === 0) {
             Column({ space: 8 }) {
               Text('暂无专注记录')
                 .fontSize(14)
@@ -393,7 +376,7 @@ export struct StatsTabContent {
             .padding({ top: 20, bottom: 20 })
             .alignItems(HorizontalAlign.Center)
           } else {
-            ForEach(this.getRecentRecords(), (rec: FocusRecord, idx: number) => {
+            ForEach(this.recentRecords, (rec: FocusRecord, idx: number) => {
               Column() {
                 Row({ space: 12 }) {
                   Column()
@@ -451,7 +434,7 @@ export struct StatsTabContent {
                 .width('100%')
                 .padding({ top: 10, bottom: 10 })
 
-                if (idx < this.getRecentRecords().length - 1) {
+                if (idx < this.recentRecords.length - 1) {
                   Divider()
                     .color($r('app.color.divider_subtle'))
                     .strokeWidth(0.5)

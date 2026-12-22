@@ -3,6 +3,7 @@ import { notificationManager } from '@kit.NotificationKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import BuildProfile from 'BuildProfile';
 import { TimerPhase } from '../model/PomodoroModels';
 
 const DOMAIN = 0x0001;
@@ -65,7 +66,7 @@ export class ReminderService {
         }
       ],
       wantAgent: {
-        pkgName: 'com.purefocus.pomodoro',
+        pkgName: BuildProfile.BUNDLE_NAME,
         abilityName: 'EntryAbility'
       }
     };

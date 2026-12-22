@@ -24,9 +24,7 @@ interface CardBindingModel {
 }
 
 export default class EntryFormAbility extends FormExtensionAbility {
-  private buildCardModel(formId: string, dimension: number): CardBindingModel {
-    const storage = new StorageService();
-    storage.init(this.context);
+  private buildCardModel(formId: string, dimension: number, storage: StorageService): CardBindingModel {
     const payload: WidgetPayload = storage.loadWidgetPayload();
     return {
       formId: formId,
@@ -59,20 +57,20 @@ export default class EntryFormAbility extends FormExtensionAbility {
     }
 
     hilog.info(DOMAIN, TAG, `onAddForm formId=${formId}, dim=${dimension}`);
+    const storage = new StorageService();
+    storage.reloadFromDisk(this.context);
     if (formId.length > 0) {
-      const storage = new StorageService();
-      storage.init(this.context);
       storage.addFormId(formId);
     }
 
-    const model = this.buildCardModel(formId, dimension);
+    const model = this.buildCardModel(formId, dimension, storage);
     return formBindingData.createFormBindingData(model);
   }
 
   onUpdateForm(formId: string): void {
     hilog.info(DOMAIN, TAG, `onUpdateForm formId=${formId}`);
     const storage = new StorageService();
-    storage.init(this.context);
+    storage.reloadFromDisk(this.context);
     const payload = storage.loadWidgetPayload();
     const binding = formBindingData.createFormBindingData(payload);
     formProvider.updateForm(formId, binding).catch((err: BusinessError) => {
@@ -88,7 +86,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
   onRemoveForm(formId: string): void {
     hilog.info(DOMAIN, TAG, `onRemoveForm formId=${formId}`);
     const storage = new StorageService();
-    storage.init(this.context);
+    storage.reloadFromDisk(this.context);
     storage.removeFormId(formId);
   }
 

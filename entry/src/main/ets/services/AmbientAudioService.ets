@@ -18,6 +18,9 @@ interface TrackPlayerSlot {
 export class AmbientAudioService {
   private context: common.Context | null = null;
   private trackSlots: Map<AmbientSoundId, TrackPlayerSlot> = new Map();
+  private pendingTrackIds: Set<AmbientSoundId> = new Set();
+  private desiredVolumes: Map<AmbientSoundId, number> = new Map();
+  private shouldPlayDesired: boolean = false;
   private chimePlayer: media.AVPlayer | null = null;
 
   init(context: common.Context): void {
@@ -25,6 +28,7 @@ export class AmbientAudioService {
   }
 
   async syncMixTracks(tracks: SoundMixTrack[], shouldPlay: boolean): Promise<void> {
+    this.shouldPlayDesired = shouldPlay;
     const desiredMap: Map<AmbientSoundId, number> = new Map();
     for (let i = 0; i < tracks.length; i++) {
       const t = tracks[i];
@@ -32,6 +36,7 @@ export class AmbientAudioService {
         desiredMap.set(t.soundId, Math.max(0.05, Math.min(1, t.volume)));
       }
     }
+    this.desiredVolumes = desiredMap;
 
     // Release removed tracks
     const existingKeys: AmbientSoundId[] = Array.from(this.trackSlots.keys());
@@ -73,6 +78,11 @@ export class AmbientAudioService {
       return;
     }
 
+    // Prevent concurrent AVPlayer creation / FD leak when slider moves rapidly
+    if (this.pendingTrackIds.has(soundId)) {
+      return;
+    }
+
     const option = getAmbientSoundOption(soundId);
     if (!option.rawFileName || !this.context) {
       return;
@@ -81,14 +91,26 @@ export class AmbientAudioService {
       return;
     }
 
+    this.pendingTrackIds.add(soundId);
+    let createdPlayer: media.AVPlayer | null = null;
     try {
       const player = await media.createAVPlayer();
+      createdPlayer = player;
+
+      // Re-check latest desired intent after async await
+      const latestVol = this.desiredVolumes.get(soundId);
+      if (latestVol === undefined || !this.shouldPlayDesired || !this.context) {
+        await player.release();
+        createdPlayer = null;
+        return;
+      }
+
       const fd = this.context.resourceManager.getRawFdSync(option.rawFileName);
       const slot: TrackPlayerSlot = {
         soundId: soundId,
         rawFileName: option.rawFileName,
         player: player,
-        volume: clampedVol,
+        volume: latestVol,
         isPlaying: false
       };
       this.trackSlots.set(soundId, slot);
@@ -102,6 +124,14 @@ export class AmbientAudioService {
           if (state === 'initialized') {
             await player.prepare();
           } else if (state === 'prepared') {
+            if (!this.shouldPlayDesired || !this.desiredVolumes.has(soundId)) {
+              await this.releaseSingleTrack(soundId);
+              return;
+            }
+            const targetVol = this.desiredVolumes.get(soundId);
+            if (targetVol !== undefined) {
+              current.volume = targetVol;
+            }
             player.loop = true;
             player.setVolume(current.volume);
             await player.play();
@@ -117,6 +147,7 @@ export class AmbientAudioService {
       player.on('error', (err: BusinessError) => {
         hilog.error(DOMAIN, TAG, `track ${soundId} AVPlayer error: ${err.code} ${err.message}`);
         slot.isPlaying = false;
+        this.releaseSingleTrack(soundId);
       });
 
       const avFileDescriptor: media.AVFileDescriptor = {
@@ -125,12 +156,25 @@ export class AmbientAudioService {
         length: fd.length
       };
       player.fdSrc = avFileDescriptor;
+      createdPlayer = null;
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `start track ${soundId} unavailable: ${JSON.stringify(err)}`);
+      if (this.trackSlots.has(soundId)) {
+        await this.releaseSingleTrack(soundId);
+      } else if (createdPlayer) {
+        try {
+          await createdPlayer.release();
+        } catch (releaseErr) {
+          // Ignore
+        }
+      }
+    } finally {
+      this.pendingTrackIds.delete(soundId);
     }
   }
 
   async pauseAmbient(): Promise<void> {
+    this.shouldPlayDesired = false;
     const slots: TrackPlayerSlot[] = Array.from(this.trackSlots.values());
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
@@ -146,6 +190,8 @@ export class AmbientAudioService {
   }
 
   async stopAmbient(): Promise<void> {
+    this.shouldPlayDesired = false;
+    this.desiredVolumes.clear();
     const keys: AmbientSoundId[] = Array.from(this.trackSlots.keys());
     for (let i = 0; i < keys.length; i++) {
       await this.releaseSingleTrack(keys[i]);
@@ -158,6 +204,12 @@ export class AmbientAudioService {
       return;
     }
     this.trackSlots.delete(soundId);
+    try {
+      slot.player.off('stateChange');
+      slot.player.off('error');
+    } catch (offErr) {
+      // Ignore
+    }
     try {
       await slot.player.release();
     } catch (err) {
@@ -223,6 +275,12 @@ export class AmbientAudioService {
     const player = this.chimePlayer;
     this.chimePlayer = null;
     if (player) {
+      try {
+        player.off('stateChange');
+        player.off('error');
+      } catch (offErr) {
+        // Ignore
+      }
       try {
         await player.release();
       } catch (err) {

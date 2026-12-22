@@ -47,6 +47,9 @@ export class DistributedSyncService {
     }
 
     try {
+      if (this.dataObj) {
+        await this.disable();
+      }
       const atManager = abilityAccessCtrl.createAtManager();
       const permResult = await atManager.requestPermissionsFromUser(context, ['ohos.permission.DISTRIBUTED_DATASYNC']);
       const granted = permResult.authResults.length > 0 && permResult.authResults[0] === 0;
@@ -90,6 +93,7 @@ export class DistributedSyncService {
       this.statusText = '已加入组网 · 等待附近同账号设备';
       return true;
     } catch (err) {
+      await this.disable();
       this.statusText = '真机登录同华为账号后自动组网';
       hilog.debug(DOMAIN, TAG, `enable distributed sync skipped: ${JSON.stringify(err)}`);
       return false;

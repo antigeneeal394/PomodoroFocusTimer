@@ -2,6 +2,7 @@ import { liveViewManager } from '@kit.LiveViewKit';
 import { wantAgent, WantAgent } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import BuildProfile from 'BuildProfile';
 import { getPhaseAccentHex, getPhaseLabel, TimerPhase } from '../model/PomodoroModels';
 
 const DOMAIN = 0x0001;
@@ -35,7 +36,7 @@ export class LiveViewService {
       const info: wantAgent.WantAgentInfo = {
         wants: [
           {
-            bundleName: 'com.purefocus.pomodoro',
+            bundleName: BuildProfile.BUNDLE_NAME,
             abilityName: 'EntryAbility'
           }
         ],

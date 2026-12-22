@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BackupArchive,
@@ -18,6 +17,12 @@ import {
 } from '../model/PomodoroModels';
 import { buildCleanBackupArchive, pruneSnapshotMetas } from '../model/PomodoroAnalytics';
 import { StorageService } from './StorageService';
+import {
+  ensureDirectorySafe,
+  readFileUtf8Safe,
+  unlinkFileSafe,
+  writeFileAtomically
+} from '../utils/SafeFileUtils';
 
 const DOMAIN = 0x0001;
 const TAG = 'SnapshotHistoryService';
@@ -40,124 +45,14 @@ export class SnapshotHistoryService {
 
   private ensureHistoryDir(): string {
     const dir = this.getHistoryDir();
-    if (!dir) {
-      return '';
-    }
-    try {
-      if (!fileIo.accessSync(dir)) {
-        fileIo.mkdirSync(dir, true);
-      }
-    } catch (err) {
-      try {
-        fileIo.mkdirSync(dir, true);
-      } catch (mkdirErr) {
-        hilog.debug(DOMAIN, TAG, `mkdirSync skipped: ${JSON.stringify(mkdirErr)}`);
-        return '';
-      }
-    }
-    return dir;
+    return dir.length > 0 && ensureDirectorySafe(dir) ? dir : '';
   }
 
-  private writeFileSafe(filePath: string, content: string): boolean {
-    const tmpPath = `${filePath}.tmp`;
-    let file: fileIo.File | null = null;
-    try {
-      file = fileIo.openSync(
-        tmpPath,
-        fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
-      );
-      fileIo.writeSync(file.fd, content);
-      try {
-        fileIo.fsyncSync(file.fd);
-      } catch (fsyncErr) {
-        // Ignore fsync unsupported in previewer
-      }
-      fileIo.closeSync(file.fd);
-      file = null;
-      fileIo.renameSync(tmpPath, filePath);
-      return true;
-    } catch (err) {
-      hilog.warn(DOMAIN, TAG, `atomic snapshot write fallback for ${filePath}: ${JSON.stringify(err)}`);
-      if (file) {
-        try {
-          fileIo.closeSync(file.fd);
-        } catch (closeErr) {
-          // Ignore
-        }
-        file = null;
-      }
-      try {
-        if (fileIo.accessSync(tmpPath)) {
-          fileIo.unlinkSync(tmpPath);
-        }
-      } catch (unlinkErr) {
-        // Ignore
-      }
-      let directFile: fileIo.File | null = null;
-      try {
-        directFile = fileIo.openSync(
-          filePath,
-          fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
-        );
-        fileIo.writeSync(directFile.fd, content);
-        return true;
-      } catch (directErr) {
-        hilog.warn(DOMAIN, TAG, `writeFileSafe failed for ${filePath}: ${JSON.stringify(directErr)}`);
-        return false;
-      } finally {
-        if (directFile) {
-          try {
-            fileIo.closeSync(directFile.fd);
-          } catch (closeErr2) {
-            // Ignore
-          }
-        }
-      }
-    }
-  }
-
-  private readFileSafe(filePath: string): string {
-    let file: fileIo.File | null = null;
-    try {
-      if (!fileIo.accessSync(filePath)) {
-        return '';
-      }
-      file = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
-      const stat = fileIo.statSync(file.fd);
-      if (stat.size <= 0) {
-        return '';
-      }
-      const buf = new ArrayBuffer(stat.size);
-      const bytesRead = fileIo.readSync(file.fd, buf);
-      const decoder = util.TextDecoder.create('utf-8');
-      return decoder.decodeToString(new Uint8Array(buf, 0, bytesRead));
-    } catch (err) {
-      hilog.debug(DOMAIN, TAG, `readFileSafe skipped for ${filePath}: ${JSON.stringify(err)}`);
-      return '';
-    } finally {
-      if (file) {
-        try {
-          fileIo.closeSync(file.fd);
-        } catch (closeErr) {
-          // Ignore
-        }
-      }
-    }
-  }
-
-  private unlinkFileSafe(fileName: string): void {
+  private unlinkSnapshotFile(fileName: string): void {
     this.memoryPayloads.delete(fileName);
     const dir = this.getHistoryDir();
-    if (!dir) {
-      return;
-    }
-    const target = `${dir}/${fileName}`;
-    try {
-      if (fileIo.accessSync(target)) {
-        fileIo.unlinkSync(target);
-      }
-    } catch (err) {
-      hilog.debug(DOMAIN, TAG, `unlink skipped for ${fileName}`);
+    if (dir.length > 0) {
+      unlinkFileSafe(`${dir}/${fileName}`);
     }
   }
 
@@ -202,7 +97,7 @@ export class SnapshotHistoryService {
     this.memoryPayloads.set(fileName, jsonText);
     const dir = this.ensureHistoryDir();
     if (dir.length > 0) {
-      this.writeFileSafe(`${dir}/${fileName}`, jsonText);
+      writeFileAtomically(`${dir}/${fileName}`, jsonText);
     }
 
     const meta: SnapshotEntryMeta = {
@@ -220,7 +115,7 @@ export class SnapshotHistoryService {
     const current = this.listSnapshots(storage);
     const pruned = pruneSnapshotMetas([meta].concat(current), maxKeep);
     for (let i = 0; i < pruned.removed.length; i++) {
-      this.unlinkFileSafe(pruned.removed[i].fileName);
+      this.unlinkSnapshotFile(pruned.removed[i].fileName);
     }
     storage.saveSnapshotIndex(pruned.kept);
     return meta;
@@ -230,7 +125,7 @@ export class SnapshotHistoryService {
     let rawText = '';
     const dir = this.getHistoryDir();
     if (dir.length > 0) {
-      rawText = this.readFileSafe(`${dir}/${fileName}`);
+      rawText = readFileUtf8Safe(`${dir}/${fileName}`);
     }
     if (!rawText) {
       const mem = this.memoryPayloads.get(fileName);
@@ -270,7 +165,7 @@ export class SnapshotHistoryService {
       const rebuilt: SnapshotEntryMeta[] = [];
       for (let i = 0; i < jsonFiles.length; i++) {
         const fileName = jsonFiles[i];
-        const rawText = this.readFileSafe(`${dir}/${fileName}`);
+        const rawText = readFileUtf8Safe(`${dir}/${fileName}`);
         if (!rawText) {
           continue;
         }
@@ -319,7 +214,7 @@ export class SnapshotHistoryService {
     const current = this.listSnapshots(storage);
     const target = current.find((s: SnapshotEntryMeta) => s.id === snapshotId);
     if (target) {
-      this.unlinkFileSafe(target.fileName);
+      this.unlinkSnapshotFile(target.fileName);
     }
     const remaining = current.filter((s: SnapshotEntryMeta) => s.id !== snapshotId);
     storage.saveSnapshotIndex(remaining);

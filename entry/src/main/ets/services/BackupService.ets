@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BackupArchive,
@@ -53,9 +54,19 @@ export class BackupService {
         tasks: tasks,
         records: records
       };
-      const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, JSON.stringify(payload, null, 2));
-      fileIo.closeSync(file.fd);
+      let file: fileIo.File | null = null;
+      try {
+        file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
+        fileIo.writeSync(file.fd, JSON.stringify(payload, null, 2));
+      } finally {
+        if (file) {
+          try {
+            fileIo.closeSync(file.fd);
+          } catch (closeErr) {
+            // Ignore
+          }
+        }
+      }
       return { success: true, message: `已导出完整备份（${tasks.length} 任务 · ${records.length} 条记录）` };
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `exportJsonBackup failed: ${JSON.stringify(err)}`);
@@ -77,20 +88,28 @@ export class BackupService {
         return { success: false, message: '已取消导入' };
       }
 
-      const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
-      const stat = fileIo.statSync(file.fd);
-      const buf = new ArrayBuffer(Math.max(1, stat.size));
-      const bytesRead = fileIo.readSync(file.fd, buf);
-      fileIo.closeSync(file.fd);
+      let file: fileIo.File | null = null;
+      let bytesRead = 0;
+      let buf = new ArrayBuffer(1);
+      try {
+        file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
+        const stat = fileIo.statSync(file.fd);
+        buf = new ArrayBuffer(Math.max(1, stat.size));
+        bytesRead = fileIo.readSync(file.fd, buf);
+      } finally {
+        if (file) {
+          try {
+            fileIo.closeSync(file.fd);
+          } catch (closeErr) {
+            // Ignore
+          }
+        }
+      }
 
       const bytes = new Uint8Array(buf, 0, bytesRead);
-      let rawText = '';
-      for (let i = 0; i < bytes.length; i++) {
-        rawText += String.fromCharCode(bytes[i]);
-      }
-      // Decode UTF-8 safely via decodeURIComponent(escape) fallback-free chunking
-      const decodedText = this.decodeUtf8(bytes);
-      const parsed = JSON.parse(decodedText || rawText) as Partial<BackupArchive>;
+      const decoder = util.TextDecoder.create('utf-8');
+      const decodedText = decoder.decodeToString(bytes);
+      const parsed = JSON.parse(decodedText) as Partial<BackupArchive>;
       if (!Array.isArray(parsed.tasks) || !Array.isArray(parsed.records) || !parsed.settings) {
         return { success: false, message: '所选文件不是有效的番茄专注备份文件' };
       }
@@ -131,38 +150,23 @@ export class BackupService {
       }
 
       const csvText = buildRecordsCsv(records, categories);
-      const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, csvText);
-      fileIo.closeSync(file.fd);
+      let file: fileIo.File | null = null;
+      try {
+        file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
+        fileIo.writeSync(file.fd, csvText);
+      } finally {
+        if (file) {
+          try {
+            fileIo.closeSync(file.fd);
+          } catch (closeErr) {
+            // Ignore
+          }
+        }
+      }
       return { success: true, message: `已导出 ${records.length} 条专注记录为 CSV 表格` };
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `exportCsvRecords failed: ${JSON.stringify(err)}`);
       return { success: false, message: '导出 CSV 失败，请在真机环境下重试' };
     }
-  }
-
-  private decodeUtf8(bytes: Uint8Array): string {
-    let out = '';
-    let i = 0;
-    while (i < bytes.length) {
-      const c = bytes[i++];
-      if (c < 0x80) {
-        out += String.fromCharCode(c);
-      } else if (c < 0xE0 && i < bytes.length) {
-        const c2 = bytes[i++];
-        out += String.fromCharCode(((c & 0x1F) << 6) | (c2 & 0x3F));
-      } else if (c < 0xF0 && i + 1 < bytes.length) {
-        const c2 = bytes[i++];
-        const c3 = bytes[i++];
-        out += String.fromCharCode(((c & 0x0F) << 12) | ((c2 & 0x3F) << 6) | (c3 & 0x3F));
-      } else if (i + 2 < bytes.length) {
-        const c2 = bytes[i++];
-        const c3 = bytes[i++];
-        const c4 = bytes[i++];
-        const cp = (((c & 0x07) << 18) | ((c2 & 0x3F) << 12) | ((c3 & 0x3F) << 6) | (c4 & 0x3F)) - 0x10000;
-        out += String.fromCharCode(0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF));
-      }
-    }
-    return out;
   }
 }

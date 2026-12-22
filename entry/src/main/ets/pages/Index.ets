@@ -17,7 +17,6 @@ struct Index {
   @State currentIndex: number = 0;
   @State showReflectionSheet: boolean = false;
   @StorageProp(StoreKeys.BANNER_MSG) bannerMessage: string = '';
-  @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.REQUESTED_TAB) @Watch('onRequestedTabChange') requestedTab: number = 0;

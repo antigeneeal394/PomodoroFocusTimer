@@ -1,5 +1,4 @@
 import { BackupExtensionAbility, BundleVersion, fileIo } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BackupArchive,
@@ -16,6 +15,11 @@ import {
   stripDemoTasks
 } from '../model/PomodoroAnalytics';
 import { StorageService } from '../services/StorageService';
+import {
+  ensureDirectorySafe,
+  readFileUtf8Safe,
+  writeFileAtomically
+} from '../utils/SafeFileUtils';
 
 const DOMAIN = 0x0001;
 const TAG = 'PomodoroBackupAbility';
@@ -73,108 +77,6 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     return `${this.getPrimarySnapshotDir()}/${SNAPSHOT_FILE_NAME}`;
   }
 
-  private ensureDirectory(dirPath: string): void {
-    try {
-      if (!fileIo.accessSync(dirPath)) {
-        fileIo.mkdirSync(dirPath, true);
-      }
-    } catch (err) {
-      try {
-        fileIo.mkdirSync(dirPath, true);
-      } catch (mkdirErr) {
-        hilog.warn(DOMAIN, TAG, `mkdirSync skipped for ${dirPath}: ${JSON.stringify(mkdirErr)}`);
-      }
-    }
-  }
-
-  private writeSnapshotText(filePath: string, content: string): boolean {
-    const tmpPath = `${filePath}.tmp`;
-    let file: fileIo.File | null = null;
-    try {
-      file = fileIo.openSync(
-        tmpPath,
-        fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
-      );
-      fileIo.writeSync(file.fd, content);
-      try {
-        fileIo.fsyncSync(file.fd);
-      } catch (fsyncErr) {
-        // Ignore
-      }
-      fileIo.closeSync(file.fd);
-      file = null;
-      fileIo.renameSync(tmpPath, filePath);
-      return true;
-    } catch (err) {
-      hilog.warn(DOMAIN, TAG, `atomic cloud snapshot write fallback for ${filePath}: ${JSON.stringify(err)}`);
-      if (file) {
-        try {
-          fileIo.closeSync(file.fd);
-        } catch (closeErr) {
-          // Ignore
-        }
-        file = null;
-      }
-      try {
-        if (fileIo.accessSync(tmpPath)) {
-          fileIo.unlinkSync(tmpPath);
-        }
-      } catch (unlinkErr) {
-        // Ignore
-      }
-      let directFile: fileIo.File | null = null;
-      try {
-        directFile = fileIo.openSync(
-          filePath,
-          fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
-        );
-        fileIo.writeSync(directFile.fd, content);
-        return true;
-      } catch (directErr) {
-        hilog.error(DOMAIN, TAG, `writeSnapshotText failed for ${filePath}: ${JSON.stringify(directErr)}`);
-        return false;
-      } finally {
-        if (directFile) {
-          try {
-            fileIo.closeSync(directFile.fd);
-          } catch (closeErr2) {
-            // Ignore close error
-          }
-        }
-      }
-    }
-  }
-
-  private readSnapshotText(filePath: string): string {
-    let file: fileIo.File | null = null;
-    try {
-      if (!fileIo.accessSync(filePath)) {
-        return '';
-      }
-      file = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
-      const stat = fileIo.statSync(file.fd);
-      if (stat.size <= 0) {
-        return '';
-      }
-      const buffer = new ArrayBuffer(stat.size);
-      const bytesRead = fileIo.readSync(file.fd, buffer);
-      const bytes = new Uint8Array(buffer, 0, bytesRead);
-      const decoder = util.TextDecoder.create('utf-8');
-      return decoder.decodeToString(bytes);
-    } catch (err) {
-      hilog.debug(DOMAIN, TAG, `readSnapshotText skipped for ${filePath}: ${JSON.stringify(err)}`);
-      return '';
-    } finally {
-      if (file) {
-        try {
-          fileIo.closeSync(file.fd);
-        } catch (closeErr) {
-          // Ignore close error
-        }
-      }
-    }
-  }
-
   private resolveRestoredSnapshotPath(): string {
     const candidates: string[] = [
       this.getPrimarySnapshotPath()
@@ -213,8 +115,8 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     // Build clean, demo-free portable JSON snapshot for Phone Clone & Cloud Backup
     const archive = buildCleanBackupArchive(settings, categories, tasks, records, storage.getCurrentAppVersion());
     const snapshotDir = this.getPrimarySnapshotDir();
-    this.ensureDirectory(snapshotDir);
-    this.writeSnapshotText(this.getPrimarySnapshotPath(), JSON.stringify(archive));
+    ensureDirectorySafe(snapshotDir);
+    writeFileAtomically(this.getPrimarySnapshotPath(), JSON.stringify(archive));
     this.progressPercent = 80;
 
     // Record backup timestamp & flush Preferences so el2/preferences is fully up-to-date
@@ -231,7 +133,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
 
   private syncRestoredHistorySnapshots(storage: StorageService): void {
     const targetHistoryDir = `${this.getPrimarySnapshotDir()}/history`;
-    this.ensureDirectory(targetHistoryDir);
+    ensureDirectorySafe(targetHistoryDir);
 
     const backupDir = this.context.backupDir;
     if (backupDir && backupDir.length > 0) {
@@ -252,9 +154,9 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
               }
               const destFile = `${targetHistoryDir}/${name}`;
               if (!fileIo.accessSync(destFile)) {
-                const raw = this.readSnapshotText(`${srcDir}/${name}`);
+                const raw = readFileUtf8Safe(`${srcDir}/${name}`);
                 if (raw.length > 0) {
-                  this.writeSnapshotText(destFile, raw);
+                  writeFileAtomically(destFile, raw);
                 }
               }
             }
@@ -302,7 +204,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
 
     const snapshotPath = this.resolveRestoredSnapshotPath();
     if (snapshotPath.length > 0) {
-      const rawText = this.readSnapshotText(snapshotPath);
+      const rawText = readFileUtf8Safe(snapshotPath);
       if (rawText.length > 0) {
         try {
           const parsed = JSON.parse(rawText) as Partial<BackupArchive>;
