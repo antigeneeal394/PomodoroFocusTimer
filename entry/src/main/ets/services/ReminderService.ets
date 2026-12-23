@@ -12,13 +12,34 @@ const TAG = 'ReminderService';
 export class ReminderService {
   private activeReminderId: number = -1;
   private notificationGranted: boolean = false;
-  private statusText: string = '待检测';
+  private hasRequestedOnce: boolean = false;
+  private statusText: string = '待开启专注后按需授权';
 
   getStatusText(): string {
     return this.statusText;
   }
 
-  async ensureNotificationPermission(context: common.UIAbilityContext): Promise<boolean> {
+  // Silent status check on cold start — never pops a system permission dialog unprompted (AppGallery compliance)
+  async checkNotificationStatus(): Promise<boolean> {
+    try {
+      const enabled = await notificationManager.isNotificationEnabled();
+      this.notificationGranted = enabled;
+      this.statusText = enabled ? '已就绪（通知已授权）' : '未授权（开启专注时按需申请）';
+      return enabled;
+    } catch (err) {
+      const bizErr = err as BusinessError;
+      this.notificationGranted = false;
+      this.statusText = `待真机检测 (${bizErr.code})`;
+      hilog.debug(DOMAIN, TAG, `checkNotificationStatus skipped: ${bizErr.code} ${bizErr.message}`);
+      return false;
+    }
+  }
+
+  // On-demand notification authorization triggered only by explicit user action
+  async ensureNotificationPermission(context: common.UIAbilityContext | null, forcePrompt: boolean = false): Promise<boolean> {
+    if (!context) {
+      return false;
+    }
     try {
       const enabled = await notificationManager.isNotificationEnabled();
       if (enabled) {
@@ -26,6 +47,12 @@ export class ReminderService {
         this.statusText = '已就绪（通知已授权）';
         return true;
       }
+      if (!forcePrompt && this.hasRequestedOnce) {
+        this.notificationGranted = false;
+        this.statusText = '未授权（可在系统设置开启通知）';
+        return false;
+      }
+      this.hasRequestedOnce = true;
       await notificationManager.requestEnableNotification(context);
       this.notificationGranted = true;
       this.statusText = '已就绪（通知已授权）';

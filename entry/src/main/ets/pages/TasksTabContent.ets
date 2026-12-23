@@ -145,6 +145,7 @@ export struct TasksTabContent {
       .height(52)
       .backgroundColor($r('app.color.danger'))
       .borderRadius(16)
+      .accessibilityText('删除任务')
       .onClick(() => {
         this.controller.deleteTask(taskId);
       })
@@ -178,6 +179,7 @@ export struct TasksTabContent {
       }
       .width(40)
       .height(40)
+      .accessibilityText(task.isCompleted ? '取消完成任务' : '标记任务已完成')
       .onClick(() => {
         this.controller.toggleTaskCompleted(task.id);
       })
@@ -280,6 +282,7 @@ export struct TasksTabContent {
         .width(40)
         .height(40)
         .backgroundColor(this.getCategoryMetaFor(task.category).softBg)
+        .accessibilityText(`开始专注任务 ${task.title}`)
         .onClick(() => {
           this.controller.startFocusForTask(task.id);
         })
@@ -320,8 +323,9 @@ export struct TasksTabContent {
   }
 
   build() {
-    Column({ space: 10 }) {
-      // Header
+    Column() {
+      Column({ space: 10 }) {
+        // Header
       Row({ space: 8 }) {
         Column({ space: 3 }) {
           Text('任务清单')
@@ -405,6 +409,7 @@ export struct TasksTabContent {
           TextInput({ placeholder: '搜索任务名称或备注...', text: this.searchQuery })
             .layoutWeight(1)
             .height(38)
+            .maxLength(40)
             .fontSize(14)
             .fontColor($r('app.color.text_primary'))
             .placeholderColor($r('app.color.text_tertiary'))
@@ -610,9 +615,14 @@ export struct TasksTabContent {
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }
+      }
+      .width('100%')
+      .height('100%')
+      .constraintSize({ maxWidth: 680 })
     }
     .width('100%')
     .height('100%')
+    .alignItems(HorizontalAlign.Center)
     .backgroundColor($r('app.color.page_bg'))
   }
 }

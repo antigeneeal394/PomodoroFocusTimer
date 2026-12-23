@@ -452,10 +452,12 @@ export struct StatsTabContent {
         .margin({ bottom: 96 + this.bottomSafeVp })
       }
       .width('100%')
+      .constraintSize({ maxWidth: 680 })
       .padding({ left: 20, right: 20 })
     }
     .width('100%')
     .height('100%')
+    .align(Alignment.Top)
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)

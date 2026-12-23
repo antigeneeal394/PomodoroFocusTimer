@@ -552,6 +552,10 @@ export class PomodoroController {
     this.syncWindowAndDndState();
   }
 
+  detachWindow(): void {
+    this.mainWindow = null;
+  }
+
   setImmersiveActive(active: boolean, preferLandscape: boolean = false): void {
     this.isInImmersivePage = active;
     this.immersiveLandscape = active ? preferLandscape : false;
@@ -618,9 +622,8 @@ export class PomodoroController {
   }
 
   async refreshSystemStatuses(): Promise<void> {
-    if (this.abilityContext) {
-      await this.reminder.ensureNotificationPermission(this.abilityContext);
-    }
+    // Silent check on startup — never prompt notification dialog until user actively triggers reminder/timer
+    await this.reminder.checkNotificationStatus();
     await this.liveView.checkEnabled();
     const ringerInfo = this.dnd.refreshRingerStatus();
     AppStorage.setOrCreate<string>(StoreKeys.REMINDER_STATUS, this.reminder.getStatusText());
@@ -972,10 +975,7 @@ export class PomodoroController {
 
     // Background agent reminder applies to Countdown phases (Focus / Break)
     if (this.settings.reminderEnabled && this.phase !== TimerPhase.COUNT_UP) {
-      this.reminder.scheduleTimerReminder(this.remainingSeconds, this.phase, this.getActiveTaskTitle()).then(() => {
-        AppStorage.setOrCreate<string>(StoreKeys.REMINDER_STATUS, this.reminder.getStatusText());
-        this.bumpDataVersion();
-      });
+      this.scheduleReminderWithOnDemandPermission(this.remainingSeconds, this.phase, this.getActiveTaskTitle());
     }
 
     // HarmonyOS Live View
@@ -2025,6 +2025,7 @@ export class PomodoroController {
     const prevFocus = this.settings.focusMinutes;
     const prevBreak = this.settings.breakMinutes;
     const prevFlip = this.settings.flipToFocusEnabled;
+    const prevReminder = this.settings.reminderEnabled;
 
     this.settings = cloneSettings(nextSettings);
     this.storage.saveSettings(this.settings);
@@ -2044,6 +2045,12 @@ export class PomodoroController {
 
     if (!this.settings.reminderEnabled) {
       this.reminder.cancelActiveReminder();
+    } else if (!prevReminder && this.abilityContext) {
+      // User explicitly enabled background countdown reminder -> request notification permission on demand
+      this.reminder.ensureNotificationPermission(this.abilityContext, true).then(() => {
+        AppStorage.setOrCreate<string>(StoreKeys.REMINDER_STATUS, this.reminder.getStatusText());
+        this.bumpDataVersion();
+      });
     }
     if (!this.settings.liveViewEnabled) {
       this.liveView.stop(false, this.phase);
@@ -2180,6 +2187,15 @@ export class PomodoroController {
       this.bannerTimerId = -1;
     }
     AppStorage.setOrCreate<string>(StoreKeys.BANNER_MSG, '');
+  }
+
+  private scheduleReminderWithOnDemandPermission(seconds: number, phase: TimerPhase, taskTitle: string): void {
+    this.reminder.ensureNotificationPermission(this.abilityContext, false).then(() => {
+      return this.reminder.scheduleTimerReminder(seconds, phase, taskTitle);
+    }).then(() => {
+      AppStorage.setOrCreate<string>(StoreKeys.REMINDER_STATUS, this.reminder.getStatusText());
+      this.bumpDataVersion();
+    }).catch(() => {});
   }
 
   private syncWindowAndDndState(): void {

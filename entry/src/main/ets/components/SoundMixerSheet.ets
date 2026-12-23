@@ -232,6 +232,7 @@ export struct SoundMixerSheet {
                 TextInput({ placeholder: '例如：深夜编码、午后雨茶', text: this.presetNameInput })
                   .layoutWeight(1)
                   .height(42)
+                  .maxLength(16)
                   .fontSize(14)
                   .fontColor($r('app.color.text_primary'))
                   .placeholderColor($r('app.color.text_tertiary'))

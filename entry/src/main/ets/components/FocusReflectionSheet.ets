@@ -152,6 +152,7 @@ export struct FocusReflectionSheet {
             TextInput({ placeholder: '例如：思路顺畅 / 被消息打断一次', text: this.noteInput })
               .width('100%')
               .height(46)
+              .maxLength(120)
               .fontSize(14)
               .fontColor($r('app.color.text_primary'))
               .placeholderColor($r('app.color.text_tertiary'))

@@ -14,6 +14,7 @@ import {
 } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { SnapshotHistorySheet } from '../components/SnapshotHistorySheet';
+import { PrivacyInfoSheet } from '../components/PrivacyInfoSheet';
 
 @Component
 export struct SettingsTabContent {
@@ -36,6 +37,7 @@ export struct SettingsTabContent {
   @StorageProp(StoreKeys.LAST_SNAPSHOT_TIME) lastSnapshotTime: string = '';
 
   @State showSnapshotSheet: boolean = false;
+  @State showPrivacySheet: boolean = false;
 
   private controller: PomodoroController = PomodoroController.getInstance();
   private readonly clockStyles: LandscapeClockStyle[] = [
@@ -60,6 +62,15 @@ export struct SettingsTabContent {
     SnapshotHistorySheet({
       onClose: () => {
         this.showSnapshotSheet = false;
+      }
+    })
+  }
+
+  @Builder
+  privacySheetBuilder() {
+    PrivacyInfoSheet({
+      onClose: () => {
+        this.showPrivacySheet = false;
       }
     })
   }
@@ -871,6 +882,25 @@ export struct SettingsTabContent {
               });
             })
 
+          Button('隐私保护与权限说明')
+            .width('100%')
+            .height(44)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+            .backgroundColor($r('app.color.surface_card'))
+            .borderRadius(18)
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .onClick(() => {
+              this.showPrivacySheet = true;
+            })
+            .bindSheet($$this.showPrivacySheet, this.privacySheetBuilder(), {
+              detents: [SheetSize.LARGE, SheetSize.MEDIUM],
+              backgroundColor: $r('app.color.page_bg'),
+              blurStyle: BlurStyle.Thick,
+              showClose: false
+            })
+
           Text(`番茄专注 ${this.appVersionLabel} · 数据架构 v${CURRENT_DATA_SCHEMA_VERSION}`)
             .fontSize(11)
             .fontColor($r('app.color.text_tertiary'))
@@ -882,10 +912,12 @@ export struct SettingsTabContent {
         .padding({ bottom: 96 + this.bottomSafeVp })
       }
       .width('100%')
+      .constraintSize({ maxWidth: 680 })
       .padding({ left: 20, right: 20 })
     }
     .width('100%')
     .height('100%')
+    .align(Alignment.Top)
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)

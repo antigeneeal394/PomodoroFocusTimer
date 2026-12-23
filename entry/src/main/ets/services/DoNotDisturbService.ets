@@ -17,6 +17,7 @@ export class DoNotDisturbService {
   private ringerLabel: string = '未检测';
   private systemQuiet: boolean = false;
   private onRingerChangeCb: ((info: RingerStatusInfo) => void) | null = null;
+  private lastAppliedOrientation: window.Orientation | null = null;
 
   init(onRingerChange: (info: RingerStatusInfo) => void): void {
     this.release();
@@ -96,10 +97,17 @@ export class DoNotDisturbService {
         win.setWindowSystemBarEnable([]).catch(() => {});
         const targetOrientation = preferLandscape
           ? window.Orientation.AUTO_ROTATION_LANDSCAPE
-          : window.Orientation.PORTRAIT;
-        win.setPreferredOrientation(targetOrientation).catch(() => {});
+          : window.Orientation.AUTO_ROTATION_RESTRICTED;
+        if (this.lastAppliedOrientation !== targetOrientation) {
+          this.lastAppliedOrientation = targetOrientation;
+          win.setPreferredOrientation(targetOrientation).catch(() => {});
+        }
       } else {
-        win.setPreferredOrientation(window.Orientation.PORTRAIT).catch(() => {});
+        // Respect system auto-rotation setting so tablets & foldables are never force-locked to portrait
+        if (this.lastAppliedOrientation !== null && this.lastAppliedOrientation !== window.Orientation.AUTO_ROTATION_RESTRICTED) {
+          this.lastAppliedOrientation = window.Orientation.AUTO_ROTATION_RESTRICTED;
+          win.setPreferredOrientation(window.Orientation.AUTO_ROTATION_RESTRICTED).catch(() => {});
+        }
         if (active && hideStatusBar) {
           // Hide top status bar during active Focus DND to block notification icons/banners
           win.setWindowSystemBarEnable(['navigation']).catch(() => {});

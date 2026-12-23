@@ -735,6 +735,7 @@ struct ImmersivePage {
           .width(38)
           .height(38)
           .backgroundColor('#1AFFFFFF')
+          .accessibilityText('退出全屏专注')
           .onClick(() => {
             this.getUIContext().getRouter().back();
           })
@@ -755,6 +756,7 @@ struct ImmersivePage {
           .width(48)
           .height(48)
           .backgroundColor('#1AFFFFFF')
+          .accessibilityText('打开白噪音混音台')
           .onClick(() => {
             this.clearHideTimer();
             this.showSoundSheet = true;
@@ -790,6 +792,7 @@ struct ImmersivePage {
           .width(48)
           .height(48)
           .backgroundColor('#1AFFFFFF')
+          .accessibilityText('重置当前计时')
           .onClick(() => {
             this.controller.resetTimer();
             this.scheduleAutoHideControls();
@@ -805,6 +808,7 @@ struct ImmersivePage {
             .width(48)
             .height(48)
             .backgroundColor(this.elapsedSeconds >= 60 ? '#1A9E86' : '#1AFFFFFF')
+            .accessibilityText('结束并保存正计时')
             .onClick(() => {
               this.controller.finishCountUpSession();
               this.scheduleAutoHideControls();

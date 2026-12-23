@@ -225,6 +225,7 @@ export struct FocusTabContent {
                   width: this.dndActive ? 1.0 : 0.5,
                   color: this.dndActive ? '#6366F1' : $r('app.color.border_hairline')
                 })
+                .accessibilityText('专注免打扰设置')
                 .onClick(() => {
                   this.showDndSheet = true;
                 })
@@ -261,6 +262,7 @@ export struct FocusTabContent {
                 .backgroundColor($r('app.color.surface_card'))
                 .backgroundBlurStyle(BlurStyle.Thin)
                 .border({ width: 0.5, color: $r('app.color.border_hairline') })
+                .accessibilityText('白噪音混音台')
                 .onClick(() => {
                   this.showSoundSheet = true;
                 })
@@ -294,6 +296,7 @@ export struct FocusTabContent {
               .backgroundColor($r('app.color.surface_card'))
               .backgroundBlurStyle(BlurStyle.Thin)
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
+              .accessibilityText('进入全屏专注时钟')
               .onClick(() => {
                 if (this.landscapeEnabled && !this.isRunning) {
                   this.controller.prepareLandscapeClockEntry();
@@ -535,6 +538,7 @@ export struct FocusTabContent {
             .backgroundColor($r('app.color.surface_card'))
             .backgroundBlurStyle(BlurStyle.Thin)
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .accessibilityText('重置计时器')
             .onClick(() => {
               this.controller.resetTimer();
             })
@@ -588,6 +592,7 @@ export struct FocusTabContent {
                 width: 0.5,
                 color: this.elapsedSeconds >= 60 ? '#1A9E86' : $r('app.color.border_hairline')
               })
+              .accessibilityText('结束并保存正计时')
               .onClick(() => {
                 this.controller.finishCountUpSession();
               })
@@ -603,6 +608,7 @@ export struct FocusTabContent {
               .backgroundColor($r('app.color.surface_card'))
               .backgroundBlurStyle(BlurStyle.Thin)
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
+              .accessibilityText('切换下一阶段')
               .onClick(() => {
                 this.controller.skipToNextPhase();
               })
@@ -613,10 +619,12 @@ export struct FocusTabContent {
           .padding({ top: 2, bottom: 96 + this.bottomSafeVp })
         }
         .width('100%')
+        .constraintSize({ maxWidth: 680 })
         .padding({ left: 20, right: 20 })
       }
       .width('100%')
       .height('100%')
+      .align(Alignment.Top)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
     }

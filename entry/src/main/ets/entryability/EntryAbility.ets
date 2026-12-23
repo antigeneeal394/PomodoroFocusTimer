@@ -146,7 +146,7 @@ export default class EntryAbility extends UIAbility {
     PomodoroController.getInstance().onAppBackground();
   }
 
-  onDestroy(): void {
+  onWindowStageDestroy(): void {
     if (this.mainWindow) {
       try {
         this.mainWindow.off('avoidAreaChange');
@@ -155,6 +155,11 @@ export default class EntryAbility extends UIAbility {
       }
       this.mainWindow = null;
     }
+    PomodoroController.getInstance().detachWindow();
+  }
+
+  onDestroy(): void {
+    this.onWindowStageDestroy();
     PomodoroController.getInstance().destroy();
   }
 }
