@@ -22,6 +22,14 @@ interface OffsetPoint {
   y: number;
 }
 
+interface FlipClockTileItem {
+  slotKey: string;
+  value: string;
+  unit: string;
+  showColon: boolean;
+  partCount: number;
+}
+
 @Entry
 @Component
 struct ImmersivePage {
@@ -313,14 +321,21 @@ struct ImmersivePage {
     .constraintSize({ maxWidth: '90%' })
   }
 
-  private getTileUnitLabel(partCount: number, idx: number): string {
-    if (partCount > 2) {
-      if (idx === 0) {
-        return '时';
-      }
-      return idx === 1 ? '分' : '秒';
+  private getFlipClockTiles(): FlipClockTileItem[] {
+    const parts = splitClockParts(this.getDisplaySeconds());
+    const count = parts.length;
+    const units = count > 2 ? ['时', '分', '秒'] : ['分', '秒'];
+    const result: FlipClockTileItem[] = [];
+    for (let i = 0; i < count; i++) {
+      result.push({
+        slotKey: `tile_${count}_${units[i]}`,
+        value: parts[i],
+        unit: units[i],
+        showColon: i > 0,
+        partCount: count
+      });
     }
-    return idx === 0 ? '分' : '秒';
+    return result;
   }
 
   // Style 1: FLIP (Classic Flip-Clock Frosted Tiles)
@@ -352,17 +367,17 @@ struct ImmersivePage {
       .backgroundColor('#14FFFFFF')
 
       Row({ space: 10 }) {
-        ForEach(splitClockParts(this.getDisplaySeconds()), (part: string, idx: number) => {
+        ForEach(this.getFlipClockTiles(), (tile: FlipClockTileItem) => {
           Row({ space: 10 }) {
-            if (idx > 0) {
+            if (tile.showColon) {
               Text(':')
-                .fontSize(splitClockParts(this.getDisplaySeconds()).length > 2 ? 54 : 64)
+                .fontSize(tile.partCount > 2 ? 54 : 64)
                 .fontWeight(FontWeight.Lighter)
                 .fontColor('#73FFFFFF')
             }
             Stack({ alignContent: Alignment.Center }) {
-              Text(part)
-                .fontSize(this.getTileFontSize(splitClockParts(this.getDisplaySeconds()).length))
+              Text(tile.value)
+                .fontSize(this.getTileFontSize(tile.partCount))
                 .fontWeight(FontWeight.Medium)
                 .fontColor('#F5FFFFFF')
                 .fontFeature('"tnum" 1')
@@ -373,20 +388,20 @@ struct ImmersivePage {
                 .strokeWidth(1.5)
                 .width('100%')
 
-              Text(this.getTileUnitLabel(splitClockParts(this.getDisplaySeconds()).length, idx))
+              Text(tile.unit)
                 .fontSize(10)
                 .fontColor('#59FFFFFF')
                 .position({ x: '100%', y: '100%' })
                 .markAnchor({ x: 20, y: 20 })
             }
-            .width(this.getTileWidth(splitClockParts(this.getDisplaySeconds()).length))
-            .height(this.getTileHeight(splitClockParts(this.getDisplaySeconds()).length))
+            .width(this.getTileWidth(tile.partCount))
+            .height(this.getTileHeight(tile.partCount))
             .borderRadius(22)
             .backgroundColor('#14FFFFFF')
             .border({ width: 0.8, color: '#1FFFFFFF' })
           }
           .alignItems(VerticalAlign.Center)
-        }, (_part: string, idx: number) => `tile_${idx}_${splitClockParts(this.getDisplaySeconds()).length}_${this.viewportWidth}_${this.viewportHeight}`)
+        }, (tile: FlipClockTileItem) => `${tile.slotKey}_${this.viewportWidth}_${this.viewportHeight}`)
       }
       .alignItems(VerticalAlign.Center)
 

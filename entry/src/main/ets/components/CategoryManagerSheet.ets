@@ -212,7 +212,7 @@ export struct CategoryManagerSheet {
                       .borderRadius(16)
                       .backgroundColor(hex)
                       .border({
-                        width: this.selectedColor === hex ? 2.5 : 0,
+                        width: this.selectedColor === hex ? 2.5 : 0.0,
                         color: $r('app.color.text_primary')
                       })
 
@@ -252,7 +252,7 @@ export struct CategoryManagerSheet {
             if (this.feedbackText.length > 0) {
               Text(this.feedbackText)
                 .fontSize(12)
-                .fontColor(this.feedbackIsError ? '#E03E3E' : '#1A9E86')
+                .fontColor(this.feedbackIsError ? $r('app.color.danger') : $r('app.color.accent_break'))
                 .width('100%')
             }
           }
@@ -351,7 +351,7 @@ export struct CategoryManagerSheet {
                     .fontSize(12)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(this.allCategories().length > 1 ? $r('app.color.danger') : $r('app.color.text_tertiary'))
-                    .backgroundColor(this.allCategories().length > 1 ? '#1AE03E3E' : $r('app.color.surface_pill'))
+                    .backgroundColor(this.allCategories().length > 1 ? $r('app.color.danger_soft') : $r('app.color.surface_pill'))
                     .borderRadius(17)
                     .padding({ left: 12, right: 12 })
                     .onClick(() => {

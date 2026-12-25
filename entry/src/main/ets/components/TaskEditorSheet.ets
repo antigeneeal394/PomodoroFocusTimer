@@ -103,8 +103,9 @@ export struct TaskEditorSheet {
           .height(34)
           .fontSize(14)
           .fontColor($r('app.color.text_secondary'))
-          .backgroundColor(Color.Transparent)
-          .padding({ left: 10, right: 6 })
+          .backgroundColor($r('app.color.surface_pill'))
+          .borderRadius(17)
+          .padding({ left: 14, right: 14 })
           .onClick(() => {
             if (this.onClose) {
               this.onClose();
@@ -175,8 +176,8 @@ export struct TaskEditorSheet {
                 .height(32)
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
-                .fontColor('#316CE6')
-                .backgroundColor('#1A316CE6')
+                .fontColor($r('app.color.accent_countup'))
+                .backgroundColor($r('app.color.accent_countup_soft'))
                 .borderRadius(16)
                 .padding({ left: 12, right: 12 })
                 .onClick(() => {
@@ -322,7 +323,7 @@ export struct TaskEditorSheet {
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(18)
                 .enabled(this.estimatedPomodoros > 1)
-                .opacity(this.estimatedPomodoros > 1 ? 1 : 0.4)
+                .opacity(this.estimatedPomodoros > 1 ? 1.0 : 0.4)
                 .accessibilityText('减少预计番茄数')
                 .onClick(() => {
                   if (this.estimatedPomodoros > 1) {
@@ -347,7 +348,7 @@ export struct TaskEditorSheet {
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(18)
                 .enabled(this.estimatedPomodoros < 16)
-                .opacity(this.estimatedPomodoros < 16 ? 1 : 0.4)
+                .opacity(this.estimatedPomodoros < 16 ? 1.0 : 0.4)
                 .accessibilityText('增加预计番茄数')
                 .onClick(() => {
                   if (this.estimatedPomodoros < 16) {
@@ -425,7 +426,7 @@ export struct TaskEditorSheet {
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor('#FFFFFF')
-          .backgroundColor(this.titleInput.trim().length > 0 ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
+          .backgroundColor(this.titleInput.trim().length > 0 ? $r('app.color.accent_focus_fill') : $r('app.color.ring_track'))
           .borderRadius(24)
           .enabled(this.titleInput.trim().length > 0)
           .margin({ top: 12 })

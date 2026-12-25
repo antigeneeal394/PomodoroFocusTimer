@@ -49,10 +49,10 @@ export struct DndControlSheet {
             Text(this.dndActive ? '生效中' : (this.dndEnabled ? '已开启' : '已关闭'))
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor(this.dndEnabled ? '#6366F1' : $r('app.color.text_tertiary'))
+              .fontColor(this.dndEnabled ? $r('app.color.accent_dnd') : $r('app.color.text_tertiary'))
               .padding({ left: 8, right: 8, top: 3, bottom: 3 })
               .borderRadius(10)
-              .backgroundColor(this.dndEnabled ? '#1F6366F1' : $r('app.color.surface_pill'))
+              .backgroundColor(this.dndEnabled ? $r('app.color.accent_dnd_soft') : $r('app.color.surface_pill'))
           }
 
           Text(this.getStatusSummary())
@@ -65,8 +65,8 @@ export struct DndControlSheet {
         Button('完成')
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#6366F1')
-          .backgroundColor('#1F6366F1')
+          .fontColor($r('app.color.accent_dnd'))
+          .backgroundColor($r('app.color.accent_dnd_soft'))
           .height(34)
           .padding({ left: 16, right: 16 })
           .borderRadius(17)
@@ -196,7 +196,7 @@ export struct DndControlSheet {
           .borderRadius(18)
           .backgroundColor($r('app.color.surface_card_solid'))
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .opacity(this.dndEnabled ? 1 : 0.5)
+          .opacity(this.dndEnabled ? 1.0 : 0.5)
 
           // System Sound & DND Companion Card
           Column({ space: 10 }) {
@@ -225,8 +225,8 @@ export struct DndControlSheet {
               .height(42)
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#6366F1')
-              .backgroundColor('#1F6366F1')
+              .fontColor($r('app.color.accent_dnd'))
+              .backgroundColor($r('app.color.accent_dnd_soft'))
               .borderRadius(21)
               .onClick(() => {
                 this.inlineTip = '';

@@ -138,10 +138,10 @@ export struct SoundMixerSheet {
                 }
                 .height(36)
                 .borderRadius(18)
-                .backgroundColor(this.isPresetActive(preset) ? $r('app.color.accent_focus') : $r('app.color.surface_card_solid'))
+                .backgroundColor(this.isPresetActive(preset) ? $r('app.color.accent_focus_fill') : $r('app.color.surface_card_solid'))
                 .border({
                   width: 0.5,
-                  color: this.isPresetActive(preset) ? $r('app.color.accent_focus') : $r('app.color.border_hairline')
+                  color: this.isPresetActive(preset) ? $r('app.color.accent_focus_fill') : $r('app.color.border_hairline')
                 })
                 .margin({ right: 8, bottom: 8 })
               }, (preset: SoundMixPreset) => `${preset.id}_${this.dataVersion}`)
@@ -252,7 +252,7 @@ export struct SoundMixerSheet {
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
                   .fontColor('#FFFFFF')
-                  .backgroundColor(this.presetNameInput.trim().length > 0 ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
+                  .backgroundColor(this.presetNameInput.trim().length > 0 ? $r('app.color.accent_focus_fill') : $r('app.color.ring_track'))
                   .borderRadius(14)
                   .padding({ left: 16, right: 16 })
                   .enabled(this.presetNameInput.trim().length > 0)

@@ -191,7 +191,7 @@ export struct FocusReflectionSheet {
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor('#FFFFFF')
-          .backgroundColor($r('app.color.accent_focus'))
+          .backgroundColor($r('app.color.accent_focus_fill'))
           .borderRadius(24)
           .margin({ top: 12 })
           .onClick(() => {

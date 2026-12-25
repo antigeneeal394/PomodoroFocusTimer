@@ -113,10 +113,10 @@ export function TaskPickerSheetBuilder(params: TaskPickerSheetParams) {
                   Text('每日')
                     .fontSize(10)
                     .fontWeight(FontWeight.Medium)
-                    .fontColor('#1A9E86')
+                    .fontColor($r('app.color.accent_break'))
                     .padding({ left: 6, right: 6, top: 1, bottom: 1 })
                     .borderRadius(6)
-                    .backgroundColor('#1A1A9E86')
+                    .backgroundColor($r('app.color.accent_break_soft'))
                 }
                 Text(`进度 ${task.completedPomodoros}/${task.estimatedPomodoros} 番茄`)
                   .fontSize(11)
@@ -149,6 +149,7 @@ export function TaskPickerSheetBuilder(params: TaskPickerSheetParams) {
       }, (task: FocusTask) => `${task.id}_${task.completedPomodoros}_${task.category}_${params.activeTaskId === task.id}_${params.dataVersion}`)
     }
     .width('100%')
+    .height('100%')
     .layoutWeight(1)
     .contentEndOffset(Math.max(18, params.bottomSafeVp + 8))
     .scrollBar(BarState.Auto)

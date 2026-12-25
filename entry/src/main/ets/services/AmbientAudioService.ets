@@ -31,9 +31,10 @@ export class AmbientAudioService {
   async syncMixTracks(tracks: SoundMixTrack[], shouldPlay: boolean): Promise<void> {
     this.shouldPlayDesired = shouldPlay;
     const desiredMap: Map<AmbientSoundId, number> = new Map();
+    const noneSound = AmbientSoundId.NONE;
     for (let i = 0; i < tracks.length; i++) {
       const t = tracks[i];
-      if (t.soundId !== AmbientSoundId.NONE && t.volume > 0.01) {
+      if (t.soundId !== noneSound && t.volume > 0.01) {
         desiredMap.set(t.soundId, Math.max(0.05, Math.min(1, t.volume)));
       }
     }

@@ -109,7 +109,7 @@ export struct WeeklyBarChart {
             .fontSize(12)
             .fontWeight(this.rangeDays === 7 ? FontWeight.Medium : FontWeight.Regular)
             .fontColor(this.rangeDays === 7 ? '#FFFFFF' : $r('app.color.text_secondary'))
-            .backgroundColor(this.rangeDays === 7 ? $r('app.color.accent_focus') : Color.Transparent)
+            .backgroundColor(this.rangeDays === 7 ? $r('app.color.accent_focus_fill') : Color.Transparent)
             .borderRadius(16)
             .padding({ left: 11, right: 11 })
             .onClick(() => {
@@ -121,7 +121,7 @@ export struct WeeklyBarChart {
             .fontSize(12)
             .fontWeight(this.rangeDays === 30 ? FontWeight.Medium : FontWeight.Regular)
             .fontColor(this.rangeDays === 30 ? '#FFFFFF' : $r('app.color.text_secondary'))
-            .backgroundColor(this.rangeDays === 30 ? $r('app.color.accent_focus') : Color.Transparent)
+            .backgroundColor(this.rangeDays === 30 ? $r('app.color.accent_focus_fill') : Color.Transparent)
             .borderRadius(16)
             .padding({ left: 11, right: 11 })
             .onClick(() => {

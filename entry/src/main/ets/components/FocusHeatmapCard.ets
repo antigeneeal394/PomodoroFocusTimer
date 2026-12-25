@@ -108,7 +108,7 @@ export struct FocusHeatmapCard {
                 .borderRadius(4)
                 .backgroundColor(this.getLevelColor(this.cells[cellIdx].level))
                 .border({
-                  width: this.getEffectiveIndex() === cellIdx ? 1.5 : 0,
+                  width: this.getEffectiveIndex() === cellIdx ? 1.5 : 0.0,
                   color: $r('app.color.text_primary')
                 })
                 .onClick(() => {

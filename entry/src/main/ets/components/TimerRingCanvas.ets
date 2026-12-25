@@ -43,7 +43,7 @@ export struct TimerRingCanvas {
     for (let i = 0; i < 60; i++) {
       const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
       const isMajor = i % 5 === 0;
-      const tickLen = isMajor ? 7 : 3.5;
+      const tickLen = isMajor ? 7.0 : 3.5;
       const r1 = outerTickR - tickLen;
       const r2 = outerTickR;
       const x1 = cx + Math.cos(angle) * r1;
@@ -142,7 +142,7 @@ export struct TimerRingCanvas {
             .height(7)
             .borderRadius(4)
             .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
-            .opacity(this.isRunning ? 1 : 0.45)
+            .opacity(this.isRunning ? 1.0 : 0.45)
 
           Text(this.getStatusBadgeText())
             .fontSize(12)

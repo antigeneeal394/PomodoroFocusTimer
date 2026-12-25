@@ -759,6 +759,7 @@ export class PomodoroController {
     }
 
     this.reconcileClock(true);
+    this.syncFlipFocusService();
     const ringerInfo = this.dnd.refreshRingerStatus();
     AppStorage.setOrCreate<string>(StoreKeys.DND_RINGER_STATUS, ringerInfo.label);
     AppStorage.setOrCreate<boolean>(StoreKeys.DND_SYSTEM_QUIET, ringerInfo.isSilentOrVibrate);
@@ -768,6 +769,8 @@ export class PomodoroController {
   }
 
   onAppBackground(): void {
+    // Release accelerometer sensor in background to prevent unnecessary battery drain & accidental triggers
+    this.flipFocus.stop();
     if (this.isRunning && (this.phase === TimerPhase.FOCUS || this.phase === TimerPhase.COUNT_UP)) {
       this.backgroundEnteredAtMs = Date.now();
     } else {
@@ -1545,9 +1548,10 @@ export class PomodoroController {
 
   private applyMixTracksInternal(nextTracks: SoundMixTrack[], previewAudio: boolean): void {
     const cleaned: SoundMixTrack[] = [];
+    const noneSound = AmbientSoundId.NONE;
     for (let i = 0; i < nextTracks.length; i++) {
       const t = nextTracks[i];
-      if (t.soundId !== AmbientSoundId.NONE && t.volume > 0.01) {
+      if (t.soundId !== noneSound && t.volume > 0.01) {
         cleaned.push({
           soundId: t.soundId,
           volume: Math.max(0.05, Math.min(1, t.volume))

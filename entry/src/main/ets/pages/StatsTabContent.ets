@@ -149,14 +149,14 @@ export struct StatsTabContent {
                 Text('已达标')
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor('#1A9E86')
+                  .fontColor($r('app.color.accent_break'))
                   .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                   .borderRadius(8)
-                  .backgroundColor('#1A1A9E86')
+                  .backgroundColor($r('app.color.accent_break_soft'))
               }
             }
 
-            Text(`${this.goalProgress.completedMinutes} / ${this.goalProgress.goalMinutes} 分钟`)
+            Text(`${this.goalProgress.completedMinutes} / ${this.dailyGoalMinutes} 分钟`)
               .fontSize(20)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
@@ -376,7 +376,7 @@ export struct StatsTabContent {
             .padding({ top: 20, bottom: 20 })
             .alignItems(HorizontalAlign.Center)
           } else {
-            ForEach(this.recentRecords, (rec: FocusRecord, idx: number) => {
+            ForEach(this.recentRecords, (rec: FocusRecord) => {
               Column() {
                 Row({ space: 12 }) {
                   Column()
@@ -434,7 +434,7 @@ export struct StatsTabContent {
                 .width('100%')
                 .padding({ top: 10, bottom: 10 })
 
-                if (idx < this.recentRecords.length - 1) {
+                if (this.recentRecords.length > 0 && rec.id !== this.recentRecords[this.recentRecords.length - 1].id) {
                   Divider()
                     .color($r('app.color.divider_subtle'))
                     .strokeWidth(0.5)

@@ -375,13 +375,17 @@ export function computeQualitySummary(records: FocusRecord[]): QualitySummary {
   let distractedCount = 0;
   let totalInterruptions = 0;
 
+  const moodFlow = FocusMoodTag.FLOW;
+  const moodSteady = FocusMoodTag.STEADY;
+  const moodDistracted = FocusMoodTag.DISTRACTED;
+
   for (let i = 0; i < records.length; i++) {
     const rec = records[i];
-    if (rec.moodTag === FocusMoodTag.FLOW) {
+    if (rec.moodTag === moodFlow) {
       flowCount += 1;
-    } else if (rec.moodTag === FocusMoodTag.STEADY) {
+    } else if (rec.moodTag === moodSteady) {
       steadyCount += 1;
-    } else if (rec.moodTag === FocusMoodTag.DISTRACTED) {
+    } else if (rec.moodTag === moodDistracted) {
       distractedCount += 1;
     }
     if (typeof rec.interruptions === 'number' && rec.interruptions > 0) {

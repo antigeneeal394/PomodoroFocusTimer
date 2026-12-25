@@ -101,13 +101,13 @@ export struct TasksTabContent {
     return this.controller.getDefaultCategoryId();
   }
 
-  private getProgressDotIndices(count: number): number[] {
-    const safe = Math.min(6, Math.max(1, count));
-    const arr: number[] = [];
-    for (let i = 0; i < safe; i++) {
-      arr.push(i);
-    }
-    return arr;
+  @Builder
+  progressDot(filled: boolean, activeColor: string) {
+    Column()
+      .width(5)
+      .height(5)
+      .borderRadius(3)
+      .backgroundColor(filled ? activeColor : $r('app.color.ring_track'))
   }
 
   @Builder
@@ -143,7 +143,8 @@ export struct TasksTabContent {
       }
       .width(52)
       .height(52)
-      .backgroundColor($r('app.color.danger'))
+      .fontColor('#FFFFFF')
+      .backgroundColor($r('app.color.danger_fill'))
       .borderRadius(16)
       .accessibilityText('删除任务')
       .onClick(() => {
@@ -179,6 +180,7 @@ export struct TasksTabContent {
       }
       .width(40)
       .height(40)
+      .accessibilityGroup(true)
       .accessibilityText(task.isCompleted ? '取消完成任务' : '标记任务已完成')
       .onClick(() => {
         this.controller.toggleTaskCompleted(task.id);
@@ -230,28 +232,35 @@ export struct TasksTabContent {
               Image($r('app.media.ic_repeat'))
                 .width(11)
                 .height(11)
-                .fillColor('#1A9E86')
+                .fillColor($r('app.color.accent_break'))
               Text('每日')
                 .fontSize(10)
                 .fontWeight(FontWeight.Medium)
-                .fontColor('#1A9E86')
+                .fontColor($r('app.color.accent_break'))
             }
             .padding({ left: 6, right: 7, top: 2, bottom: 2 })
             .borderRadius(8)
-            .backgroundColor('#1A1A9E86')
+            .backgroundColor($r('app.color.accent_break_soft'))
             .margin({ right: 6, top: 2, bottom: 2 })
           }
 
           Row({ space: 4 }) {
-            ForEach(this.getProgressDotIndices(task.estimatedPomodoros), (dotIdx: number) => {
-              Column()
-                .width(5)
-                .height(5)
-                .borderRadius(3)
-                .backgroundColor(dotIdx < task.completedPomodoros
-                  ? this.getCategoryMetaFor(task.category).color
-                  : $r('app.color.ring_track'))
-            }, (dotIdx: number) => `${task.id}_dot_${dotIdx}_${task.completedPomodoros}_${this.dataVersion}`)
+            this.progressDot(task.completedPomodoros >= 1, this.getCategoryMetaFor(task.category).color)
+            if (task.estimatedPomodoros >= 2) {
+              this.progressDot(task.completedPomodoros >= 2, this.getCategoryMetaFor(task.category).color)
+            }
+            if (task.estimatedPomodoros >= 3) {
+              this.progressDot(task.completedPomodoros >= 3, this.getCategoryMetaFor(task.category).color)
+            }
+            if (task.estimatedPomodoros >= 4) {
+              this.progressDot(task.completedPomodoros >= 4, this.getCategoryMetaFor(task.category).color)
+            }
+            if (task.estimatedPomodoros >= 5) {
+              this.progressDot(task.completedPomodoros >= 5, this.getCategoryMetaFor(task.category).color)
+            }
+            if (task.estimatedPomodoros >= 6) {
+              this.progressDot(task.completedPomodoros >= 6, this.getCategoryMetaFor(task.category).color)
+            }
           }
           .margin({ right: 6, top: 2, bottom: 2 })
 
@@ -266,6 +275,7 @@ export struct TasksTabContent {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .padding({ top: 14, bottom: 14, right: 6 })
+      .accessibilityGroup(true)
       .onClick(() => {
         this.editingTask = task;
         this.showEditorSheet = true;
@@ -323,7 +333,7 @@ export struct TasksTabContent {
   }
 
   build() {
-    Column() {
+    Stack({ alignContent: Alignment.Top }) {
       Column({ space: 10 }) {
         // Header
       Row({ space: 8 }) {
@@ -380,7 +390,8 @@ export struct TasksTabContent {
         .height(38)
         .padding({ left: 13, right: 15 })
         .borderRadius(19)
-        .backgroundColor($r('app.color.accent_focus'))
+        .fontColor('#FFFFFF')
+        .backgroundColor($r('app.color.accent_focus_fill'))
         .onClick(() => {
           this.editingTask = null;
           this.showEditorSheet = true;
@@ -399,86 +410,78 @@ export struct TasksTabContent {
       .padding({ top: this.topSafeVp + 8, left: 20, right: 20 })
 
       // Compact Search Bar
-      Row() {
-        Row({ space: 8 }) {
-          Image($r('app.media.ic_search'))
-            .width(16)
-            .height(16)
-            .fillColor($r('app.color.text_tertiary'))
+      Row({ space: 8 }) {
+        Image($r('app.media.ic_search'))
+          .width(16)
+          .height(16)
+          .fillColor($r('app.color.text_tertiary'))
 
-          TextInput({ placeholder: '搜索任务名称或备注...', text: this.searchQuery })
-            .layoutWeight(1)
-            .height(38)
-            .maxLength(40)
-            .fontSize(14)
-            .fontColor($r('app.color.text_primary'))
-            .placeholderColor($r('app.color.text_tertiary'))
-            .backgroundColor(Color.Transparent)
-            .padding({ left: 0, right: 4 })
-            .onChange((val: string) => {
-              this.searchQuery = val;
+        TextInput({ placeholder: '搜索任务名称或备注...', text: this.searchQuery })
+          .layoutWeight(1)
+          .height(38)
+          .maxLength(40)
+          .fontSize(14)
+          .fontColor($r('app.color.text_primary'))
+          .placeholderColor($r('app.color.text_tertiary'))
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 0, right: 4 })
+          .onChange((val: string) => {
+            this.searchQuery = val;
+          })
+
+        if (this.searchQuery.length > 0) {
+          Button('×')
+            .width(34)
+            .height(34)
+            .padding(0)
+            .fontSize(16)
+            .fontColor($r('app.color.text_secondary'))
+            .backgroundColor($r('app.color.surface_pill'))
+            .borderRadius(17)
+            .accessibilityText('清空搜索关键词')
+            .onClick(() => {
+              this.searchQuery = '';
             })
-
-          if (this.searchQuery.length > 0) {
-            Button('×')
-              .width(34)
-              .height(34)
-              .padding(0)
-              .fontSize(16)
-              .fontColor($r('app.color.text_secondary'))
-              .backgroundColor($r('app.color.surface_pill'))
-              .borderRadius(17)
-              .accessibilityText('清空搜索关键词')
-              .onClick(() => {
-                this.searchQuery = '';
-              })
-          }
         }
-        .width('100%')
-        .height(42)
-        .padding({ left: 14, right: 10 })
-        .borderRadius(16)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
-        .border({ width: 0.5, color: $r('app.color.border_hairline') })
       }
-      .width('100%')
-      .padding({ left: 20, right: 20 })
+      .width('calc(100% - 40vp)')
+      .height(42)
+      .padding({ left: 14, right: 10 })
+      .borderRadius(16)
+      .backgroundColor($r('app.color.surface_card'))
+      .backgroundBlurStyle(BlurStyle.Thin)
+      .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
       // Status filter segmented capsule
-      Row() {
-        Row({ space: 4 }) {
-          Button(`进行中 (${this.getActiveCount()})`)
-            .layoutWeight(1)
-            .height(36)
-            .fontSize(14)
-            .fontWeight(!this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
-            .fontColor(!this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-            .backgroundColor(!this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
-            .borderRadius(18)
-            .onClick(() => {
-              this.showCompleted = false;
-            })
+      Row({ space: 4 }) {
+        Button(`进行中 (${this.getActiveCount()})`)
+          .layoutWeight(1)
+          .height(36)
+          .fontSize(14)
+          .fontWeight(!this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
+          .fontColor(!this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+          .backgroundColor(!this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
+          .borderRadius(18)
+          .onClick(() => {
+            this.showCompleted = false;
+          })
 
-          Button(`已完成 (${this.getCompletedCount()})`)
-            .layoutWeight(1)
-            .height(36)
-            .fontSize(14)
-            .fontWeight(this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
-            .fontColor(this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-            .backgroundColor(this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
-            .borderRadius(18)
-            .onClick(() => {
-              this.showCompleted = true;
-            })
-        }
-        .width('100%')
-        .padding(4)
-        .borderRadius(22)
-        .backgroundColor($r('app.color.surface_pill'))
+        Button(`已完成 (${this.getCompletedCount()})`)
+          .layoutWeight(1)
+          .height(36)
+          .fontSize(14)
+          .fontWeight(this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
+          .fontColor(this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+          .backgroundColor(this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
+          .borderRadius(18)
+          .onClick(() => {
+            this.showCompleted = true;
+          })
       }
-      .width('100%')
-      .padding({ left: 20, right: 20 })
+      .width('calc(100% - 40vp)')
+      .padding(4)
+      .borderRadius(22)
+      .backgroundColor($r('app.color.surface_pill'))
 
       // Dynamic Horizontal Category Filter Strip + Manage pill
       Scroll() {
@@ -489,11 +492,11 @@ export struct TasksTabContent {
             .fontWeight(this.getEffectiveSelectedCategory() === 'all' ? FontWeight.Medium : FontWeight.Regular)
             .fontColor(this.getEffectiveSelectedCategory() === 'all' ? '#FFFFFF' : $r('app.color.text_secondary'))
             .backgroundColor(this.getEffectiveSelectedCategory() === 'all'
-              ? $r('app.color.accent_focus')
+              ? $r('app.color.accent_focus_fill')
               : $r('app.color.surface_card'))
             .border({
               width: 0.5,
-              color: this.getEffectiveSelectedCategory() === 'all' ? $r('app.color.accent_focus') : $r('app.color.border_hairline')
+              color: this.getEffectiveSelectedCategory() === 'all' ? $r('app.color.accent_focus_fill') : $r('app.color.border_hairline')
             })
             .borderRadius(17)
             .padding({ left: 13, right: 13 })
@@ -533,8 +536,8 @@ export struct TasksTabContent {
             .height(34)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
-            .fontColor('#316CE6')
-            .backgroundColor('#1A316CE6')
+            .fontColor($r('app.color.accent_countup'))
+            .backgroundColor($r('app.color.accent_countup_soft'))
             .borderRadius(17)
             .padding({ left: 12, right: 12 })
             .onClick(() => {
@@ -611,6 +614,7 @@ export struct TasksTabContent {
           }
         }
         .width('100%')
+        .height('100%')
         .layoutWeight(1)
         .padding({ left: 20, right: 20 })
         .contentEndOffset(96 + this.bottomSafeVp)
@@ -624,7 +628,6 @@ export struct TasksTabContent {
     }
     .width('100%')
     .height('100%')
-    .alignItems(HorizontalAlign.Center)
     .backgroundColor($r('app.color.page_bg'))
   }
 }

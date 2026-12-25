@@ -1,5 +1,5 @@
 import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
-import { window } from '@kit.ArkUI';
+import { UIContext, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
@@ -58,66 +58,100 @@ export default class EntryAbility extends UIAbility {
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
     hilog.info(DOMAIN, TAG, 'EntryAbility onWindowStageCreate');
-    windowStage.getMainWindow().then((win: window.Window) => {
-      this.mainWindow = win;
-      PomodoroController.getInstance().attachWindow(win);
-      this.configureImmersiveWindow(win);
-    }).catch((err: Error) => {
-      hilog.warn(DOMAIN, TAG, `getMainWindow failed: ${err.message}`);
-    });
-
     windowStage.loadContent('pages/Index', (err) => {
       if (err.code) {
         hilog.error(DOMAIN, TAG, `Failed to load content: ${JSON.stringify(err)}`);
         return;
       }
       hilog.info(DOMAIN, TAG, 'Loaded pages/Index successfully');
-      if (this.mainWindow) {
-        this.updateSafeAreas(this.mainWindow);
-      }
+      windowStage.getMainWindow().then((win: window.Window) => {
+        this.mainWindow = win;
+        PomodoroController.getInstance().attachWindow(win);
+        this.configureImmersiveWindow(win);
+      }).catch((winErr: Error) => {
+        hilog.warn(DOMAIN, TAG, `getMainWindow failed: ${winErr.message}`);
+      });
       this.consumePendingAction();
     });
   }
 
   private configureImmersiveWindow(win: window.Window): void {
     try {
-      win.setWindowLayoutFullScreen(true).catch(() => {});
-      this.updateSafeAreas(win);
+      win.setWindowLayoutFullScreen(true).then(() => {
+        this.syncSafeAreas(win);
+      }).catch(() => {});
+
+      const uiCtx = win.getUIContext();
+      const sysArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      const cutoutArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+      const navArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+      AppStorage.setOrCreate<number>(
+        StoreKeys.TOP_SAFE_VP,
+        this.resolveTopSafeVp(uiCtx, sysArea.topRect.height, cutoutArea.topRect.top, cutoutArea.topRect.height)
+      );
+      const bottomVp = uiCtx.px2vp(navArea.bottomRect.height);
+      AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, bottomVp > 0 ? bottomVp : 16);
+
       this.applySystemBarColors(win, AppStorage.get<boolean>(StoreKeys.IS_DARK) === true);
 
-      win.on('avoidAreaChange', () => {
-        this.updateSafeAreas(win);
+      win.on('avoidAreaChange', (data: window.AvoidAreaOptions) => {
+        const ctx = win.getUIContext();
+        if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
+          const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+          const resolvedTop = this.resolveTopSafeVp(
+            ctx,
+            data.area.topRect.height,
+            cutout.topRect.top,
+            cutout.topRect.height
+          );
+          AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, resolvedTop);
+        } else if (data.type === window.AvoidAreaType.TYPE_CUTOUT) {
+          const sys = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+          const resolvedTop = this.resolveTopSafeVp(
+            ctx,
+            sys.topRect.height,
+            data.area.topRect.top,
+            data.area.topRect.height
+          );
+          AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, resolvedTop);
+        } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
+          const navBottomVp = ctx.px2vp(data.area.bottomRect.height);
+          AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, navBottomVp > 0 ? navBottomVp : 16);
+        }
       });
     } catch (err) {
       hilog.debug(DOMAIN, TAG, `configureImmersiveWindow skipped: ${JSON.stringify(err)}`);
     }
   }
 
-  private updateSafeAreas(win: window.Window): void {
+  private syncSafeAreas(win: window.Window): void {
     try {
       const uiCtx = win.getUIContext();
       const sysArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
       const cutoutArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
       const navArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-
-      const sysTopVp = uiCtx.px2vp(sysArea.topRect.height);
-      const cutoutTopVp = cutoutArea.topRect.height > 0
-        ? uiCtx.px2vp(cutoutArea.topRect.top + cutoutArea.topRect.height)
-        : 0;
-      const existingTop = AppStorage.get<number>(StoreKeys.TOP_SAFE_VP) ?? 38;
-      const isDndActive = AppStorage.get<boolean>(StoreKeys.DND_ACTIVE) === true;
-      // Preserve previous status-bar height only while Focus DND hides the bar; use compact top margin in floating/split windows
-      let resolvedTop = Math.max(sysTopVp, cutoutTopVp);
-      if (resolvedTop === 0) {
-        resolvedTop = isDndActive ? existingTop : 12;
-      }
-
+      AppStorage.setOrCreate<number>(
+        StoreKeys.TOP_SAFE_VP,
+        this.resolveTopSafeVp(uiCtx, sysArea.topRect.height, cutoutArea.topRect.top, cutoutArea.topRect.height)
+      );
       const bottomVp = uiCtx.px2vp(navArea.bottomRect.height);
-      AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, resolvedTop);
       AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, bottomVp > 0 ? bottomVp : 16);
     } catch (err) {
       // Fallback defaults stay intact
     }
+  }
+
+  private resolveTopSafeVp(uiCtx: UIContext, sysTopPx: number, cutoutTopPx: number, cutoutHeightPx: number): number {
+    const sysTopVp = uiCtx.px2vp(sysTopPx);
+    const cutoutTopVp = cutoutHeightPx > 0 ? uiCtx.px2vp(cutoutTopPx + cutoutHeightPx) : 0;
+    const existingTop = AppStorage.get<number>(StoreKeys.TOP_SAFE_VP) ?? 38;
+    const isDndActive = AppStorage.get<boolean>(StoreKeys.DND_ACTIVE) === true;
+    // Preserve previous status-bar height only while Focus DND hides the bar; use compact top margin in floating/split windows
+    let resolvedTop = Math.max(sysTopVp, cutoutTopVp);
+    if (resolvedTop === 0) {
+      resolvedTop = isDndActive ? existingTop : 12;
+    }
+    return resolvedTop;
   }
 
   private applySystemBarColors(win: window.Window, isDark: boolean): void {

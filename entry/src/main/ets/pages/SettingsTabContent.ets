@@ -113,7 +113,7 @@ export struct SettingsTabContent {
             .backgroundColor($r('app.color.surface_pill'))
             .borderRadius(18)
             .enabled(canMinus)
-            .opacity(canMinus ? 1 : 0.4)
+            .opacity(canMinus ? 1.0 : 0.4)
             .accessibilityText(`减少${title}`)
             .onClick(onMinus)
 
@@ -135,7 +135,7 @@ export struct SettingsTabContent {
             .backgroundColor($r('app.color.surface_pill'))
             .borderRadius(18)
             .enabled(canPlus)
-            .opacity(canPlus ? 1 : 0.4)
+            .opacity(canPlus ? 1.0 : 0.4)
             .accessibilityText(`增加${title}`)
             .onClick(onPlus)
         }
@@ -379,8 +379,8 @@ export struct SettingsTabContent {
               .height(40)
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#316CE6')
-              .backgroundColor('#1A316CE6')
+              .fontColor($r('app.color.accent_countup'))
+              .backgroundColor($r('app.color.accent_countup_soft'))
               .borderRadius(20)
               .margin({ top: 4 })
               .onClick(() => {
@@ -585,8 +585,8 @@ export struct SettingsTabContent {
               .height(34)
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#6366F1')
-              .backgroundColor('#1F6366F1')
+              .fontColor($r('app.color.accent_dnd'))
+              .backgroundColor($r('app.color.accent_dnd_soft'))
               .borderRadius(17)
               .padding({ left: 14, right: 14 })
               .onClick(() => {
@@ -735,10 +735,10 @@ export struct SettingsTabContent {
             Text('保护中')
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#D97706')
+              .fontColor($r('app.color.accent_warn'))
               .padding({ left: 9, right: 9, top: 4, bottom: 4 })
               .borderRadius(10)
-              .backgroundColor('#1AD97706')
+              .backgroundColor($r('app.color.accent_warn_soft'))
           }
           .width('100%')
 
@@ -763,10 +763,10 @@ export struct SettingsTabContent {
             Text('已就绪')
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#1A9E86')
+              .fontColor($r('app.color.accent_break'))
               .padding({ left: 9, right: 9, top: 4, bottom: 4 })
               .borderRadius(10)
-              .backgroundColor('#1A1A9E86')
+              .backgroundColor($r('app.color.accent_break_soft'))
           }
           .width('100%')
 
@@ -793,8 +793,8 @@ export struct SettingsTabContent {
               .height(34)
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#1A9E86')
-              .backgroundColor('#1A1A9E86')
+              .fontColor($r('app.color.accent_break'))
+              .backgroundColor($r('app.color.accent_break_soft'))
               .borderRadius(17)
               .padding({ left: 12, right: 12 })
               .onClick(() => {
@@ -851,8 +851,8 @@ export struct SettingsTabContent {
             .height(40)
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
-            .fontColor('#1A9E86')
-            .backgroundColor('#1A1A9E86')
+            .fontColor($r('app.color.accent_break'))
+            .backgroundColor($r('app.color.accent_break_soft'))
             .borderRadius(20)
             .onClick(() => {
               this.controller.exportCsvRecords();

@@ -163,7 +163,7 @@ export struct SnapshotHistorySheet {
                   .fontSize(13)
                   .fontWeight(this.currentFrequency() === freq ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.currentFrequency() === freq ? '#FFFFFF' : $r('app.color.text_secondary'))
-                  .backgroundColor(this.currentFrequency() === freq ? '#1A9E86' : $r('app.color.surface_pill'))
+                  .backgroundColor(this.currentFrequency() === freq ? $r('app.color.accent_break_fill') : $r('app.color.surface_pill'))
                   .borderRadius(18)
                   .onClick(() => {
                     const createdNow = this.controller.setAutoSnapshotFrequency(freq);
@@ -190,7 +190,7 @@ export struct SnapshotHistorySheet {
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
               .fontColor('#FFFFFF')
-              .backgroundColor($r('app.color.accent_focus'))
+              .backgroundColor($r('app.color.accent_focus_fill'))
               .borderRadius(22)
               .onClick(() => {
                 const created = this.controller.createManualSnapshot();
@@ -289,7 +289,7 @@ export struct SnapshotHistorySheet {
                       .fontSize(12)
                       .fontWeight(FontWeight.Medium)
                       .fontColor($r('app.color.danger'))
-                      .backgroundColor('#1AE03E3E')
+                      .backgroundColor($r('app.color.danger_soft'))
                       .borderRadius(18)
                       .padding({ left: 16, right: 16 })
                       .onClick(() => {
