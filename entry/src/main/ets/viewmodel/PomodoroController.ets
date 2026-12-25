@@ -2068,8 +2068,12 @@ export class PomodoroController {
   resetSettingsToDefault(): void {
     const defaults = createDefaultSettings();
     this.updateSettings(defaults);
+    this.syncPrimaryMirrorNow(false);
     this.audio.stopAmbient();
-    this.distributedSync.disable();
+    this.distributedSync.disable().then(() => {
+      AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
+      this.bumpDataVersion();
+    }).catch(() => {});
     AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
     this.showBanner('已恢复默认专注配置');
   }

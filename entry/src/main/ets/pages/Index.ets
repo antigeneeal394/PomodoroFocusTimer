@@ -121,6 +121,7 @@ struct Index {
         .constraintSize({ maxWidth: 480 })
         .padding({ left: 20, right: 20 })
         .margin({ bottom: 78 + Math.max(14, this.bottomSafeVp + 4) })
+        .hitTestBehavior(HitTestMode.Transparent)
         .transition(TransitionEffect.OPACITY.animation({ duration: 220 }))
       }
 
@@ -172,6 +173,7 @@ struct Index {
       .width('100%')
       .constraintSize({ maxWidth: 480 })
       .padding({ left: 18, right: 18, bottom: Math.max(14, this.bottomSafeVp + 4) })
+      .hitTestBehavior(HitTestMode.Transparent)
     }
     .width('100%')
     .height('100%')

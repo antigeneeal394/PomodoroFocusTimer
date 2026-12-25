@@ -95,9 +95,10 @@ export class DoNotDisturbService {
     try {
       if (isInImmersivePage) {
         win.setWindowSystemBarEnable([]).catch(() => {});
+        // Inside ImmersivePage, honor the user's explicit Landscape / Portrait toggle immediately
         const targetOrientation = preferLandscape
           ? window.Orientation.AUTO_ROTATION_LANDSCAPE
-          : window.Orientation.AUTO_ROTATION_RESTRICTED;
+          : window.Orientation.PORTRAIT;
         if (this.lastAppliedOrientation !== targetOrientation) {
           this.lastAppliedOrientation = targetOrientation;
           win.setPreferredOrientation(targetOrientation).catch(() => {});

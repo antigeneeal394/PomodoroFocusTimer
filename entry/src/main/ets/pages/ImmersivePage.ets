@@ -743,10 +743,11 @@ struct ImmersivePage {
         .width('100%')
         .padding({ left: 16, right: 16 })
         .position({ x: 0, y: this.isLandscapeLayout ? 14 : Math.max(24, this.topSafeVp + 8) })
+        .hitTestBehavior(HitTestMode.Transparent)
         .transition(TransitionEffect.OPACITY.animation({ duration: 240 }))
 
         // Bottom immersive transport controls
-        Row({ space: 18 }) {
+        Row({ space: 14 }) {
           Button({ type: ButtonType.Circle }) {
             Image(this.soundActiveCount > 0 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
               .width(20)
@@ -820,6 +821,7 @@ struct ImmersivePage {
         .padding({ bottom: this.isLandscapeLayout ? 18 : Math.max(36, this.bottomSafeVp + 20) })
         .position({ x: 0, y: '100%' })
         .markAnchor({ x: 0, y: '100%' })
+        .hitTestBehavior(HitTestMode.Transparent)
         .transition(TransitionEffect.OPACITY.animation({ duration: 240 }))
       }
     }

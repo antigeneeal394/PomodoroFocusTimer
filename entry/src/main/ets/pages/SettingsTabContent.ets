@@ -852,7 +852,21 @@ export struct SettingsTabContent {
             .borderRadius(18)
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
             .onClick(() => {
-              this.controller.resetSettingsToDefault();
+              this.getUIContext().showAlertDialog({
+                title: '恢复默认配置',
+                message: '确定将专注时长、免打扰、白噪音配方及各项体验开关恢复为初始默认值吗？您的任务列表与专注历史不会被删除。',
+                primaryButton: {
+                  value: '取消',
+                  action: () => {}
+                },
+                secondaryButton: {
+                  value: '确认恢复',
+                  fontColor: '#E54D3C',
+                  action: () => {
+                    this.controller.resetSettingsToDefault();
+                  }
+                }
+              });
             })
 
           Button('清空专注历史统计数据')

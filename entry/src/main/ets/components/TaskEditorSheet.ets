@@ -319,6 +319,7 @@ export struct TaskEditorSheet {
                 .fontColor($r('app.color.text_primary'))
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(18)
+                .opacity(this.estimatedPomodoros > 1 ? 1 : 0.4)
                 .onClick(() => {
                   if (this.estimatedPomodoros > 1) {
                     this.estimatedPomodoros -= 1;
@@ -341,8 +342,9 @@ export struct TaskEditorSheet {
                 .fontColor($r('app.color.text_primary'))
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(18)
+                .opacity(this.estimatedPomodoros < 16 ? 1 : 0.4)
                 .onClick(() => {
-                  if (this.estimatedPomodoros < 12) {
+                  if (this.estimatedPomodoros < 16) {
                     this.estimatedPomodoros += 1;
                   }
                 })
