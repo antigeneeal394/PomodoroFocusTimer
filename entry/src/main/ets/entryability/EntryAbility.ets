@@ -105,12 +105,16 @@ export default class EntryAbility extends UIAbility {
         ? uiCtx.px2vp(cutoutArea.topRect.top + cutoutArea.topRect.height)
         : 0;
       const existingTop = AppStorage.get<number>(StoreKeys.TOP_SAFE_VP) ?? 38;
-      // Preserve cutout / previous status bar clearance when Focus DND temporarily hides the status bar
-      const resolvedTop = Math.max(sysTopVp, cutoutTopVp, sysTopVp === 0 ? existingTop : 0);
+      const isDndActive = AppStorage.get<boolean>(StoreKeys.DND_ACTIVE) === true;
+      // Preserve previous status-bar height only while Focus DND hides the bar; use compact top margin in floating/split windows
+      let resolvedTop = Math.max(sysTopVp, cutoutTopVp);
+      if (resolvedTop === 0) {
+        resolvedTop = isDndActive ? existingTop : 12;
+      }
 
       const bottomVp = uiCtx.px2vp(navArea.bottomRect.height);
-      AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, resolvedTop > 0 ? resolvedTop : 38);
-      AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, bottomVp > 0 ? bottomVp : 20);
+      AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, resolvedTop);
+      AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, bottomVp > 0 ? bottomVp : 16);
     } catch (err) {
       // Fallback defaults stay intact
     }

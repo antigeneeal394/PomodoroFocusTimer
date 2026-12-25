@@ -239,6 +239,7 @@ export class AmbientAudioService {
 
       player.on('stateChange', async (state: string) => {
         if (this.chimePlayer !== player) {
+          player.release().catch(() => {});
           return;
         }
         try {

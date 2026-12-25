@@ -238,6 +238,8 @@ export struct DndControlSheet {
                   } else {
                     this.inlineTip = '当前预览环境无法跳转，请在真机「系统设置 -> 声音和振动」中开启免打扰';
                   }
+                }).catch(() => {
+                  this.inlineTip = '当前预览环境无法跳转，请在真机「系统设置 -> 声音和振动」中开启免打扰';
                 });
               })
 

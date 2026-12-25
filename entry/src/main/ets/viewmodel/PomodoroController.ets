@@ -536,8 +536,11 @@ export class PomodoroController {
   }
 
   private ensureValidActiveTask(): void {
-    if (this.activeTaskId && !this.findTaskById(this.activeTaskId)) {
-      this.activeTaskId = '';
+    if (this.activeTaskId) {
+      const bound = this.findTaskById(this.activeTaskId);
+      if (!bound || bound.isCompleted) {
+        this.activeTaskId = '';
+      }
     }
     if (!this.activeTaskId && this.tasks.length > 0) {
       const firstOpen = this.tasks.find((t: FocusTask) => !t.isCompleted);
@@ -568,6 +571,10 @@ export class PomodoroController {
   }
 
   prepareLandscapeClockEntry(): void {
+    // Never interrupt an active running countdown or count-up session when entering landscape clock
+    if (this.isRunning) {
+      return;
+    }
     const mode = this.settings.landscapeClockMode;
     if (mode === LandscapeClockMode.COUNT_UP && this.phase !== TimerPhase.COUNT_UP) {
       this.switchPhase(TimerPhase.COUNT_UP);
@@ -651,6 +658,55 @@ export class PomodoroController {
     return '已接入 · 随系统云备份与手机克隆自动迁移';
   }
 
+  private applyRestoredDataAndRefresh(
+    nextSettings: TimerSettings,
+    nextCategories: CategoryMeta[],
+    nextTasks: FocusTask[],
+    nextRecords: FocusRecord[]
+  ): void {
+    const prevDistSync = this.settings.distributedSyncEnabled;
+    if (this.isRunning) {
+      this.pauseTimer();
+    }
+    this.settings = this.storage.normalizeSettings(nextSettings);
+    this.storage.saveSettings(this.settings);
+    this.categories = nextCategories;
+    this.tasks = nextTasks;
+    this.records = nextRecords;
+    this.resetDailyRepeatTasksIfNeeded();
+    this.storage.saveCategories(this.categories);
+    this.storage.saveTasks(this.tasks);
+    this.storage.saveRecords(this.records);
+    this.syncPrimaryMirrorNow(true);
+    this.haptic.setEnabled(this.settings.vibrationEnabled);
+    this.ensureValidActiveTask();
+    this.currentSessionInterruptions = 0;
+    this.backgroundEnteredAtMs = 0;
+    if (this.phase === TimerPhase.COUNT_UP) {
+      this.elapsedSeconds = 0;
+      this.totalSeconds = 0;
+      this.remainingSeconds = 0;
+    } else {
+      this.totalSeconds = this.getDurationForPhase(this.phase);
+      this.remainingSeconds = this.totalSeconds;
+    }
+    this.persistTimerState();
+    this.syncFlipFocusService();
+    this.syncAmbientPlayback(false);
+    if (prevDistSync && !this.settings.distributedSyncEnabled) {
+      this.distributedSync.disable().then(() => {
+        AppStorage.setOrCreate<string>(StoreKeys.DIST_SYNC_STATUS, this.distributedSync.getStatusText());
+        this.bumpDataVersion();
+      }).catch(() => {});
+    } else if (!prevDistSync && this.settings.distributedSyncEnabled) {
+      this.enableDistributedSyncInternal(false);
+    }
+    this.pushReactiveState();
+    this.bumpDataVersion();
+    this.syncWindowAndDndState();
+    this.syncWidgetsNow();
+  }
+
   private checkSystemBackupOrRestoreChanges(): void {
     if (!this.abilityContext || this.isRunning) {
       return;
@@ -659,17 +715,11 @@ export class PomodoroController {
     const latestRestoreAt = this.storage.loadCloudRestoreAt();
     if (latestRestoreAt.length > 0 && latestRestoreAt !== this.lastSeenCloudRestoreAt) {
       this.lastSeenCloudRestoreAt = latestRestoreAt;
-      this.settings = this.storage.loadSettings();
-      this.categories = this.storage.loadCategories();
-      this.tasks = this.storage.loadTasks();
-      this.records = this.storage.loadRecords();
-      this.resetDailyRepeatTasksIfNeeded();
-      this.syncPrimaryMirrorNow(true);
-      this.ensureValidActiveTask();
-      this.totalSeconds = this.getDurationForPhase(this.phase);
-      this.remainingSeconds = this.totalSeconds;
-      this.syncFlipFocusService();
-      this.pushReactiveState();
+      const restoredSettings = this.storage.loadSettings();
+      const restoredCategories = this.storage.loadCategories();
+      const restoredTasks = this.storage.loadTasks();
+      const restoredRecords = this.storage.loadRecords();
+      this.applyRestoredDataAndRefresh(restoredSettings, restoredCategories, restoredTasks, restoredRecords);
       this.showBanner('已自动加载手机克隆/系统云备份恢复的数据');
     }
     AppStorage.setOrCreate<string>(StoreKeys.CLOUD_BACKUP_INFO, this.buildCloudBackupStatusText());
@@ -680,9 +730,14 @@ export class PomodoroController {
     this.resetDailyRepeatTasksIfNeeded();
     this.maybeCreateAutoSnapshot();
     if (this.backgroundEnteredAtMs > 0) {
-      const awaySec = Math.floor((Date.now() - this.backgroundEnteredAtMs) / 1000);
+      const nowMs = Date.now();
+      const awaySec = Math.floor((nowMs - this.backgroundEnteredAtMs) / 1000);
       this.backgroundEnteredAtMs = 0;
-      if (this.settings.strictModeEnabled && this.isRunning
+      const countdownFinishedInBg = this.phase !== TimerPhase.COUNT_UP
+        && this.targetEndTimeMs > 0
+        && nowMs >= this.targetEndTimeMs;
+      if (!countdownFinishedInBg
+        && this.settings.strictModeEnabled && this.isRunning
         && (this.phase === TimerPhase.FOCUS || this.phase === TimerPhase.COUNT_UP)
         && awaySec >= this.settings.strictAwayThresholdSec) {
         this.currentSessionInterruptions += 1;
@@ -1005,6 +1060,7 @@ export class PomodoroController {
     this.isRunning = false;
     this.targetEndTimeMs = 0;
     this.countUpStartTimeMs = 0;
+    this.backgroundEnteredAtMs = 0;
     this.stopTickLoop();
     this.haptic.tapLight();
 
@@ -1079,6 +1135,7 @@ export class PomodoroController {
     this.isRunning = false;
     this.countUpStartTimeMs = 0;
     this.elapsedSeconds = 0;
+    this.backgroundEnteredAtMs = 0;
     this.stopTickLoop();
 
     if (this.settings.pauseSoundWithTimer) {
@@ -1120,6 +1177,7 @@ export class PomodoroController {
     this.isRunning = false;
     this.targetEndTimeMs = 0;
     this.currentSessionInterruptions = 0;
+    this.backgroundEnteredAtMs = 0;
     this.stopTickLoop();
     this.haptic.tapLight();
     this.reminder.cancelActiveReminder();
@@ -1146,6 +1204,7 @@ export class PomodoroController {
     this.targetEndTimeMs = 0;
     this.countUpStartTimeMs = 0;
     this.currentSessionInterruptions = 0;
+    this.backgroundEnteredAtMs = 0;
     this.stopTickLoop();
     this.phase = nextPhase;
     if (nextPhase === TimerPhase.COUNT_UP) {
@@ -1193,13 +1252,18 @@ export class PomodoroController {
     if (this.phase === TimerPhase.COUNT_UP) {
       return;
     }
+    const maxAllowedSec = 180 * 60;
+    if (deltaMinutes > 0 && this.remainingSeconds >= maxAllowedSec) {
+      this.showBanner('单轮倒计时最长支持延长至 180 分钟');
+      return;
+    }
     const deltaSec = deltaMinutes * 60;
-    this.totalSeconds = Math.max(60, this.totalSeconds + deltaSec);
-    this.remainingSeconds = Math.max(60, this.remainingSeconds + deltaSec);
+    this.remainingSeconds = Math.max(60, Math.min(maxAllowedSec, this.remainingSeconds + deltaSec));
+    this.totalSeconds = Math.max(this.remainingSeconds, Math.min(maxAllowedSec, this.totalSeconds + deltaSec));
     if (this.isRunning) {
       this.targetEndTimeMs = Date.now() + this.remainingSeconds * 1000;
       if (this.settings.reminderEnabled) {
-        this.reminder.scheduleTimerReminder(this.remainingSeconds, this.phase, this.getActiveTaskTitle());
+        this.scheduleReminderWithOnDemandPermission(this.remainingSeconds, this.phase, this.getActiveTaskTitle());
       }
       if (this.settings.liveViewEnabled) {
         this.liveView.startOrUpdate(
@@ -1551,6 +1615,7 @@ export class PomodoroController {
   }
 
   deleteCustomPreset(presetId: string): void {
+    const target = this.settings.customSoundPresets.find((p: SoundMixPreset) => p.id === presetId);
     const next = cloneSettings(this.settings);
     next.customSoundPresets = next.customSoundPresets.filter((p: SoundMixPreset) => p.id !== presetId);
     this.settings = next;
@@ -1558,6 +1623,9 @@ export class PomodoroController {
     this.syncPrimaryMirrorNow(false);
     this.haptic.tapLight();
     this.bumpDataVersion();
+    if (target) {
+      this.showBanner(`已删除自定义配方「${target.name}」`);
+    }
   }
 
   private pushSoundState(): void {
@@ -1727,24 +1795,12 @@ export class PomodoroController {
       this.showBanner('所选文件不是有效的番茄专注备份文件');
       return;
     }
-    // Normalize imported settings through StorageService directly before persisting
-    this.settings = this.storage.normalizeSettings(sanitized.settings);
-    this.storage.saveSettings(this.settings);
-    this.categories = sanitized.categories;
-    this.tasks = sanitized.tasks;
-    this.records = sanitized.records;
-    this.resetDailyRepeatTasksIfNeeded();
-    this.storage.saveCategories(this.categories);
-    this.storage.saveTasks(this.tasks);
-    this.storage.saveRecords(this.records);
-    this.syncPrimaryMirrorNow(true);
-    this.ensureValidActiveTask();
-    this.syncFlipFocusService();
-    this.syncAmbientPlayback(false);
-    this.pushReactiveState();
-    this.bumpDataVersion();
-    this.syncWindowAndDndState();
-    this.syncWidgetsNow();
+    this.applyRestoredDataAndRefresh(
+      sanitized.settings,
+      sanitized.categories,
+      sanitized.tasks,
+      sanitized.records
+    );
     this.showBanner(res.message);
   }
 
@@ -1841,28 +1897,12 @@ export class PomodoroController {
       this.showBanner('快照内容格式校验失败');
       return false;
     }
-    this.settings = this.storage.normalizeSettings(sanitized.settings);
-    this.storage.saveSettings(this.settings);
-    this.categories = sanitized.categories;
-    this.tasks = sanitized.tasks;
-    this.records = sanitized.records;
-    this.resetDailyRepeatTasksIfNeeded();
-    this.storage.saveCategories(this.categories);
-    this.storage.saveTasks(this.tasks);
-    this.storage.saveRecords(this.records);
-    this.syncPrimaryMirrorNow(true);
-    this.ensureValidActiveTask();
-    if (!this.isRunning && this.phase !== TimerPhase.COUNT_UP) {
-      this.totalSeconds = this.getDurationForPhase(this.phase);
-      this.remainingSeconds = this.totalSeconds;
-      this.persistTimerState();
-    }
-    this.syncFlipFocusService();
-    this.syncAmbientPlayback(false);
-    this.pushReactiveState();
-    this.bumpDataVersion();
-    this.syncWindowAndDndState();
-    this.syncWidgetsNow();
+    this.applyRestoredDataAndRefresh(
+      sanitized.settings,
+      sanitized.categories,
+      sanitized.tasks,
+      sanitized.records
+    );
     this.haptic.tapMedium();
     this.showBanner(`已回滚至 ${target.dateKey} ${target.timeLabel} 快照`);
     return true;
@@ -1978,10 +2018,13 @@ export class PomodoroController {
   }
 
   toggleTaskCompleted(taskId: string): void {
+    let becameCompleted = false;
     const updated: FocusTask[] = [];
     for (let i = 0; i < this.tasks.length; i++) {
       const t = this.tasks[i];
       if (t.id === taskId) {
+        const nextCompleted = !t.isCompleted;
+        becameCompleted = nextCompleted;
         updated.push({
           id: t.id,
           title: t.title,
@@ -1989,7 +2032,7 @@ export class PomodoroController {
           category: t.category,
           estimatedPomodoros: t.estimatedPomodoros,
           completedPomodoros: t.completedPomodoros,
-          isCompleted: !t.isCompleted,
+          isCompleted: nextCompleted,
           createdAt: t.createdAt,
           isDailyRepeat: t.isDailyRepeat,
           lastResetDateKey: t.lastResetDateKey
@@ -1999,10 +2042,23 @@ export class PomodoroController {
       }
     }
     this.tasks = updated;
+    let activeChanged = false;
+    if (becameCompleted && this.activeTaskId === taskId) {
+      const nextOpen = this.tasks.find((t: FocusTask) => !t.isCompleted);
+      this.activeTaskId = nextOpen ? nextOpen.id : '';
+      activeChanged = true;
+    }
     this.storage.saveTasks(this.tasks);
     this.syncPrimaryMirrorNow(false);
+    if (activeChanged) {
+      this.persistTimerState();
+      this.pushReactiveState();
+    }
     this.haptic.tapLight();
     this.bumpDataVersion();
+    if (activeChanged) {
+      this.syncWidgetsNow();
+    }
   }
 
   deleteTask(taskId: string): void {
@@ -2273,6 +2329,10 @@ export class PomodoroController {
   async destroy(): Promise<void> {
     this.stopTickLoop();
     this.dismissBanner();
+    if (this.mirrorSyncTimerId !== -1) {
+      clearTimeout(this.mirrorSyncTimerId);
+      this.mirrorSyncTimerId = -1;
+    }
     this.persistTimerState();
     if (this.hasPendingMirrorSync) {
       this.syncPrimaryMirrorNow(false);

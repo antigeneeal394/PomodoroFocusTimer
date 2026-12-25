@@ -55,6 +55,7 @@ struct ImmersivePage {
   private burnInTimer: number = -1;
   private wallClockTimer: number = -1;
   private burnInIndex: number = 0;
+  private hasInitializedOrientation: boolean = false;
   private readonly burnInPoints: OffsetPoint[] = [
     { x: 0, y: 0 },
     { x: 4, y: -3 },
@@ -147,17 +148,20 @@ struct ImmersivePage {
   }
 
   onPageShow(): void {
-    let wantLandscape = this.controller.getSettings().landscapeClockEnabled;
-    try {
-      const rawParams = this.getUIContext().getRouter().getParams() as ImmersiveRouteParams | undefined;
-      if (rawParams && typeof rawParams.forceLandscape === 'boolean') {
-        wantLandscape = rawParams.forceLandscape;
+    if (!this.hasInitializedOrientation) {
+      let wantLandscape = this.controller.getSettings().landscapeClockEnabled;
+      try {
+        const rawParams = this.getUIContext().getRouter().getParams() as ImmersiveRouteParams | undefined;
+        if (rawParams && typeof rawParams.forceLandscape === 'boolean') {
+          wantLandscape = rawParams.forceLandscape;
+        }
+      } catch (err) {
+        // Fallback to settings preference
       }
-    } catch (err) {
-      // Fallback to settings preference
+      this.preferLandscape = wantLandscape;
+      this.isLandscapeLayout = wantLandscape;
+      this.hasInitializedOrientation = true;
     }
-    this.preferLandscape = wantLandscape;
-    this.isLandscapeLayout = wantLandscape;
     this.controller.setImmersiveActive(true, this.preferLandscape);
     this.scheduleAutoHideControls();
     this.startBreathAnimation();
@@ -165,6 +169,7 @@ struct ImmersivePage {
   }
 
   private startBreathAnimation(): void {
+    this.breathScale = 1.0;
     this.getUIContext().animateTo({
       duration: 3400,
       curve: Curve.EaseInOut,
@@ -176,7 +181,8 @@ struct ImmersivePage {
   }
 
   onPageHide(): void {
-    this.controller.setImmersiveActive(false, false);
+    // Only pause local companion timers when backgrounded/locked; keep immersive state intact
+    this.breathScale = 1.0;
     this.clearHideTimer();
     this.stopCompanionTimers();
   }

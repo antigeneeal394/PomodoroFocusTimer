@@ -199,6 +199,7 @@ export struct TaskEditorSheet {
                       .fontSize(13)
                       .fontWeight(this.selectedCategory === cat.id ? FontWeight.Medium : FontWeight.Regular)
                       .fontColor(this.selectedCategory === cat.id ? '#FFFFFF' : $r('app.color.text_primary'))
+                      .maxLines(1)
                   }
                 }
                 .height(34)
@@ -272,6 +273,7 @@ export struct TaskEditorSheet {
                     .width(38)
                     .height(38)
                     .margin({ right: 4, bottom: 4 })
+                    .accessibilityText(`选择标签颜色 ${hex}`)
                     .onClick(() => {
                       this.newCategoryColor = hex;
                     })
@@ -319,7 +321,9 @@ export struct TaskEditorSheet {
                 .fontColor($r('app.color.text_primary'))
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(18)
+                .enabled(this.estimatedPomodoros > 1)
                 .opacity(this.estimatedPomodoros > 1 ? 1 : 0.4)
+                .accessibilityText('减少预计番茄数')
                 .onClick(() => {
                   if (this.estimatedPomodoros > 1) {
                     this.estimatedPomodoros -= 1;
@@ -342,7 +346,9 @@ export struct TaskEditorSheet {
                 .fontColor($r('app.color.text_primary'))
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(18)
+                .enabled(this.estimatedPomodoros < 16)
                 .opacity(this.estimatedPomodoros < 16 ? 1 : 0.4)
+                .accessibilityText('增加预计番茄数')
                 .onClick(() => {
                   if (this.estimatedPomodoros < 16) {
                     this.estimatedPomodoros += 1;

@@ -453,10 +453,11 @@ export struct FocusTabContent {
                       .fontSize(12)
                       .fontWeight(FontWeight.Medium)
                       .fontColor('#6366F1')
+                      .maxLines(1)
                   }
-                  .height(30)
-                  .padding({ left: 11, right: 11 })
-                  .borderRadius(15)
+                  .height(34)
+                  .padding({ left: 12, right: 12 })
+                  .borderRadius(17)
                   .backgroundColor('#1F6366F1')
                   .margin({ left: 4, right: 4, top: 2, bottom: 2 })
                   .onClick(() => {
@@ -473,10 +474,13 @@ export struct FocusTabContent {
                     Text(this.soundMixLabel)
                       .fontSize(12)
                       .fontColor($r('app.color.text_secondary'))
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .constraintSize({ maxWidth: 140 })
                   }
-                  .height(30)
-                  .padding({ left: 11, right: 11 })
-                  .borderRadius(15)
+                  .height(34)
+                  .padding({ left: 12, right: 12 })
+                  .borderRadius(17)
                   .backgroundColor($r('app.color.surface_pill'))
                   .margin({ left: 4, right: 4, top: 2, bottom: 2 })
                   .onClick(() => {
@@ -486,24 +490,24 @@ export struct FocusTabContent {
 
                 if (this.getCurrentPhase() !== TimerPhase.COUNT_UP) {
                   Button('+5 分钟')
-                    .height(30)
+                    .height(34)
                     .fontSize(12)
                     .fontColor($r('app.color.text_secondary'))
                     .backgroundColor($r('app.color.surface_pill'))
-                    .borderRadius(15)
-                    .padding({ left: 12, right: 12 })
+                    .borderRadius(17)
+                    .padding({ left: 13, right: 13 })
                     .margin({ left: 4, right: 4, top: 2, bottom: 2 })
                     .onClick(() => {
                       this.controller.extendCurrentTimer(5);
                     })
                 } else {
                   Button('横屏大钟')
-                    .height(30)
+                    .height(34)
                     .fontSize(12)
                     .fontColor(getPhaseAccentHex(TimerPhase.COUNT_UP))
                     .backgroundColor('#1A316CE6')
-                    .borderRadius(15)
-                    .padding({ left: 12, right: 12 })
+                    .borderRadius(17)
+                    .padding({ left: 13, right: 13 })
                     .margin({ left: 4, right: 4, top: 2, bottom: 2 })
                     .onClick(() => {
                       this.getUIContext().getRouter().pushUrl({

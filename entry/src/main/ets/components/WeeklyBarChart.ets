@@ -105,31 +105,31 @@ export struct WeeklyBarChart {
         // 7-day / 30-day Segmented Toggle
         Row({ space: 2 }) {
           Button('7天')
-            .height(30)
+            .height(32)
             .fontSize(12)
             .fontWeight(this.rangeDays === 7 ? FontWeight.Medium : FontWeight.Regular)
             .fontColor(this.rangeDays === 7 ? '#FFFFFF' : $r('app.color.text_secondary'))
             .backgroundColor(this.rangeDays === 7 ? $r('app.color.accent_focus') : Color.Transparent)
-            .borderRadius(15)
-            .padding({ left: 10, right: 10 })
+            .borderRadius(16)
+            .padding({ left: 11, right: 11 })
             .onClick(() => {
               this.switchRange(7);
             })
 
           Button('30天')
-            .height(30)
+            .height(32)
             .fontSize(12)
             .fontWeight(this.rangeDays === 30 ? FontWeight.Medium : FontWeight.Regular)
             .fontColor(this.rangeDays === 30 ? '#FFFFFF' : $r('app.color.text_secondary'))
             .backgroundColor(this.rangeDays === 30 ? $r('app.color.accent_focus') : Color.Transparent)
-            .borderRadius(15)
-            .padding({ left: 10, right: 10 })
+            .borderRadius(16)
+            .padding({ left: 11, right: 11 })
             .onClick(() => {
               this.switchRange(30);
             })
         }
         .padding(3)
-        .borderRadius(18)
+        .borderRadius(19)
         .backgroundColor($r('app.color.surface_pill'))
       }
       .width('100%')

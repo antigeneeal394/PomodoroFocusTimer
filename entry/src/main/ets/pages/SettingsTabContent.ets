@@ -76,7 +76,16 @@ export struct SettingsTabContent {
   }
 
   @Builder
-  stepperRow(title: string, subtitle: string, valueText: string, onMinus: () => void, onPlus: () => void, showDivider: boolean) {
+  stepperRow(
+    title: string,
+    subtitle: string,
+    valueText: string,
+    canMinus: boolean,
+    canPlus: boolean,
+    onMinus: () => void,
+    onPlus: () => void,
+    showDivider: boolean
+  ) {
     Column() {
       Row() {
         Column({ space: 2 }) {
@@ -101,6 +110,9 @@ export struct SettingsTabContent {
             .fontColor($r('app.color.text_primary'))
             .backgroundColor($r('app.color.surface_pill'))
             .borderRadius(18)
+            .enabled(canMinus)
+            .opacity(canMinus ? 1 : 0.4)
+            .accessibilityText(`减少${title}`)
             .onClick(onMinus)
 
           Text(valueText)
@@ -120,6 +132,9 @@ export struct SettingsTabContent {
             .fontColor($r('app.color.text_primary'))
             .backgroundColor($r('app.color.surface_pill'))
             .borderRadius(18)
+            .enabled(canPlus)
+            .opacity(canPlus ? 1 : 0.4)
+            .accessibilityText(`增加${title}`)
             .onClick(onPlus)
         }
       }
@@ -198,6 +213,8 @@ export struct SettingsTabContent {
             '专注时长',
             '推荐 25 ~ 45 分钟保持高效心流',
             `${this.currentSettings().focusMinutes} 分钟`,
+            this.currentSettings().focusMinutes > 1,
+            this.currentSettings().focusMinutes < 90,
             () => {
               this.patchSettings((d: TimerSettings) => {
                 d.focusMinutes = stepFocusMinutesValue(d.focusMinutes, false);
@@ -215,6 +232,8 @@ export struct SettingsTabContent {
             '休息时长',
             '专注结束后的统一恢复休息时长',
             `${this.currentSettings().breakMinutes} 分钟`,
+            this.currentSettings().breakMinutes > 1,
+            this.currentSettings().breakMinutes < 60,
             () => {
               this.patchSettings((d: TimerSettings) => {
                 d.breakMinutes = stepBreakMinutesValue(d.breakMinutes, false);
@@ -232,6 +251,8 @@ export struct SettingsTabContent {
             '每日专注目标',
             '达成目标时弹出庆祝激励（30 ~ 480 分钟）',
             `${this.currentSettings().dailyGoalMinutes} 分钟`,
+            this.currentSettings().dailyGoalMinutes > 30,
+            this.currentSettings().dailyGoalMinutes < 480,
             () => {
               this.patchSettings((d: TimerSettings) => {
                 d.dailyGoalMinutes = stepDailyGoalMinutes(d.dailyGoalMinutes, false);
@@ -571,6 +592,8 @@ export struct SettingsTabContent {
                   if (!ok) {
                     this.controller.showBanner('请在系统设置 -> 声音和振动中开启免打扰');
                   }
+                }).catch(() => {
+                  this.controller.showBanner('请在系统设置 -> 声音和振动中开启免打扰');
                 });
               })
           }
@@ -665,7 +688,7 @@ export struct SettingsTabContent {
                 this.controller.refreshSystemStatuses();
                 this.controller.syncWidgetsNow().then((count: number) => {
                   this.controller.showBanner(count > 0 ? `已刷新 ${count} 张桌面卡片` : '卡片数据已更新，可在桌面长按图标添加卡片');
-                });
+                }).catch(() => {});
               })
           }
           .width('100%')

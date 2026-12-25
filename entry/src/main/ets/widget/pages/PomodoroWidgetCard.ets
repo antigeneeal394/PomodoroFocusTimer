@@ -51,6 +51,9 @@ struct PomodoroWidgetCard {
       Column({ space: 2 }) {
         Text(this.timeText)
           .fontSize(timeFontSize)
+          .minFontSize(12)
+          .maxFontSize(timeFontSize)
+          .maxLines(1)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
           .fontFeature('"tnum" 1')
@@ -127,7 +130,7 @@ struct PomodoroWidgetCard {
               .backgroundColor(this.accentHex)
               .borderRadius(15)
               .onClick(() => {
-                this.openAppWithAction('start_focus');
+                this.openAppWithAction(this.isRunning ? 'open_focus' : 'start_focus');
               })
 
             Button('刷新')

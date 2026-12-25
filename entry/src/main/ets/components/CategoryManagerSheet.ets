@@ -226,6 +226,7 @@ export struct CategoryManagerSheet {
                   .width(38)
                   .height(38)
                   .margin({ right: 6, bottom: 4 })
+                  .accessibilityText(`选择分类颜色 ${hex}`)
                   .onClick(() => {
                     this.selectedColor = hex;
                   })
@@ -271,6 +272,7 @@ export struct CategoryManagerSheet {
             TextInput({ placeholder: '查找已有分类...', text: this.searchQuery })
               .layoutWeight(1)
               .height(36)
+              .maxLength(20)
               .fontSize(13)
               .fontColor($r('app.color.text_primary'))
               .placeholderColor($r('app.color.text_tertiary'))
@@ -289,6 +291,7 @@ export struct CategoryManagerSheet {
                 .fontColor($r('app.color.text_secondary'))
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(17)
+                .accessibilityText('清空分类搜索')
                 .onClick(() => {
                   this.searchQuery = '';
                 })

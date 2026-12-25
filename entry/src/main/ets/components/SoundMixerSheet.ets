@@ -108,6 +108,9 @@ export struct SoundMixerSheet {
                     .fontSize(13)
                     .fontWeight(this.isPresetActive(preset) ? FontWeight.Medium : FontWeight.Regular)
                     .fontColor(this.isPresetActive(preset) ? '#FFFFFF' : $r('app.color.text_primary'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .constraintSize({ maxWidth: 180 })
                     .padding({
                       left: 12,
                       right: preset.isCustom ? 4 : 12,
@@ -127,6 +130,7 @@ export struct SoundMixerSheet {
                     }
                     .width(34)
                     .height(36)
+                    .accessibilityText(`删除自定义配方 ${preset.name}`)
                     .onClick(() => {
                       this.controller.deleteCustomPreset(preset.id);
                     })

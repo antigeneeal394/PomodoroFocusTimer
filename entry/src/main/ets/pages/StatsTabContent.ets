@@ -337,7 +337,7 @@ export struct StatsTabContent {
                   .color(cat.color)
                   .backgroundColor($r('app.color.ring_track'))
               }
-            }, (cat: CategoryStat) => `${cat.category}_${cat.label}_${cat.color}_${cat.totalMinutes}`)
+            }, (cat: CategoryStat) => `${cat.category}_${cat.label}_${cat.color}_${cat.totalMinutes}_${Math.round(cat.ratio * 100)}`)
           }
           .width('100%')
           .padding(18)

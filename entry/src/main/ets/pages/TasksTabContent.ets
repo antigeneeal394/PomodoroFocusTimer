@@ -428,6 +428,7 @@ export struct TasksTabContent {
               .fontColor($r('app.color.text_secondary'))
               .backgroundColor($r('app.color.surface_pill'))
               .borderRadius(17)
+              .accessibilityText('清空搜索关键词')
               .onClick(() => {
                 this.searchQuery = '';
               })
@@ -512,6 +513,7 @@ export struct TasksTabContent {
                   .fontSize(12)
                   .fontWeight(this.getEffectiveSelectedCategory() === cat.id ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.getEffectiveSelectedCategory() === cat.id ? '#FFFFFF' : $r('app.color.text_secondary'))
+                  .maxLines(1)
               }
             }
             .height(34)
