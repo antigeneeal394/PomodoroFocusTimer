@@ -1,5 +1,17 @@
-import { CategoryMeta, FocusTask } from '../model/PomodoroModels';
-import { filterTasksByQuery, groupTasksByCategory, TaskCategoryGroup } from '../model/PomodoroAnalytics';
+import {
+  CategoryMeta,
+  FocusTask,
+  formatMinutesReadable,
+  normalizePriority,
+  TaskPlanSummary,
+  TaskPriority
+} from '../model/PomodoroModels';
+import {
+  filterTasksByQuery,
+  groupTasksByCategory,
+  sortTasksByPriority,
+  TaskCategoryGroup
+} from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { TaskEditorSheet } from '../components/TaskEditorSheet';
 import { CategoryManagerSheet } from '../components/CategoryManagerSheet';
@@ -14,6 +26,7 @@ export struct TasksTabContent {
   @State showCompleted: boolean = false;
   @State selectedCategory: string = 'all';
   @State searchQuery: string = '';
+  @State quickAddText: string = '';
   @State showEditorSheet: boolean = false;
   @State showCategoryManager: boolean = false;
   @State editingTask: FocusTask | null = null;
@@ -59,10 +72,40 @@ export struct TasksTabContent {
   private getFilteredTasks(): FocusTask[] {
     const scoped = this.getTabScopedTasks();
     const activeCat = this.getEffectiveSelectedCategory();
-    if (activeCat === 'all') {
-      return scoped;
+    const narrowed = activeCat === 'all'
+      ? scoped
+      : scoped.filter((t: FocusTask) => t.category === activeCat);
+    return sortTasksByPriority(narrowed);
+  }
+
+  private getTaskPlanSummary(): TaskPlanSummary {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getTaskPlanSummary() : {
+      openCount: 0,
+      completedCount: 0,
+      remainingPomodoros: 0,
+      remainingMinutes: 0
+    };
+  }
+
+  private getPlanHeaderSummaryText(): string {
+    const plan = this.getTaskPlanSummary();
+    if (plan.openCount === 0) {
+      return `进行中 0 项 · 已完成 ${plan.completedCount} 项`;
     }
-    return scoped.filter((t: FocusTask) => t.category === activeCat);
+    return `待办 ${plan.openCount} 项 · 预计 ${formatMinutesReadable(plan.remainingMinutes)}（${plan.remainingPomodoros} 番茄）`;
+  }
+
+  private submitQuickAddTask(): void {
+    const trimmed = this.quickAddText.trim();
+    if (!trimmed) {
+      return;
+    }
+    this.controller.addTask(trimmed, '', this.getDefaultCategoryForNewTask(), 2, false, TaskPriority.MEDIUM);
+    this.quickAddText = '';
+    if (this.showCompleted) {
+      this.showCompleted = false;
+    }
   }
 
   private getGroupedTasks(): TaskCategoryGroup[] {
@@ -206,6 +249,14 @@ export struct TasksTabContent {
               .padding({ left: 7, right: 7, top: 2, bottom: 2 })
               .borderRadius(8)
               .backgroundColor($r('app.color.accent_focus_soft'))
+          } else if (normalizePriority(task.priority) === TaskPriority.HIGH && !task.isCompleted) {
+            Text('高优先')
+              .fontSize(10)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.accent_warn'))
+              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+              .borderRadius(8)
+              .backgroundColor($r('app.color.accent_warn_soft'))
           }
         }
         .width('100%')
@@ -342,7 +393,7 @@ export struct TasksTabContent {
             .fontSize(24)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
-          Text(`进行中 ${this.getActiveCount()} 项 · 已完成 ${this.getCompletedCount()} 项`)
+          Text(this.getPlanHeaderSummaryText())
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
             .maxLines(1)
@@ -408,6 +459,48 @@ export struct TasksTabContent {
       }
       .width('100%')
       .padding({ top: this.topSafeVp + 8, left: 20, right: 20 })
+
+      // One-line Inline Quick Add Bar (inspired by TickTick / Pomodoro To-Do)
+      Row({ space: 8 }) {
+        TextInput({ placeholder: '一句快速添加任务，回车即创建...', text: this.quickAddText })
+          .layoutWeight(1)
+          .height(38)
+          .maxLength(60)
+          .fontSize(14)
+          .fontColor($r('app.color.text_primary'))
+          .placeholderColor($r('app.color.text_tertiary'))
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 2, right: 4 })
+          .enterKeyType(EnterKeyType.Done)
+          .onChange((val: string) => {
+            this.quickAddText = val;
+          })
+          .onSubmit(() => {
+            this.submitQuickAddTask();
+          })
+
+        Button('添加')
+          .height(32)
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.quickAddText.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+          .backgroundColor(this.quickAddText.trim().length > 0
+            ? $r('app.color.accent_focus_fill')
+            : $r('app.color.surface_pill'))
+          .borderRadius(16)
+          .padding({ left: 12, right: 12 })
+          .enabled(this.quickAddText.trim().length > 0)
+          .onClick(() => {
+            this.submitQuickAddTask();
+          })
+      }
+      .width('calc(100% - 40vp)')
+      .height(44)
+      .padding({ left: 14, right: 8 })
+      .borderRadius(16)
+      .backgroundColor($r('app.color.surface_card'))
+      .backgroundBlurStyle(BlurStyle.Thin)
+      .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
       // Compact Search Bar
       Row({ space: 8 }) {

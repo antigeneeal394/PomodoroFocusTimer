@@ -93,6 +93,61 @@ export enum TaskCategory {
   FITNESS = 'fitness'
 }
 
+export enum TaskPriority {
+  HIGH = 'high',
+  MEDIUM = 'medium',
+  LOW = 'low'
+}
+
+export interface PriorityMeta {
+  id: TaskPriority;
+  label: string;
+  weight: number;
+  color: string;
+  softBg: string;
+}
+
+export interface FocusScenePreset {
+  id: string;
+  label: string;
+  minutes: number;
+  subtitle: string;
+}
+
+export interface TimeSlotStat {
+  slotId: string;
+  label: string;
+  rangeText: string;
+  minutes: number;
+  count: number;
+  ratio: number;
+}
+
+export interface TimeOfDaySummary {
+  slots: TimeSlotStat[];
+  peakSlotLabel: string;
+  peakRangeText: string;
+  peakPercent: number;
+  totalMinutes: number;
+}
+
+export interface FocusBadgeItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  unlocked: boolean;
+  progressPercent: number;
+  progressText: string;
+  accentColor: string;
+}
+
+export interface TaskPlanSummary {
+  openCount: number;
+  completedCount: number;
+  remainingPomodoros: number;
+  remainingMinutes: number;
+}
+
 export interface SoundMixTrack {
   soundId: AmbientSoundId;
   volume: number;
@@ -141,6 +196,7 @@ export interface FocusTask {
   title: string;
   note: string;
   category: string;
+  priority?: TaskPriority;
   estimatedPomodoros: number;
   completedPomodoros: number;
   isCompleted: boolean;
@@ -392,6 +448,64 @@ export const MOOD_LIST: MoodMeta[] = [
   { id: FocusMoodTag.STEADY, label: '平稳专注', color: '#316CE6', softBg: '#1A316CE6' },
   { id: FocusMoodTag.DISTRACTED, label: '略有分心', color: '#EA580C', softBg: '#1AEA580C' }
 ];
+
+export const PRIORITY_LIST: PriorityMeta[] = [
+  { id: TaskPriority.HIGH, label: '高优先', weight: 3, color: '#C43323', softBg: '#FDECEB' },
+  { id: TaskPriority.MEDIUM, label: '标准', weight: 2, color: '#2051C4', softBg: '#EAF0FD' },
+  { id: TaskPriority.LOW, label: '低优先', weight: 1, color: '#64748B', softBg: '#EBEFF5' }
+];
+
+export const FOCUS_SCENE_PRESETS: FocusScenePreset[] = [
+  { id: 'sprint', label: '闪电冲刺', minutes: 15, subtitle: '快速启动抗拖延' },
+  { id: 'classic', label: '经典番茄', minutes: 25, subtitle: '黄金 25 分钟节奏' },
+  { id: 'deep', label: '深度心流', minutes: 45, subtitle: '攻克复杂核心任务' },
+  { id: 'immersion', label: '沉浸长读', minutes: 60, subtitle: '深度学习与写作' }
+];
+
+export const MINDFUL_QUOTES: string[] = [
+  '专注当下这一件事，其余喧嚣皆可稍候',
+  '把注意力收回到呼吸与眼前，心流自会发生',
+  '完成比完美更重要，先开启第一个 25 分钟',
+  '慢就是稳，稳就是快，保持自己的节奏',
+  '每一次克制分心，都是在雕刻更强大的自己',
+  '屏蔽外界噪音，给深度思考留出一片安静海域'
+];
+
+export function normalizePriority(raw: string | undefined): TaskPriority {
+  if (raw === TaskPriority.HIGH) {
+    return TaskPriority.HIGH;
+  }
+  if (raw === TaskPriority.LOW) {
+    return TaskPriority.LOW;
+  }
+  return TaskPriority.MEDIUM;
+}
+
+export function getPriorityMeta(priority: TaskPriority | undefined): PriorityMeta {
+  const normalized = normalizePriority(priority);
+  for (let i = 0; i < PRIORITY_LIST.length; i++) {
+    if (PRIORITY_LIST[i].id === normalized) {
+      return PRIORITY_LIST[i];
+    }
+  }
+  return PRIORITY_LIST[1];
+}
+
+export function getTimeGreeting(hour: number): string {
+  if (hour >= 5 && hour < 11) {
+    return '早安，开启清醒专注的一天';
+  }
+  if (hour >= 11 && hour < 14) {
+    return '午间好，小憩片刻再蓄力出发';
+  }
+  if (hour >= 14 && hour < 18) {
+    return '下午好，稳住节奏攻克核心要务';
+  }
+  if (hour >= 18 && hour < 23) {
+    return '晚上好，沉浸整理今日收获';
+  }
+  return '夜深了，专注之余也别忘了早些休息';
+}
 
 export function cloneMixTracks(tracks: SoundMixTrack[]): SoundMixTrack[] {
   const result: SoundMixTrack[] = [];

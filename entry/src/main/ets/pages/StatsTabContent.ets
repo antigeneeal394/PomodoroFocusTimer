@@ -2,18 +2,22 @@ import {
   CategoryMeta,
   CategoryStat,
   DailyStat,
+  FocusBadgeItem,
   FocusMoodTag,
   FocusRecord,
   formatMinutesReadable,
   formatTimeHM,
   getMoodMeta,
   HeatmapCell,
-  QualitySummary
+  QualitySummary,
+  TimeOfDaySummary,
+  TimeSlotStat
 } from '../model/PomodoroModels';
 import { DailyGoalProgress } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { WeeklyBarChart } from '../components/WeeklyBarChart';
 import { FocusHeatmapCard } from '../components/FocusHeatmapCard';
+import { ManualRecordSheet } from '../components/ManualRecordSheet';
 
 @Component
 export struct StatsTabContent {
@@ -47,6 +51,15 @@ export struct StatsTabContent {
   };
   @State categoryStats: CategoryStat[] = [];
   @State recentRecords: FocusRecord[] = [];
+  @State timeOfDaySummary: TimeOfDaySummary = {
+    slots: [],
+    peakSlotLabel: '待探索',
+    peakRangeText: '完成专注后生成',
+    peakPercent: 0,
+    totalMinutes: 0
+  };
+  @State focusBadges: FocusBadgeItem[] = [];
+  @State showManualRecordSheet: boolean = false;
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
@@ -67,6 +80,27 @@ export struct StatsTabContent {
     this.qualitySummary = this.controller.getQualitySummary();
     this.categoryStats = this.controller.getCategoryStats();
     this.recentRecords = this.controller.getRecords().slice(0, 15);
+    this.timeOfDaySummary = this.controller.getTimeOfDaySummary();
+    this.focusBadges = this.controller.getFocusBadges();
+  }
+
+  private getUnlockedBadgeCount(): number {
+    let count = 0;
+    for (let i = 0; i < this.focusBadges.length; i++) {
+      if (this.focusBadges[i].unlocked) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  @Builder
+  manualRecordSheetBuilder() {
+    ManualRecordSheet({
+      onClose: () => {
+        this.showManualRecordSheet = false;
+      }
+    })
   }
 
   private getCategoryMetaFor(catId: string): CategoryMeta {
@@ -104,17 +138,38 @@ export struct StatsTabContent {
   build() {
     Scroll() {
       Column({ space: 16 }) {
-        // Header
-        Column({ space: 3 }) {
-          Text('专注统计')
-            .fontSize(26)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary'))
-          Text('每一段沉浸时光都在为你积蓄力量')
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
+        // Header with offline manual record button (inspired by TickTick / Pomodoro To-Do)
+        Row({ space: 10 }) {
+          Column({ space: 3 }) {
+            Text('专注统计')
+              .fontSize(26)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Text('每一段沉浸时光都在为你积蓄力量')
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+
+          Button('+ 补录专注')
+            .height(36)
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.accent_focus'))
+            .backgroundColor($r('app.color.accent_focus_soft'))
+            .borderRadius(18)
+            .padding({ left: 13, right: 13 })
+            .onClick(() => {
+              this.showManualRecordSheet = true;
+            })
+            .bindSheet($$this.showManualRecordSheet, this.manualRecordSheetBuilder(), {
+              detents: [SheetSize.LARGE, SheetSize.MEDIUM],
+              backgroundColor: $r('app.color.page_bg'),
+              blurStyle: BlurStyle.Thick,
+              showClose: false
+            })
         }
-        .alignItems(HorizontalAlign.Start)
         .width('100%')
         .padding({ top: this.topSafeVp + 8 })
 
@@ -216,6 +271,147 @@ export struct StatsTabContent {
 
         // 12-Week Focus Calendar Heatmap
         FocusHeatmapCard({ cells: this.heatmapCells })
+
+        // Peak Focus Time-of-Day Distribution Card (inspired by Session)
+        Column({ space: 12 }) {
+          Row() {
+            Text('黄金专注时段')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Blank()
+            Text(this.timeOfDaySummary.totalMinutes > 0
+              ? `高效窗口：${this.timeOfDaySummary.peakSlotLabel} (${this.timeOfDaySummary.peakPercent}%)`
+              : '完成专注后生成')
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.accent_countup'))
+          }
+          .width('100%')
+
+          Row({ space: 8 }) {
+            ForEach(this.timeOfDaySummary.slots, (slot: TimeSlotStat) => {
+              Column({ space: 5 }) {
+                Text(`${Math.round(slot.ratio * 100)}%`)
+                  .fontSize(11)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(slot.minutes > 0 && slot.label === this.timeOfDaySummary.peakSlotLabel
+                    ? $r('app.color.accent_countup')
+                    : $r('app.color.text_secondary'))
+                  .fontFeature('"tnum" 1')
+
+                Progress({
+                  value: Math.round(slot.ratio * 100),
+                  total: 100,
+                  type: ProgressType.Linear
+                })
+                  .width('100%')
+                  .height(6)
+                  .color(slot.minutes > 0 && slot.label === this.timeOfDaySummary.peakSlotLabel
+                    ? $r('app.color.accent_countup')
+                    : $r('app.color.accent_focus'))
+                  .backgroundColor($r('app.color.ring_track'))
+
+                Text(slot.label)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+
+                Text(slot.minutes > 0 ? `${slot.minutes}m` : slot.rangeText)
+                  .fontSize(10)
+                  .fontColor($r('app.color.text_tertiary'))
+                  .fontFeature('"tnum" 1')
+                  .maxLines(1)
+              }
+              .layoutWeight(1)
+              .padding({ left: 8, right: 8, top: 10, bottom: 10 })
+              .borderRadius(16)
+              .backgroundColor(slot.minutes > 0 && slot.label === this.timeOfDaySummary.peakSlotLabel
+                ? $r('app.color.accent_countup_soft')
+                : $r('app.color.surface_pill'))
+              .alignItems(HorizontalAlign.Center)
+            }, (slot: TimeSlotStat) => `${slot.slotId}_${slot.minutes}_${this.timeOfDaySummary.totalMinutes}`)
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding(18)
+        .borderRadius(24)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+        // Focus Achievement Milestone Badges Wall (inspired by Forest & Pomodoro To-Do)
+        Column({ space: 12 }) {
+          Row() {
+            Text('专注成就勋章')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Blank()
+            Text(`已解锁 ${this.getUnlockedBadgeCount()} / ${this.focusBadges.length}`)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.accent_warn'))
+              .fontFeature('"tnum" 1')
+          }
+          .width('100%')
+
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween }) {
+            ForEach(this.focusBadges, (badge: FocusBadgeItem) => {
+              Column({ space: 6 }) {
+                Row({ space: 6 }) {
+                  Column()
+                    .width(8)
+                    .height(8)
+                    .borderRadius(4)
+                    .backgroundColor(badge.unlocked ? $r('app.color.accent_break') : $r('app.color.ring_track'))
+                  Text(badge.title)
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(badge.unlocked ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+                    .maxLines(1)
+                    .layoutWeight(1)
+                  Text(badge.unlocked ? '已达成' : badge.progressText)
+                    .fontSize(10)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(badge.unlocked ? $r('app.color.accent_break') : $r('app.color.text_tertiary'))
+                    .fontFeature('"tnum" 1')
+                }
+                .width('100%')
+
+                Text(badge.subtitle)
+                  .fontSize(11)
+                  .fontColor($r('app.color.text_secondary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .width('100%')
+
+                Progress({ value: badge.progressPercent, total: 100, type: ProgressType.Linear })
+                  .width('100%')
+                  .height(4)
+                  .color(badge.unlocked ? $r('app.color.accent_break') : $r('app.color.accent_focus'))
+                  .backgroundColor($r('app.color.ring_track'))
+              }
+              .width('48.5%')
+              .padding(12)
+              .margin({ bottom: 10 })
+              .borderRadius(16)
+              .backgroundColor(badge.unlocked ? $r('app.color.accent_break_soft') : $r('app.color.surface_pill'))
+              .border({
+                width: badge.unlocked ? 0.8 : 0.0,
+                color: $r('app.color.accent_break')
+              })
+            }, (badge: FocusBadgeItem) => `${badge.id}_${badge.unlocked}_${badge.progressPercent}`)
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding({ left: 18, right: 18, top: 18, bottom: 8 })
+        .borderRadius(24)
+        .backgroundColor($r('app.color.surface_card'))
+        .backgroundBlurStyle(BlurStyle.Thin)
+        .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Focus Quality & Interruption Insights Card
         Column({ space: 12 }) {

@@ -16,6 +16,7 @@ import {
   CURRENT_DATA_SCHEMA_VERSION,
   DailyStat,
   describeSoundMix,
+  FocusBadgeItem,
   FocusMoodTag,
   FocusRecord,
   FocusTask,
@@ -32,6 +33,7 @@ import {
   MigrationSummary,
   normalizeCategory,
   normalizePhase,
+  normalizePriority,
   PersistedTimerState,
   QualitySummary,
   SNAPSHOT_TRIGGER_AUTO,
@@ -41,6 +43,9 @@ import {
   SoundMixPreset,
   SoundMixTrack,
   TaskCategory,
+  TaskPlanSummary,
+  TaskPriority,
+  TimeOfDaySummary,
   TimerPhase,
   TimerSettings,
   WidgetPayload
@@ -49,11 +54,14 @@ import {
   computeCategoryStats,
   computeDailyGoalProgress,
   computeElapsedSeconds,
+  computeFocusBadges,
   computeHeatmapCells,
   computeQualitySummary,
   computeRangeStats,
   computeRemainingSeconds,
   computeStreakDays,
+  computeTaskPlanSummary,
+  computeTimeOfDayDistribution,
   computeTodaySummary,
   computeWeeklyStats,
   DailyGoalProgress,
@@ -61,7 +69,8 @@ import {
   resetDailyRepeatTasksForDate,
   sanitizeRestoredBackupArchive,
   shouldActivateDnd,
-  shouldCreateAutoSnapshot
+  shouldCreateAutoSnapshot,
+  sortTasksByPriority
 } from '../model/PomodoroAnalytics';
 import { StorageService } from '../services/StorageService';
 import { AmbientAudioService } from '../services/AmbientAudioService';
@@ -97,6 +106,7 @@ export class StoreKeys {
   static readonly SOUND_ACTIVE_COUNT = 'pomo_sound_active_count';
   static readonly DAILY_GOAL_MIN = 'pomo_daily_goal_min';
   static readonly PENDING_REFLECTION_ID = 'pomo_pending_reflection_id';
+  static readonly PENDING_REFLECTION_TASK_ID = 'pomo_pending_reflection_task_id';
   static readonly PENDING_REFLECTION_MIN = 'pomo_pending_reflection_min';
   static readonly PENDING_REFLECTION_TITLE = 'pomo_pending_reflection_title';
   static readonly PENDING_REFLECTION_INT = 'pomo_pending_reflection_int';
@@ -199,6 +209,7 @@ export class PomodoroController {
     AppStorage.setOrCreate<number>(StoreKeys.SOUND_ACTIVE_COUNT, 0);
     AppStorage.setOrCreate<number>(StoreKeys.DAILY_GOAL_MIN, this.settings.dailyGoalMinutes);
     AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_ID, '');
+    AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_TASK_ID, '');
     AppStorage.setOrCreate<number>(StoreKeys.PENDING_REFLECTION_MIN, 0);
     AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_TITLE, '');
     AppStorage.setOrCreate<number>(StoreKeys.PENDING_REFLECTION_INT, 0);
@@ -926,6 +937,7 @@ export class PomodoroController {
           title: t.title,
           note: t.note,
           category: fallback.id,
+          priority: normalizePriority(t.priority),
           estimatedPomodoros: t.estimatedPomodoros,
           completedPomodoros: t.completedPomodoros,
           isCompleted: t.isCompleted,
@@ -1389,6 +1401,7 @@ export class PomodoroController {
             title: t.title,
             note: t.note,
             category: t.category,
+            priority: normalizePriority(t.priority),
             estimatedPomodoros: t.estimatedPomodoros,
             completedPomodoros: t.completedPomodoros + 1,
             isCompleted: t.isCompleted,
@@ -1416,18 +1429,23 @@ export class PomodoroController {
       this.deferredReflectionRecord = record;
       return;
     }
+    const boundTask = record.taskId ? this.findTaskById(record.taskId) : null;
+    const completableTaskId = boundTask && !boundTask.isCompleted ? boundTask.id : '';
+    AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_TASK_ID, completableTaskId);
     AppStorage.setOrCreate<number>(StoreKeys.PENDING_REFLECTION_MIN, record.durationMinutes);
     AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_TITLE, record.taskTitle);
     AppStorage.setOrCreate<number>(StoreKeys.PENDING_REFLECTION_INT, record.interruptions ? record.interruptions : 0);
     AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_ID, record.id);
   }
 
-  saveSessionReflection(recordId: string, moodTag: FocusMoodTag, note: string): void {
+  saveSessionReflection(recordId: string, moodTag: FocusMoodTag, note: string, markTaskCompleted: boolean = false): void {
     const trimmed = note.trim();
+    let boundTaskId = '';
     const updated: FocusRecord[] = [];
     for (let i = 0; i < this.records.length; i++) {
       const r = this.records[i];
       if (r.id === recordId) {
+        boundTaskId = r.taskId;
         updated.push({
           id: r.id,
           taskId: r.taskId,
@@ -1446,15 +1464,22 @@ export class PomodoroController {
     }
     this.records = updated;
     this.storage.saveRecords(this.records);
+    if (markTaskCompleted && boundTaskId.length > 0) {
+      const targetTask = this.findTaskById(boundTaskId);
+      if (targetTask && !targetTask.isCompleted) {
+        this.toggleTaskCompleted(boundTaskId);
+      }
+    }
     this.syncPrimaryMirrorNow(false);
     this.dismissPendingReflection();
     this.haptic.tapLight();
     this.bumpDataVersion();
-    this.showBanner('复盘标签已记录到统计分析');
+    this.showBanner(markTaskCompleted ? '复盘已保存，绑定任务已归档完成' : '复盘标签已记录到统计分析');
   }
 
   dismissPendingReflection(): void {
     AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_ID, '');
+    AppStorage.setOrCreate<string>(StoreKeys.PENDING_REFLECTION_TASK_ID, '');
   }
 
   private handlePhaseComplete(withFeedback: boolean): void {
@@ -2031,7 +2056,8 @@ export class PomodoroController {
     note: string,
     category: string,
     estimatedPomodoros: number,
-    isDailyRepeat: boolean = false
+    isDailyRepeat: boolean = false,
+    priority: TaskPriority = TaskPriority.MEDIUM
   ): void {
     const trimmed = title.trim();
     if (!trimmed) {
@@ -2042,6 +2068,7 @@ export class PomodoroController {
       title: trimmed,
       note: note.trim(),
       category: normalizeCategory(category, this.categories),
+      priority: normalizePriority(priority),
       estimatedPomodoros: Math.max(1, Math.min(16, Math.round(estimatedPomodoros))),
       completedPomodoros: 0,
       isCompleted: false,
@@ -2069,7 +2096,8 @@ export class PomodoroController {
     note: string,
     category: string,
     estimatedPomodoros: number,
-    isDailyRepeat: boolean = false
+    isDailyRepeat: boolean = false,
+    priority: TaskPriority = TaskPriority.MEDIUM
   ): void {
     const trimmed = title.trim();
     if (!trimmed) {
@@ -2084,6 +2112,7 @@ export class PomodoroController {
           title: trimmed,
           note: note.trim(),
           category: normalizeCategory(category, this.categories),
+          priority: normalizePriority(priority),
           estimatedPomodoros: Math.max(1, Math.min(16, Math.round(estimatedPomodoros))),
           completedPomodoros: t.completedPomodoros,
           isCompleted: t.isCompleted,
@@ -2119,6 +2148,7 @@ export class PomodoroController {
           title: t.title,
           note: t.note,
           category: t.category,
+          priority: normalizePriority(t.priority),
           estimatedPomodoros: t.estimatedPomodoros,
           completedPomodoros: t.completedPomodoros,
           isCompleted: nextCompleted,
@@ -2304,6 +2334,103 @@ export class PomodoroController {
 
   getQualitySummary(): QualitySummary {
     return computeQualitySummary(this.records);
+  }
+
+  getTimeOfDaySummary(): TimeOfDaySummary {
+    return computeTimeOfDayDistribution(this.records);
+  }
+
+  getFocusBadges(): FocusBadgeItem[] {
+    return computeFocusBadges(
+      this.records,
+      this.getCurrentStreakDays(),
+      this.settings.dailyGoalMinutes,
+      this.getTodayMinutes()
+    );
+  }
+
+  getTaskPlanSummary(): TaskPlanSummary {
+    return computeTaskPlanSummary(this.tasks, this.settings.focusMinutes);
+  }
+
+  getSortedTasks(): FocusTask[] {
+    return sortTasksByPriority(this.tasks);
+  }
+
+  addManualFocusRecord(
+    taskId: string,
+    category: string,
+    durationMinutes: number,
+    moodTag: FocusMoodTag,
+    note: string
+  ): FocusRecord | null {
+    const safeDuration = Math.max(5, Math.min(180, Math.round(durationMinutes)));
+    const nowMs = Date.now();
+    const todayKey = getTodayDateKey();
+    const prevTodayMinutes = computeTodaySummary(this.records, todayKey).minutes;
+    const boundTask = taskId ? this.findTaskById(taskId) : null;
+    const resolvedCategory = boundTask
+      ? boundTask.category
+      : normalizeCategory(category, this.categories);
+    const trimmedNote = note.trim();
+
+    this.reusableDate.setTime(nowMs);
+    const record: FocusRecord = {
+      id: `rec_manual_${nowMs}_${Math.floor(Math.random() * 1000)}`,
+      taskId: boundTask ? boundTask.id : '',
+      taskTitle: boundTask ? boundTask.title : '离线补录专注',
+      category: resolvedCategory,
+      durationMinutes: safeDuration,
+      completedAt: nowMs,
+      dateKey: formatDateKey(this.reusableDate),
+      moodTag: moodTag,
+      reflectionNote: trimmedNote,
+      interruptions: 0
+    };
+    this.records.unshift(record);
+    this.storage.saveRecords(this.records);
+
+    if (boundTask) {
+      const updatedTasks: FocusTask[] = [];
+      for (let i = 0; i < this.tasks.length; i++) {
+        const t = this.tasks[i];
+        if (t.id === boundTask.id) {
+          updatedTasks.push({
+            id: t.id,
+            title: t.title,
+            note: t.note,
+            category: t.category,
+            priority: normalizePriority(t.priority),
+            estimatedPomodoros: t.estimatedPomodoros,
+            completedPomodoros: t.completedPomodoros + 1,
+            isCompleted: t.isCompleted,
+            createdAt: t.createdAt,
+            isDailyRepeat: t.isDailyRepeat,
+            lastResetDateKey: t.lastResetDateKey
+          });
+        } else {
+          updatedTasks.push(t);
+        }
+      }
+      this.tasks = updatedTasks;
+      this.storage.saveTasks(this.tasks);
+    }
+
+    this.syncPrimaryMirrorNow(false);
+    this.haptic.tapMedium();
+    this.pushReactiveState();
+    this.bumpDataVersion();
+    this.maybeCreateAutoSnapshot();
+    this.syncWidgetsNow();
+
+    const newTodayMinutes = computeTodaySummary(this.records, todayKey).minutes;
+    const goal = Math.max(15, this.settings.dailyGoalMinutes);
+    if (prevTodayMinutes < goal && newTodayMinutes >= goal) {
+      this.showBanner(`已补录 ${safeDuration} 分钟并达成今日专注目标！`);
+    } else {
+      this.showBanner(`已补录 ${safeDuration} 分钟离线专注至统计`);
+    }
+    return record;
   }
 
   // --- Desktop Widget Sync ---

@@ -1,8 +1,11 @@
 import {
+  FOCUS_SCENE_PRESETS,
+  FocusScenePreset,
   getPhaseAccentHex,
-  getPhaseEndHex,
   getPhaseFillHex,
   getPhaseTabLabel,
+  getTimeGreeting,
+  MINDFUL_QUOTES,
   TimerPhase
 } from '../model/PomodoroModels';
 import { DailyGoalProgress } from '../model/PomodoroAnalytics';
@@ -11,6 +14,7 @@ import { TimerRingCanvas } from '../components/TimerRingCanvas';
 import { SoundMixerSheet } from '../components/SoundMixerSheet';
 import { TaskPickerSheetBuilder } from '../components/TaskPickerSheet';
 import { DndControlSheet } from '../components/DndControlSheet';
+import { BreathingGuideCard } from '../components/BreathingGuideCard';
 
 @Component
 export struct FocusTabContent {
@@ -35,11 +39,12 @@ export struct FocusTabContent {
   @State showSoundSheet: boolean = false;
   @State showTaskPicker: boolean = false;
   @State showDndSheet: boolean = false;
+  @State showBreathingGuide: boolean = false;
+  @State quoteIndex: number = 0;
   @State dialSize: number = 244;
 
   private controller: PomodoroController = PomodoroController.getInstance();
   private readonly phases: TimerPhase[] = [TimerPhase.FOCUS, TimerPhase.BREAK, TimerPhase.COUNT_UP];
-  private readonly quickPresets: number[] = [15, 25, 45, 60];
   private cachedGoalKey: string = '';
   private cachedGoalProgress: DailyGoalProgress = {
     completedMinutes: 0,
@@ -120,19 +125,44 @@ export struct FocusTabContent {
     return this.remainingSeconds < this.totalSeconds ? '继续专注' : '开始专注';
   }
 
-  private getTodayPomodoroLabel(): string {
-    const _v = this.dataVersion;
-    const count = this.controller.getTodayPomodoros();
-    const mins = this.controller.getTodayMinutes();
-    if (_v < 0) {
-      return '';
-    }
-    return count > 0 ? `今日 ${count} 番茄 · ${mins} 分钟` : '今日尚未开始';
-  }
-
   private getFocusMinutes(): number {
     const _v = this.dataVersion;
     return _v >= 0 ? this.controller.getSettings().focusMinutes : 25;
+  }
+
+  private getTodayCycleCount(): number {
+    const _v = this.dataVersion;
+    const count = _v >= 0 ? this.controller.getTodayPomodoros() : 0;
+    if (count <= 0) {
+      return 0;
+    }
+    const mod = count % 4;
+    return mod === 0 ? 4 : mod;
+  }
+
+  private getHeaderSubtitle(): string {
+    const _v = this.dataVersion;
+    const count = _v >= 0 ? this.controller.getTodayPomodoros() : 0;
+    const mins = _v >= 0 ? this.controller.getTodayMinutes() : 0;
+    if (count > 0) {
+      return `今日 ${count} 番茄 · ${mins} 分钟`;
+    }
+    return getTimeGreeting(new Date().getHours());
+  }
+
+  private getCurrentQuote(): string {
+    const idx = this.quoteIndex % MINDFUL_QUOTES.length;
+    return MINDFUL_QUOTES[idx];
+  }
+
+  @Builder
+  cycleDot(filled: boolean) {
+    Column()
+      .width(filled ? 14 : 6)
+      .height(6)
+      .borderRadius(3)
+      .backgroundColor(filled ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
+      .animation({ duration: 220, curve: Curve.EaseOut })
   }
 
   private getPhaseShadowColor(): string {
@@ -204,7 +234,7 @@ export struct FocusTabContent {
                 .fontSize(24)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.text_primary'))
-              Text(this.getTodayPomodoroLabel())
+              Text(this.getHeaderSubtitle())
                 .fontSize(12)
                 .fontColor($r('app.color.text_secondary'))
                 .maxLines(1)
@@ -348,6 +378,8 @@ export struct FocusTabContent {
           .backgroundColor($r('app.color.surface_card'))
           .backgroundBlurStyle(BlurStyle.Thin)
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .opacity(this.isRunning ? 0.62 : 1.0)
+          .animation({ duration: 300, curve: Curve.EaseInOut })
           .onClick(() => {
             AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, 2);
           })
@@ -364,6 +396,9 @@ export struct FocusTabContent {
                 .backgroundColor(this.phase === item ? getPhaseFillHex(item) : Color.Transparent)
                 .borderRadius(19)
                 .onClick(() => {
+                  if (item !== TimerPhase.BREAK) {
+                    this.showBreathingGuide = false;
+                  }
                   this.controller.switchPhase(item);
                 })
             }, (item: TimerPhase) => `${item}_${this.phase === item}`)
@@ -374,6 +409,8 @@ export struct FocusTabContent {
           .backgroundColor($r('app.color.surface_card'))
           .backgroundBlurStyle(BlurStyle.Thin)
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .opacity(this.isRunning ? 0.68 : 1.0)
+          .animation({ duration: 300, curve: Curve.EaseInOut })
 
           // Bound task selector pill
           Row({ space: 10 }) {
@@ -414,6 +451,31 @@ export struct FocusTabContent {
 
           // Center Hero Glass Dial Card
           Column({ space: 12 }) {
+            // Top micro-row: 4-pomodoro cycle dots + tappable mindful quote (inspired by Tide & Session)
+            Row({ space: 8 }) {
+              Row({ space: 4 }) {
+                this.cycleDot(this.getTodayCycleCount() >= 1)
+                this.cycleDot(this.getTodayCycleCount() >= 2)
+                this.cycleDot(this.getTodayCycleCount() >= 3)
+                this.cycleDot(this.getTodayCycleCount() >= 4)
+              }
+              .accessibilityGroup(true)
+              .accessibilityText(`本周期已完成 ${this.getTodayCycleCount()} 轮，共 4 轮`)
+
+              Text(this.getCurrentQuote())
+                .fontSize(11)
+                .fontColor($r('app.color.text_tertiary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .textAlign(TextAlign.End)
+                .layoutWeight(1)
+                .onClick(() => {
+                  this.quoteIndex = (this.quoteIndex + 1) % MINDFUL_QUOTES.length;
+                })
+            }
+            .width('100%')
+            .padding({ left: 2, right: 2 })
+
             TimerRingCanvas({
               progress: this.getProgress(),
               phase: this.phase,
@@ -424,31 +486,65 @@ export struct FocusTabContent {
               dialSize: this.dialSize
             })
 
-            // Contextual pills row inside dial card (only show quick reset presets when idle & untouched)
+            // Contextual pills row inside dial card (scene presets when idle & untouched)
             if (!this.isRunning && this.getCurrentPhase() === TimerPhase.FOCUS && this.remainingSeconds === this.totalSeconds) {
-              Row({ space: 8 }) {
-                ForEach(this.quickPresets, (mins: number) => {
-                  Button(`${mins}分`)
-                    .layoutWeight(1)
-                    .height(32)
-                    .fontSize(12)
-                    .fontWeight(this.getFocusMinutes() === mins ? FontWeight.Medium : FontWeight.Regular)
-                    .fontColor(this.getFocusMinutes() === mins
-                      ? $r('app.color.accent_focus')
-                      : $r('app.color.text_secondary'))
-                    .backgroundColor(this.getFocusMinutes() === mins
-                      ? $r('app.color.accent_focus_soft')
-                      : $r('app.color.surface_pill'))
-                    .borderRadius(16)
-                    .padding({ left: 6, right: 6 })
-                    .onClick(() => {
-                      this.controller.applyQuickFocusMinutes(mins);
-                    })
-                }, (mins: number) => `preset_${mins}_${this.getFocusMinutes() === mins}`)
+              Row({ space: 6 }) {
+                ForEach(FOCUS_SCENE_PRESETS, (scene: FocusScenePreset) => {
+                  Button() {
+                    Column({ space: 1 }) {
+                      Text(scene.label)
+                        .fontSize(11)
+                        .fontWeight(this.getFocusMinutes() === scene.minutes ? FontWeight.Bold : FontWeight.Medium)
+                        .fontColor(this.getFocusMinutes() === scene.minutes
+                          ? $r('app.color.accent_focus')
+                          : $r('app.color.text_primary'))
+                        .maxLines(1)
+                      Text(`${scene.minutes}分钟`)
+                        .fontSize(10)
+                        .fontColor(this.getFocusMinutes() === scene.minutes
+                          ? $r('app.color.accent_focus')
+                          : $r('app.color.text_tertiary'))
+                        .fontFeature('"tnum" 1')
+                    }
+                    .alignItems(HorizontalAlign.Center)
+                  }
+                  .layoutWeight(1)
+                  .height(42)
+                  .fontColor(this.getFocusMinutes() === scene.minutes
+                    ? $r('app.color.accent_focus')
+                    : $r('app.color.text_primary'))
+                  .backgroundColor(this.getFocusMinutes() === scene.minutes
+                    ? $r('app.color.accent_focus_soft')
+                    : $r('app.color.surface_pill'))
+                  .border({
+                    width: this.getFocusMinutes() === scene.minutes ? 1.0 : 0.0,
+                    color: $r('app.color.accent_focus')
+                  })
+                  .borderRadius(16)
+                  .padding({ left: 4, right: 4 })
+                  .onClick(() => {
+                    this.controller.applyQuickFocusMinutes(scene.minutes);
+                  })
+                }, (scene: FocusScenePreset) => `scene_${scene.id}_${this.getFocusMinutes() === scene.minutes}`)
               }
               .width('100%')
             } else {
               Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
+                if (this.getCurrentPhase() === TimerPhase.BREAK) {
+                  Button(this.showBreathingGuide ? '收起呼吸引导' : '正念呼吸引导')
+                    .height(34)
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.accent_break'))
+                    .backgroundColor($r('app.color.accent_break_soft'))
+                    .borderRadius(17)
+                    .padding({ left: 13, right: 13 })
+                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                    .onClick(() => {
+                      this.showBreathingGuide = !this.showBreathingGuide;
+                    })
+                }
+
                 if (this.dndActive) {
                   Row({ space: 5 }) {
                     Image($r('app.media.ic_dnd'))
@@ -533,6 +629,15 @@ export struct FocusTabContent {
           .backgroundBlurStyle(BlurStyle.Thin)
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
           .alignItems(HorizontalAlign.Center)
+
+          // Break-phase 4-4-6 mindful breathing companion card (inspired by Tide)
+          if (this.getCurrentPhase() === TimerPhase.BREAK && this.showBreathingGuide) {
+            BreathingGuideCard({
+              onClose: () => {
+                this.showBreathingGuide = false;
+              }
+            })
+          }
 
           // Primary Transport Control Dock
           Row({ space: 22 }) {

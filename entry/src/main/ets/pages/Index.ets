@@ -20,6 +20,7 @@ struct Index {
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.PENDING_REFLECTION_ID) @Watch('onPendingReflectionChange') pendingReflectionId: string = '';
+  @StorageProp(StoreKeys.PENDING_REFLECTION_TASK_ID) pendingReflectionTaskId: string = '';
   @StorageProp(StoreKeys.PENDING_REFLECTION_MIN) pendingReflectionMin: number = 25;
   @StorageProp(StoreKeys.PENDING_REFLECTION_TITLE) pendingReflectionTitle: string = '';
   @StorageProp(StoreKeys.PENDING_REFLECTION_INT) pendingReflectionInt: number = 0;
@@ -52,6 +53,7 @@ struct Index {
   reflectionSheetBuilder() {
     FocusReflectionSheet({
       recordId: this.pendingReflectionId,
+      boundTaskId: this.pendingReflectionTaskId,
       durationMinutes: this.pendingReflectionMin,
       taskTitle: this.pendingReflectionTitle,
       interruptions: this.pendingReflectionInt,

@@ -10,6 +10,7 @@ import {
   cloneSettings,
   CURRENT_DATA_SCHEMA_VERSION,
   DailyStat,
+  FocusBadgeItem,
   FocusMoodTag,
   FocusRecord,
   FocusTask,
@@ -17,16 +18,22 @@ import {
   formatTimeHM,
   getCategoryMeta,
   getMoodMeta,
+  getPriorityMeta,
   getWeekdayShort,
   HeatmapCell,
   normalizeCategory,
   normalizeMoodTag,
+  normalizePriority,
   QualitySummary,
   ResilientParseResult,
   SNAPSHOT_TRIGGER_PRE_UPGRADE,
   SnapshotEntryMeta,
+  TaskPlanSummary,
+  TaskPriority,
+  TimeOfDaySummary,
   TimerPhase,
   TimerSettings,
+  TimeSlotStat,
   UpgradeEvaluation
 } from './PomodoroModels';
 
@@ -130,6 +137,7 @@ export function resetDailyRepeatTasksForDate(tasks: FocusTask[], todayKey: strin
         title: t.title,
         note: t.note,
         category: t.category,
+        priority: normalizePriority(t.priority),
         estimatedPomodoros: t.estimatedPomodoros,
         completedPomodoros: 0,
         isCompleted: false,
@@ -162,10 +170,183 @@ export function filterCategoriesByQuery(categories: CategoryMeta[], query: strin
   return categories.filter((c: CategoryMeta) => c.label.toLowerCase().includes(q));
 }
 
+export function sortTasksByPriority(tasks: FocusTask[]): FocusTask[] {
+  return tasks.slice().sort((a: FocusTask, b: FocusTask) => {
+    if (a.isCompleted !== b.isCompleted) {
+      return a.isCompleted ? 1 : -1;
+    }
+    const wa = getPriorityMeta(a.priority).weight;
+    const wb = getPriorityMeta(b.priority).weight;
+    if (wa !== wb) {
+      return wb - wa;
+    }
+    return b.createdAt - a.createdAt;
+  });
+}
+
+export function computeTaskPlanSummary(tasks: FocusTask[], focusMinutesPerPomodoro: number): TaskPlanSummary {
+  let openCount = 0;
+  let completedCount = 0;
+  let remainingPomodoros = 0;
+  const safeMins = Math.max(1, focusMinutesPerPomodoro);
+
+  for (let i = 0; i < tasks.length; i++) {
+    const t = tasks[i];
+    if (t.isCompleted) {
+      completedCount += 1;
+    } else {
+      openCount += 1;
+      const left = Math.max(1, t.estimatedPomodoros - t.completedPomodoros);
+      remainingPomodoros += left;
+    }
+  }
+  return {
+    openCount: openCount,
+    completedCount: completedCount,
+    remainingPomodoros: remainingPomodoros,
+    remainingMinutes: remainingPomodoros * safeMins
+  };
+}
+
+export function computeTimeOfDayDistribution(records: FocusRecord[]): TimeOfDaySummary {
+  const slots: TimeSlotStat[] = [
+    { slotId: 'morning', label: '清晨', rangeText: '05-09时', minutes: 0, count: 0, ratio: 0 },
+    { slotId: 'forenoon', label: '上午', rangeText: '09-13时', minutes: 0, count: 0, ratio: 0 },
+    { slotId: 'afternoon', label: '下午', rangeText: '13-18时', minutes: 0, count: 0, ratio: 0 },
+    { slotId: 'evening', label: '夜晚', rangeText: '18-05时', minutes: 0, count: 0, ratio: 0 }
+  ];
+  let totalMinutes = 0;
+  const cursor = new Date();
+
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i];
+    const mins = Math.max(0, rec.durationMinutes);
+    totalMinutes += mins;
+    cursor.setTime(rec.completedAt);
+    const hour = cursor.getHours();
+    let idx = 3;
+    if (hour >= 5 && hour < 9) {
+      idx = 0;
+    } else if (hour >= 9 && hour < 13) {
+      idx = 1;
+    } else if (hour >= 13 && hour < 18) {
+      idx = 2;
+    }
+    slots[idx].minutes += mins;
+    slots[idx].count += 1;
+  }
+
+  let peakIndex = 0;
+  for (let i = 0; i < slots.length; i++) {
+    slots[i].ratio = totalMinutes > 0 ? slots[i].minutes / totalMinutes : 0;
+    if (slots[i].minutes > slots[peakIndex].minutes) {
+      peakIndex = i;
+    }
+  }
+
+  return {
+    slots: slots,
+    peakSlotLabel: totalMinutes > 0 ? slots[peakIndex].label : '待探索',
+    peakRangeText: totalMinutes > 0 ? slots[peakIndex].rangeText : '完成专注后生成',
+    peakPercent: totalMinutes > 0 ? Math.round(slots[peakIndex].ratio * 100) : 0,
+    totalMinutes: totalMinutes
+  };
+}
+
+export function computeFocusBadges(
+  records: FocusRecord[],
+  streakDays: number,
+  dailyGoalMinutes: number,
+  todayMinutes: number
+): FocusBadgeItem[] {
+  const totalCount = records.length;
+  let totalMinutes = 0;
+  let flowCount = 0;
+  let cleanLongCount = 0;
+  const flowTag = FocusMoodTag.FLOW;
+
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    totalMinutes += r.durationMinutes;
+    if (r.moodTag === flowTag) {
+      flowCount += 1;
+    }
+    if (r.durationMinutes >= 25 && (!r.interruptions || r.interruptions === 0)) {
+      cleanLongCount += 1;
+    }
+  }
+
+  const clampPct = (cur: number, target: number): number => {
+    if (target <= 0) {
+      return 100;
+    }
+    return Math.min(100, Math.round((Math.max(0, cur) / target) * 100));
+  };
+
+  const goalSafe = Math.max(15, dailyGoalMinutes);
+  return [
+    {
+      id: 'first_pomo',
+      title: '初露锋芒',
+      subtitle: '完成第 1 个番茄专注',
+      unlocked: totalCount >= 1,
+      progressPercent: clampPct(totalCount, 1),
+      progressText: `${Math.min(totalCount, 1)}/1`,
+      accentColor: '#C43323'
+    },
+    {
+      id: 'daily_goal',
+      title: '今日达标',
+      subtitle: '单日达成专注时长目标',
+      unlocked: todayMinutes >= goalSafe,
+      progressPercent: clampPct(todayMinutes, goalSafe),
+      progressText: `${Math.min(todayMinutes, goalSafe)}/${goalSafe}m`,
+      accentColor: '#0F7460'
+    },
+    {
+      id: 'streak_3',
+      title: '自律启航',
+      subtitle: '连续专注打卡满 3 天',
+      unlocked: streakDays >= 3,
+      progressPercent: clampPct(streakDays, 3),
+      progressText: `${Math.min(streakDays, 3)}/3天`,
+      accentColor: '#A14908'
+    },
+    {
+      id: 'hours_10',
+      title: '心流十小时',
+      subtitle: '累计深度专注达 600 分钟',
+      unlocked: totalMinutes >= 600,
+      progressPercent: clampPct(totalMinutes, 600),
+      progressText: `${Math.min(totalMinutes, 600)}/600m`,
+      accentColor: '#2051C4'
+    },
+    {
+      id: 'flow_10',
+      title: '心流捕手',
+      subtitle: '收获 10 轮「心流满满」复盘',
+      unlocked: flowCount >= 10,
+      progressPercent: clampPct(flowCount, 10),
+      progressText: `${Math.min(flowCount, 10)}/10轮`,
+      accentColor: '#4338CA'
+    },
+    {
+      id: 'pure_20',
+      title: '零扰行者',
+      subtitle: '完成 20 轮 25+ 分钟零中断专注',
+      unlocked: cleanLongCount >= 20,
+      progressPercent: clampPct(cleanLongCount, 20),
+      progressText: `${Math.min(cleanLongCount, 20)}/20轮`,
+      accentColor: '#0F7460'
+    }
+  ];
+}
+
 export function groupTasksByCategory(
   tasks: FocusTask[],
   categories: CategoryMeta[] = CATEGORY_LIST
 ): TaskCategoryGroup[] {
+  const ordered = sortTasksByPriority(tasks);
   const groups: TaskCategoryGroup[] = [];
   const knownIds: Set<string> = new Set();
 
@@ -173,9 +354,9 @@ export function groupTasksByCategory(
     const meta = categories[c];
     knownIds.add(meta.id);
     const matched: FocusTask[] = [];
-    for (let i = 0; i < tasks.length; i++) {
-      if (tasks[i].category === meta.id) {
-        matched.push(tasks[i]);
+    for (let i = 0; i < ordered.length; i++) {
+      if (ordered[i].category === meta.id) {
+        matched.push(ordered[i]);
       }
     }
     if (matched.length > 0) {
@@ -190,9 +371,9 @@ export function groupTasksByCategory(
 
   // Fallback bucket for any task referencing a removed category so no task ever disappears
   const orphanTasks: FocusTask[] = [];
-  for (let i = 0; i < tasks.length; i++) {
-    if (!knownIds.has(tasks[i].category)) {
-      orphanTasks.push(tasks[i]);
+  for (let i = 0; i < ordered.length; i++) {
+    if (!knownIds.has(ordered[i].category)) {
+      orphanTasks.push(ordered[i]);
     }
   }
   if (orphanTasks.length > 0) {
@@ -515,6 +696,7 @@ export function sanitizeRestoredBackupArchive(
       title: typeof t.title === 'string' && t.title.trim().length > 0 ? t.title.trim() : '未命名任务',
       note: typeof t.note === 'string' ? t.note : '',
       category: normalizeCategory(typeof t.category === 'string' ? t.category : '', finalCategories),
+      priority: normalizePriority(t.priority),
       estimatedPomodoros: typeof t.estimatedPomodoros === 'number'
         ? Math.max(1, Math.min(16, Math.round(t.estimatedPomodoros)))
         : 2,
@@ -879,6 +1061,7 @@ export function resilientParseTasks(
         title: title,
         note: note,
         category: category,
+        priority: normalizePriority(t.priority),
         estimatedPomodoros: estimatedPomodoros,
         completedPomodoros: completedPomodoros,
         isCompleted: t.isCompleted === true,

@@ -1,4 +1,13 @@
-import { CATEGORY_COLOR_PALETTE, CategoryMeta, FocusTask, TaskCategory } from '../model/PomodoroModels';
+import {
+  CATEGORY_COLOR_PALETTE,
+  CategoryMeta,
+  FocusTask,
+  normalizePriority,
+  PRIORITY_LIST,
+  PriorityMeta,
+  TaskCategory,
+  TaskPriority
+} from '../model/PomodoroModels';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
 @Component
@@ -13,6 +22,7 @@ export struct TaskEditorSheet {
   @State titleInput: string = '';
   @State noteInput: string = '';
   @State selectedCategory: string = TaskCategory.WORK;
+  @State selectedPriority: TaskPriority = TaskPriority.MEDIUM;
   @State estimatedPomodoros: number = 2;
   @State isDailyRepeat: boolean = false;
 
@@ -31,11 +41,13 @@ export struct TaskEditorSheet {
       this.titleInput = this.editingTask.title;
       this.noteInput = this.editingTask.note;
       this.selectedCategory = this.editingTask.category || fallbackId;
+      this.selectedPriority = normalizePriority(this.editingTask.priority);
       this.estimatedPomodoros = this.editingTask.estimatedPomodoros;
       this.isDailyRepeat = this.editingTask.isDailyRepeat === true;
     } else {
       const validDefault = cats.some((c: CategoryMeta) => c.id === this.defaultCategory);
       this.selectedCategory = validDefault ? this.defaultCategory : fallbackId;
+      this.selectedPriority = TaskPriority.MEDIUM;
       this.isDailyRepeat = false;
     }
   }
@@ -74,7 +86,8 @@ export struct TaskEditorSheet {
         this.noteInput,
         this.selectedCategory,
         this.estimatedPomodoros,
-        this.isDailyRepeat
+        this.isDailyRepeat,
+        this.selectedPriority
       );
     } else {
       this.controller.addTask(
@@ -82,7 +95,8 @@ export struct TaskEditorSheet {
         this.noteInput,
         this.selectedCategory,
         this.estimatedPomodoros,
-        this.isDailyRepeat
+        this.isDailyRepeat,
+        this.selectedPriority
       );
     }
     if (this.onClose) {
@@ -295,6 +309,38 @@ export struct TaskEditorSheet {
               .backgroundColor($r('app.color.surface_card_solid'))
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
             }
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+
+          // Priority Picker
+          Column({ space: 8 }) {
+            Text('任务优先级')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+
+            Row({ space: 8 }) {
+              ForEach(PRIORITY_LIST, (meta: PriorityMeta) => {
+                Button(meta.label)
+                  .layoutWeight(1)
+                  .height(36)
+                  .fontSize(13)
+                  .fontWeight(this.selectedPriority === meta.id ? FontWeight.Medium : FontWeight.Regular)
+                  .fontColor(this.selectedPriority === meta.id ? '#FFFFFF' : $r('app.color.text_primary'))
+                  .backgroundColor(this.selectedPriority === meta.id
+                    ? (meta.id === TaskPriority.HIGH
+                      ? $r('app.color.accent_focus_fill')
+                      : (meta.id === TaskPriority.MEDIUM ? $r('app.color.accent_countup_fill') : $r('app.color.accent_break_fill')))
+                    : $r('app.color.surface_pill'))
+                  .borderRadius(18)
+                  .onClick(() => {
+                    this.selectedPriority = meta.id;
+                  })
+              }, (meta: PriorityMeta) => `prio_${meta.id}_${this.selectedPriority === meta.id}`)
+            }
+            .width('100%')
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)

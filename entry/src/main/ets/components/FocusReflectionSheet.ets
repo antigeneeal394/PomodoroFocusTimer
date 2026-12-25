@@ -4,6 +4,7 @@ import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 @Component
 export struct FocusReflectionSheet {
   @Prop @Watch('onPropsChange') recordId: string = '';
+  @Prop boundTaskId: string = '';
   @Prop durationMinutes: number = 25;
   @Prop taskTitle: string = '自由专注';
   @Prop interruptions: number = 0;
@@ -12,6 +13,7 @@ export struct FocusReflectionSheet {
 
   @State selectedMood: FocusMoodTag = FocusMoodTag.FLOW;
   @State noteInput: string = '';
+  @State markTaskDone: boolean = false;
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
@@ -26,17 +28,26 @@ export struct FocusReflectionSheet {
   private resetDraft(): void {
     this.selectedMood = this.interruptions > 0 ? FocusMoodTag.STEADY : FocusMoodTag.FLOW;
     this.noteInput = '';
+    this.markTaskDone = false;
   }
 
   private handleSave(): void {
     if (this.recordId) {
-      this.controller.saveSessionReflection(this.recordId, this.selectedMood, this.noteInput);
+      this.controller.saveSessionReflection(this.recordId, this.selectedMood, this.noteInput, this.markTaskDone);
     } else {
       this.controller.dismissPendingReflection();
     }
     if (this.onClose) {
       this.onClose();
     }
+  }
+
+  private getTodayCelebrationLabel(): string {
+    const goal = this.controller.getDailyGoalProgress();
+    const count = this.controller.getTodayPomodoros();
+    return goal.isAchieved
+      ? `今日第 ${count} 番茄 · 每日目标已达成 ✓`
+      : `今日第 ${count} 番茄 · 目标进度 ${goal.percent}%`;
   }
 
   private handleSkip(): void {
@@ -81,6 +92,24 @@ export struct FocusReflectionSheet {
       // Scrollable Middle Content
       Scroll() {
         Column({ space: 16 }) {
+          // Daily milestone micro-celebration strip
+          Row({ space: 8 }) {
+            Column()
+              .width(8)
+              .height(8)
+              .borderRadius(4)
+              .backgroundColor($r('app.color.accent_break'))
+            Text(this.getTodayCelebrationLabel())
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.accent_break'))
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+          .borderRadius(14)
+          .backgroundColor($r('app.color.accent_break_soft'))
+
           if (this.interruptions > 0) {
             Row({ space: 8 }) {
               Column()
@@ -165,6 +194,35 @@ export struct FocusReflectionSheet {
               })
           }
           .width('100%')
+
+          if (this.boundTaskId.length > 0) {
+            Row({ space: 10 }) {
+              Column({ space: 2 }) {
+                Text('顺手标记该任务已完成')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+                Text(`「${this.taskTitle}」将归档到已完成列表`)
+                  .fontSize(12)
+                  .fontColor($r('app.color.text_secondary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              Toggle({ type: ToggleType.Switch, isOn: this.markTaskDone })
+                .selectedColor($r('app.color.accent_break'))
+                .onChange((val: boolean) => {
+                  this.markTaskDone = val;
+                })
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+            .borderRadius(16)
+            .backgroundColor($r('app.color.surface_card_solid'))
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          }
         }
         .width('100%')
         .padding({ left: 20, right: 20, top: 6, bottom: 16 })
