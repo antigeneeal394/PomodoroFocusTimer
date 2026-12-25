@@ -53,7 +53,15 @@ export class ReminderService {
         return false;
       }
       this.hasRequestedOnce = true;
-      await notificationManager.requestEnableNotification(context);
+      await new Promise<void>((resolve, reject) => {
+        notificationManager.requestEnableNotification(context, (err: BusinessError) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
       this.notificationGranted = true;
       this.statusText = '已就绪（通知已授权）';
       return true;

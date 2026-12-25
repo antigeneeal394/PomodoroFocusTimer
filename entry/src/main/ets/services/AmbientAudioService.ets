@@ -1,4 +1,5 @@
 import { media } from '@kit.MediaKit';
+import { audio } from '@kit.AudioKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -87,15 +88,20 @@ export class AmbientAudioService {
     if (!option.rawFileName || !this.context) {
       return;
     }
-    if (!canIUse('SystemCapability.Multimedia.Media.AVPlayer') || !canIUse('SystemCapability.Multimedia.Media.Core')) {
+    if (!(canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core'))) {
       return;
     }
 
     this.pendingTrackIds.add(soundId);
     let createdPlayer: media.AVPlayer | null = null;
     try {
-      const player = await media.createAVPlayer();
-      createdPlayer = player;
+      if (canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core')) {
+        createdPlayer = await media.createAVPlayer();
+      }
+      if (!createdPlayer) {
+        return;
+      }
+      const player = createdPlayer;
 
       // Re-check latest desired intent after async await
       const latestVol = this.desiredVolumes.get(soundId);
@@ -141,6 +147,41 @@ export class AmbientAudioService {
           }
         } catch (stateErr) {
           hilog.warn(DOMAIN, TAG, `track ${soundId} stateChange error: ${JSON.stringify(stateErr)}`);
+        }
+      });
+
+      player.on('audioInterrupt', (event: audio.InterruptEvent) => {
+        const current = this.trackSlots.get(soundId);
+        if (!current || current.player !== player) {
+          return;
+        }
+        if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_PAUSE
+          || event.hintType === audio.InterruptHint.INTERRUPT_HINT_STOP) {
+          current.isPlaying = false;
+          player.pause().catch(() => {});
+        } else if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_DUCK) {
+          try {
+            player.setVolume(Math.max(0.05, current.volume * 0.3));
+          } catch (volErr) {
+            // Ignore
+          }
+        } else if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_UNDUCK) {
+          try {
+            player.setVolume(current.volume);
+          } catch (volErr) {
+            // Ignore
+          }
+        } else if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_RESUME && this.shouldPlayDesired) {
+          player.play().then(() => {
+            current.isPlaying = true;
+          }).catch(() => {});
+        }
+      });
+
+      player.on('audioOutputDeviceChangeWithInfo', (info: audio.AudioStreamDeviceChangeInfo) => {
+        if (info.changeReason === audio.AudioStreamDeviceChangeReason.REASON_OLD_DEVICE_UNAVAILABLE) {
+          hilog.info(DOMAIN, TAG, 'Audio output device disconnected; auto-pausing ambient playback');
+          this.pauseAmbient();
         }
       });
 
@@ -206,6 +247,8 @@ export class AmbientAudioService {
     this.trackSlots.delete(soundId);
     try {
       slot.player.off('stateChange');
+      slot.player.off('audioInterrupt');
+      slot.player.off('audioOutputDeviceChangeWithInfo');
       slot.player.off('error');
     } catch (offErr) {
       // Ignore
@@ -229,26 +272,33 @@ export class AmbientAudioService {
       return;
     }
     await this.releaseChime();
-    if (!canIUse('SystemCapability.Multimedia.Media.AVPlayer') || !canIUse('SystemCapability.Multimedia.Media.Core')) {
+    if (!(canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core'))) {
       return;
     }
     try {
-      const player = await media.createAVPlayer();
-      this.chimePlayer = player;
+      let player: media.AVPlayer | null = null;
+      if (canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core')) {
+        player = await media.createAVPlayer();
+      }
+      if (!player) {
+        return;
+      }
+      const activePlayer = player;
+      this.chimePlayer = activePlayer;
       const fd = this.context.resourceManager.getRawFdSync('chime_complete.wav');
 
-      player.on('stateChange', async (state: string) => {
-        if (this.chimePlayer !== player) {
-          player.release().catch(() => {});
+      activePlayer.on('stateChange', async (state: string) => {
+        if (this.chimePlayer !== activePlayer) {
+          activePlayer.release().catch(() => {});
           return;
         }
         try {
           if (state === 'initialized') {
-            await player.prepare();
+            await activePlayer.prepare();
           } else if (state === 'prepared') {
-            player.loop = false;
-            player.setVolume(0.9);
-            await player.play();
+            activePlayer.loop = false;
+            activePlayer.setVolume(0.9);
+            await activePlayer.play();
           } else if (state === 'completed') {
             await this.releaseChime();
           }
@@ -257,7 +307,23 @@ export class AmbientAudioService {
         }
       });
 
-      player.on('error', (err: BusinessError) => {
+      activePlayer.on('audioInterrupt', (event: audio.InterruptEvent) => {
+        if (this.chimePlayer !== activePlayer) {
+          return;
+        }
+        if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_PAUSE
+          || event.hintType === audio.InterruptHint.INTERRUPT_HINT_STOP) {
+          this.releaseChime();
+        }
+      });
+
+      activePlayer.on('audioOutputDeviceChangeWithInfo', (info: audio.AudioStreamDeviceChangeInfo) => {
+        if (info.changeReason === audio.AudioStreamDeviceChangeReason.REASON_OLD_DEVICE_UNAVAILABLE) {
+          this.releaseChime();
+        }
+      });
+
+      activePlayer.on('error', (err: BusinessError) => {
         hilog.warn(DOMAIN, TAG, `chime error: ${err.code} ${err.message}`);
       });
 
@@ -266,7 +332,7 @@ export class AmbientAudioService {
         offset: fd.offset,
         length: fd.length
       };
-      player.fdSrc = avFileDescriptor;
+      activePlayer.fdSrc = avFileDescriptor;
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `playCompletionChime unavailable: ${JSON.stringify(err)}`);
     }
@@ -278,6 +344,8 @@ export class AmbientAudioService {
     if (player) {
       try {
         player.off('stateChange');
+        player.off('audioInterrupt');
+        player.off('audioOutputDeviceChangeWithInfo');
         player.off('error');
       } catch (offErr) {
         // Ignore

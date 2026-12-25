@@ -8,7 +8,7 @@ import { DailyGoalProgress } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { TimerRingCanvas } from '../components/TimerRingCanvas';
 import { SoundMixerSheet } from '../components/SoundMixerSheet';
-import { TaskPickerSheet } from '../components/TaskPickerSheet';
+import { TaskPickerSheetBuilder } from '../components/TaskPickerSheet';
 import { DndControlSheet } from '../components/DndControlSheet';
 
 @Component
@@ -18,6 +18,7 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.REMAINING_SEC) remainingSeconds: number = 1500;
   @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
   @StorageProp(StoreKeys.ELAPSED_SEC) elapsedSeconds: number = 0;
+  @StorageProp(StoreKeys.ACTIVE_TASK_ID) activeTaskId: string = '';
   @StorageProp(StoreKeys.ACTIVE_TASK_TITLE) activeTaskTitle: string = '';
   @StorageProp(StoreKeys.SOUND_MIX_LABEL) soundMixLabel: string = '静音';
   @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) soundActiveCount: number = 0;
@@ -33,6 +34,7 @@ export struct FocusTabContent {
   @State showSoundSheet: boolean = false;
   @State showTaskPicker: boolean = false;
   @State showDndSheet: boolean = false;
+  @State dialSize: number = 244;
 
   private controller: PomodoroController = PomodoroController.getInstance();
   private readonly phases: TimerPhase[] = [TimerPhase.FOCUS, TimerPhase.BREAK, TimerPhase.COUNT_UP];
@@ -157,7 +159,10 @@ export struct FocusTabContent {
 
   @Builder
   taskPickerBuilder() {
-    TaskPickerSheet({
+    TaskPickerSheetBuilder({
+      activeTaskId: this.activeTaskId,
+      dataVersion: this.dataVersion,
+      bottomSafeVp: this.bottomSafeVp,
       onClose: () => {
         this.showTaskPicker = false;
       }
@@ -415,11 +420,11 @@ export struct FocusTabContent {
               isRunning: this.isRunning,
               displaySeconds: this.getDisplaySeconds(),
               captionText: this.getDialCaption(),
-              dialSize: 244
+              dialSize: this.dialSize
             })
 
-            // Contextual pills row inside dial card
-            if (!this.isRunning && this.getCurrentPhase() === TimerPhase.FOCUS) {
+            // Contextual pills row inside dial card (only show quick reset presets when idle & untouched)
+            if (!this.isRunning && this.getCurrentPhase() === TimerPhase.FOCUS && this.remainingSeconds === this.totalSeconds) {
               Row({ space: 8 }) {
                 ForEach(this.quickPresets, (mins: number) => {
                   Button(`${mins}分`)
@@ -635,5 +640,14 @@ export struct FocusTabContent {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const w = Number(newArea.width);
+      if (w > 0) {
+        const nextDial = Math.max(196, Math.min(244, Math.floor(w - 92)));
+        if (nextDial !== this.dialSize) {
+          this.dialSize = nextDial;
+        }
+      }
+    })
   }
 }

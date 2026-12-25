@@ -14,7 +14,7 @@ import {
 } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { SnapshotHistorySheet } from '../components/SnapshotHistorySheet';
-import { PrivacyInfoSheet } from '../components/PrivacyInfoSheet';
+import { PrivacyInfoSheetBuilder } from '../components/PrivacyInfoSheet';
 
 @Component
 export struct SettingsTabContent {
@@ -68,7 +68,9 @@ export struct SettingsTabContent {
 
   @Builder
   privacySheetBuilder() {
-    PrivacyInfoSheet({
+    PrivacyInfoSheetBuilder({
+      appVersionLabel: this.appVersionLabel,
+      bottomSafeVp: this.bottomSafeVp,
       onClose: () => {
         this.showPrivacySheet = false;
       }

@@ -8,7 +8,7 @@ export struct TimerRingCanvas {
   @Prop @Watch('drawDial') isRunning: boolean = false;
   @Prop displaySeconds: number = 1500;
   @Prop captionText: string = '';
-  @Prop dialSize: number = 248;
+  @Prop @Watch('drawDial') dialSize: number = 248;
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);

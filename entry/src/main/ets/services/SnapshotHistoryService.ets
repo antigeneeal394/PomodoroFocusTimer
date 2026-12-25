@@ -147,6 +147,7 @@ export class SnapshotHistoryService {
         return 0;
       }
       const rebuilt: SnapshotEntryMeta[] = [];
+      const reusableDate = new Date();
       for (let i = 0; i < jsonFiles.length; i++) {
         const fileName = jsonFiles[i];
         const rawText = readFileUtf8Safe(`${dir}/${fileName}`);
@@ -165,12 +166,12 @@ export class SnapshotHistoryService {
               createdAt = parsedTime;
             }
           }
-          const d = new Date(createdAt);
+          reusableDate.setTime(createdAt);
           const id = fileName.endsWith('.json') ? fileName.substring(0, fileName.length - 5) : fileName;
           rebuilt.push({
             id: id,
             fileName: fileName,
-            dateKey: formatDateKey(d),
+            dateKey: formatDateKey(reusableDate),
             createdAt: createdAt,
             timeLabel: formatTimeHMS(createdAt),
             trigger: SNAPSHOT_TRIGGER_AUTO,

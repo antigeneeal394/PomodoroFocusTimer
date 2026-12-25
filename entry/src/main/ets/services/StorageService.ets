@@ -258,12 +258,77 @@ export class StorageService {
   }
 
   normalizeSettings(src: TimerSettings): TimerSettings {
-    try {
-      const parsed = JSON.parse(JSON.stringify(src)) as LegacyTimerSettings;
-      return this.normalizeSettingsFromRaw(parsed);
-    } catch (err) {
-      return createDefaultSettings();
+    const defaults = createDefaultSettings();
+    const selectedSound = src.selectedSound !== undefined ? src.selectedSound : defaults.selectedSound;
+    const soundVolume = typeof src.soundVolume === 'number' && !isNaN(src.soundVolume)
+      ? Math.max(0, Math.min(1, src.soundVolume))
+      : defaults.soundVolume;
+
+    let soundMixTracks: SoundMixTrack[] = [];
+    if (Array.isArray(src.soundMixTracks)) {
+      soundMixTracks = cloneMixTracks(src.soundMixTracks);
+    } else if (selectedSound !== AmbientSoundId.NONE) {
+      soundMixTracks = [{ soundId: selectedSound, volume: soundVolume }];
     }
+
+    const customPresets: SoundMixPreset[] = Array.isArray(src.customSoundPresets)
+      ? clonePresets(src.customSoundPresets)
+      : [];
+
+    return {
+      focusMinutes: typeof src.focusMinutes === 'number' && !isNaN(src.focusMinutes)
+        ? Math.max(1, Math.min(90, Math.round(src.focusMinutes)))
+        : defaults.focusMinutes,
+      breakMinutes: typeof src.breakMinutes === 'number' && !isNaN(src.breakMinutes)
+        ? Math.max(1, Math.min(60, Math.round(src.breakMinutes)))
+        : defaults.breakMinutes,
+      dailyGoalMinutes: typeof src.dailyGoalMinutes === 'number' && !isNaN(src.dailyGoalMinutes)
+        ? Math.max(15, Math.min(480, Math.round(src.dailyGoalMinutes)))
+        : defaults.dailyGoalMinutes,
+      autoStartBreak: typeof src.autoStartBreak === 'boolean' ? src.autoStartBreak : defaults.autoStartBreak,
+      autoStartFocus: typeof src.autoStartFocus === 'boolean' ? src.autoStartFocus : defaults.autoStartFocus,
+      soundEnabled: typeof src.soundEnabled === 'boolean' ? src.soundEnabled : defaults.soundEnabled,
+      vibrationEnabled: typeof src.vibrationEnabled === 'boolean' ? src.vibrationEnabled : defaults.vibrationEnabled,
+      keepScreenOn: typeof src.keepScreenOn === 'boolean' ? src.keepScreenOn : defaults.keepScreenOn,
+      pauseSoundWithTimer: typeof src.pauseSoundWithTimer === 'boolean' ? src.pauseSoundWithTimer : defaults.pauseSoundWithTimer,
+      reminderEnabled: typeof src.reminderEnabled === 'boolean' ? src.reminderEnabled : defaults.reminderEnabled,
+      liveViewEnabled: typeof src.liveViewEnabled === 'boolean' ? src.liveViewEnabled : defaults.liveViewEnabled,
+      dndEnabled: typeof src.dndEnabled === 'boolean' ? src.dndEnabled : defaults.dndEnabled,
+      dndHideStatusBar: typeof src.dndHideStatusBar === 'boolean' ? src.dndHideStatusBar : defaults.dndHideStatusBar,
+      dndMuteInteractiveFeedback: typeof src.dndMuteInteractiveFeedback === 'boolean'
+        ? src.dndMuteInteractiveFeedback
+        : defaults.dndMuteInteractiveFeedback,
+      landscapeClockEnabled: typeof src.landscapeClockEnabled === 'boolean'
+        ? src.landscapeClockEnabled
+        : defaults.landscapeClockEnabled,
+      landscapeClockMode: src.landscapeClockMode === LandscapeClockMode.COUNT_UP
+        ? LandscapeClockMode.COUNT_UP
+        : LandscapeClockMode.COUNTDOWN,
+      landscapeClockStyle: normalizeClockStyle(src.landscapeClockStyle),
+      flipToFocusEnabled: typeof src.flipToFocusEnabled === 'boolean'
+        ? src.flipToFocusEnabled
+        : defaults.flipToFocusEnabled,
+      strictModeEnabled: typeof src.strictModeEnabled === 'boolean'
+        ? src.strictModeEnabled
+        : defaults.strictModeEnabled,
+      strictAwayThresholdSec: typeof src.strictAwayThresholdSec === 'number' && !isNaN(src.strictAwayThresholdSec)
+        ? Math.max(5, Math.min(120, Math.round(src.strictAwayThresholdSec)))
+        : defaults.strictAwayThresholdSec,
+      reflectionPromptEnabled: typeof src.reflectionPromptEnabled === 'boolean'
+        ? src.reflectionPromptEnabled
+        : defaults.reflectionPromptEnabled,
+      distributedSyncEnabled: typeof src.distributedSyncEnabled === 'boolean'
+        ? src.distributedSyncEnabled
+        : defaults.distributedSyncEnabled,
+      autoSnapshotFrequency: normalizeAutoSnapshotFrequency(src.autoSnapshotFrequency),
+      autoSnapshotMaxKeep: typeof src.autoSnapshotMaxKeep === 'number' && !isNaN(src.autoSnapshotMaxKeep)
+        ? Math.max(1, Math.min(30, Math.round(src.autoSnapshotMaxKeep)))
+        : defaults.autoSnapshotMaxKeep,
+      selectedSound: selectedSound,
+      soundVolume: soundVolume,
+      soundMixTracks: soundMixTracks,
+      customSoundPresets: customPresets
+    };
   }
 
   private normalizeSettingsFromRaw(parsed: LegacyTimerSettings): TimerSettings {

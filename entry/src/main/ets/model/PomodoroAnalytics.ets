@@ -227,11 +227,12 @@ export function computeStreakDays(records: FocusRecord[], referenceDate: Date): 
     return 0;
   }
 
+  const cursorDate = new Date(referenceDate.getTime());
   const getOffsetKey = (daysAgo: number): string => {
-    const d = new Date(referenceDate.getTime());
-    d.setHours(12, 0, 0, 0);
-    d.setDate(d.getDate() - daysAgo);
-    return formatDateKey(d);
+    cursorDate.setTime(referenceDate.getTime());
+    cursorDate.setHours(12, 0, 0, 0);
+    cursorDate.setDate(cursorDate.getDate() - daysAgo);
+    return formatDateKey(cursorDate);
   };
 
   let streak = 0;
@@ -253,10 +254,11 @@ export function computeRangeStats(records: FocusRecord[], referenceDate: Date, d
   todayBase.setHours(12, 0, 0, 0);
   const todayKey = formatDateKey(todayBase);
 
+  const cursorDate = new Date(todayBase.getTime());
   for (let daysAgo = safeDays - 1; daysAgo >= 0; daysAgo--) {
-    const d = new Date(todayBase.getTime());
-    d.setDate(d.getDate() - daysAgo);
-    const key = formatDateKey(d);
+    cursorDate.setTime(todayBase.getTime());
+    cursorDate.setDate(cursorDate.getDate() - daysAgo);
+    const key = formatDateKey(cursorDate);
     let mins = 0;
     let count = 0;
     for (let i = 0; i < records.length; i++) {
@@ -267,8 +269,8 @@ export function computeRangeStats(records: FocusRecord[], referenceDate: Date, d
     }
     result.push({
       dateKey: key,
-      weekdayLabel: daysAgo === 0 ? '今天' : (safeDays <= 7 ? getWeekdayShort(d) : `${d.getDate()}日`),
-      shortDate: `${d.getMonth() + 1}/${d.getDate()}`,
+      weekdayLabel: daysAgo === 0 ? '今天' : (safeDays <= 7 ? getWeekdayShort(cursorDate) : `${cursorDate.getDate()}日`),
+      shortDate: `${cursorDate.getMonth() + 1}/${cursorDate.getDate()}`,
       totalMinutes: mins,
       pomodoroCount: count,
       isToday: key === todayKey
@@ -522,6 +524,7 @@ export function sanitizeRestoredBackupArchive(
 
   const restoredRecords: FocusRecord[] = [];
   const seenRecIds: Set<string> = new Set();
+  const recDateCursor = new Date();
   for (let i = 0; i < parsed.records.length; i++) {
     const r = parsed.records[i];
     if (!r) {
@@ -533,6 +536,7 @@ export function sanitizeRestoredBackupArchive(
     }
     seenRecIds.add(rid);
     const completedAt = typeof r.completedAt === 'number' ? r.completedAt : Date.now();
+    recDateCursor.setTime(completedAt);
     restoredRecords.push({
       id: rid,
       taskId: typeof r.taskId === 'string' ? r.taskId : '',
@@ -540,7 +544,7 @@ export function sanitizeRestoredBackupArchive(
       category: normalizeCategory(typeof r.category === 'string' ? r.category : '', finalCategories),
       durationMinutes: typeof r.durationMinutes === 'number' ? Math.max(1, Math.round(r.durationMinutes)) : 25,
       completedAt: completedAt,
-      dateKey: typeof r.dateKey === 'string' && r.dateKey.length >= 8 ? r.dateKey : formatDateKey(new Date(completedAt)),
+      dateKey: typeof r.dateKey === 'string' && r.dateKey.length >= 8 ? r.dateKey : formatDateKey(recDateCursor),
       moodTag: normalizeMoodTag(r.moodTag),
       reflectionNote: typeof r.reflectionNote === 'string' ? r.reflectionNote : '',
       interruptions: typeof r.interruptions === 'number' ? Math.max(0, Math.round(r.interruptions)) : 0
@@ -904,6 +908,7 @@ export function resilientParseRecords(
     let droppedCount = 0;
     let repairedCount = 0;
     const fallbackNow = Date.now();
+    const parseDateCursor = new Date();
 
     for (let i = 0; i < parsed.length; i++) {
       const r = parsed[i];
@@ -941,7 +946,8 @@ export function resilientParseRecords(
         itemRepaired = true;
       }
       const hasDateKey = typeof r.dateKey === 'string' && r.dateKey.trim().length >= 8;
-      const dateKey = hasDateKey ? (r.dateKey as string).trim() : formatDateKey(new Date(completedAt));
+      parseDateCursor.setTime(completedAt);
+      const dateKey = hasDateKey ? (r.dateKey as string).trim() : formatDateKey(parseDateCursor);
       if (!hasDateKey) {
         itemRepaired = true;
       }

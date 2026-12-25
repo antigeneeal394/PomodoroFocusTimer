@@ -26,38 +26,40 @@ export class DoNotDisturbService {
   }
 
   private initAudioRingerMonitor(): void {
-    if (!canIUse('SystemCapability.Multimedia.Audio.Volume') || !canIUse('SystemCapability.Multimedia.Audio.Core')) {
+    if (canIUse('SystemCapability.Multimedia.Audio.Volume') && canIUse('SystemCapability.Multimedia.Audio.Core')) {
+      try {
+        const audioManager = audio.getAudioManager();
+        const volumeManager = audioManager.getVolumeManager();
+        const groupManager = volumeManager.getVolumeGroupManagerSync(audio.DEFAULT_VOLUME_GROUP_ID);
+        this.volumeGroupManager = groupManager;
+
+        const currentMode = groupManager.getRingerModeSync();
+        this.updateRingerMode(currentMode);
+
+        groupManager.on('ringerModeChange', (mode: audio.AudioRingMode) => {
+          this.updateRingerMode(mode);
+        });
+      } catch (err) {
+        this.ringerLabel = '当前环境待真机检测';
+        hilog.debug(DOMAIN, TAG, `initAudioRingerMonitor skipped: ${JSON.stringify(err)}`);
+      }
+    } else {
       this.ringerLabel = '设备不支持检测';
-      return;
-    }
-    try {
-      const audioManager = audio.getAudioManager();
-      const volumeManager = audioManager.getVolumeManager();
-      const groupManager = volumeManager.getVolumeGroupManagerSync(audio.DEFAULT_VOLUME_GROUP_ID);
-      this.volumeGroupManager = groupManager;
-
-      const currentMode = groupManager.getRingerModeSync();
-      this.updateRingerMode(currentMode);
-
-      groupManager.on('ringerModeChange', (mode: audio.AudioRingMode) => {
-        this.updateRingerMode(mode);
-      });
-    } catch (err) {
-      this.ringerLabel = '当前环境待真机检测';
-      hilog.debug(DOMAIN, TAG, `initAudioRingerMonitor skipped: ${JSON.stringify(err)}`);
     }
   }
 
   private updateRingerMode(mode: audio.AudioRingMode): void {
-    if (mode === audio.AudioRingMode.RINGER_MODE_SILENT) {
-      this.ringerLabel = '系统当前为静音模式';
-      this.systemQuiet = true;
-    } else if (mode === audio.AudioRingMode.RINGER_MODE_VIBRATE) {
-      this.ringerLabel = '系统当前为震动模式';
-      this.systemQuiet = true;
-    } else {
-      this.ringerLabel = '系统当前为响铃模式';
-      this.systemQuiet = false;
+    if (canIUse('SystemCapability.Multimedia.Audio.Volume') && canIUse('SystemCapability.Multimedia.Audio.Core')) {
+      if (mode === audio.AudioRingMode.RINGER_MODE_SILENT) {
+        this.ringerLabel = '系统当前为静音模式';
+        this.systemQuiet = true;
+      } else if (mode === audio.AudioRingMode.RINGER_MODE_VIBRATE) {
+        this.ringerLabel = '系统当前为震动模式';
+        this.systemQuiet = true;
+      } else {
+        this.ringerLabel = '系统当前为响铃模式';
+        this.systemQuiet = false;
+      }
     }
     if (this.onRingerChangeCb) {
       this.onRingerChangeCb({

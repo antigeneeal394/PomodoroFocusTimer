@@ -52,7 +52,21 @@ export class DistributedSyncService {
       }
       const atManager = abilityAccessCtrl.createAtManager();
       const permResult = await atManager.requestPermissionsFromUser(context, ['ohos.permission.DISTRIBUTED_DATASYNC']);
-      const granted = permResult.authResults.length > 0 && permResult.authResults[0] === 0;
+      let granted = permResult.authResults.length > 0 && permResult.authResults[0] === 0;
+      // Second-time authorization guidance: if user previously denied and system did not pop a dialog, open permission setting sheet
+      if (!granted && permResult.dialogShownResults && permResult.dialogShownResults.length > 0
+        && !permResult.dialogShownResults[0]) {
+        try {
+          const settingResults = await atManager.requestPermissionOnSetting(
+            context,
+            ['ohos.permission.DISTRIBUTED_DATASYNC']
+          );
+          granted = settingResults.length > 0
+            && settingResults[0] === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+        } catch (settingErr) {
+          hilog.debug(DOMAIN, TAG, `requestPermissionOnSetting skipped: ${JSON.stringify(settingErr)}`);
+        }
+      }
       if (!granted) {
         this.statusText = '未授予多设备协同权限';
         if (onStatusChange) {

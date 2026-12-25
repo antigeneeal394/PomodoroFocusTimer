@@ -45,6 +45,7 @@ struct ImmersivePage {
   @State preferLandscape: boolean = false;
   @State isLandscapeLayout: boolean = false;
   @State viewportWidth: number = 360;
+  @State viewportHeight: number = 780;
   @State burnInOffsetX: number = 0;
   @State burnInOffsetY: number = 0;
   @State wallClockTime: string = formatTimeHMS(Date.now());
@@ -56,6 +57,7 @@ struct ImmersivePage {
   private wallClockTimer: number = -1;
   private burnInIndex: number = 0;
   private hasInitializedOrientation: boolean = false;
+  private clockDateObj: Date = new Date();
   private readonly burnInPoints: OffsetPoint[] = [
     { x: 0, y: 0 },
     { x: 4, y: -3 },
@@ -103,12 +105,13 @@ struct ImmersivePage {
   }
 
   private updateWallClock(): void {
-    const now = new Date();
-    const nextTime = formatTimeHMS(now.getTime());
+    const nowMs = Date.now();
+    this.clockDateObj.setTime(nowMs);
+    const nextTime = formatTimeHMS(nowMs);
     if (nextTime !== this.wallClockTime) {
       this.wallClockTime = nextTime;
     }
-    const nextDate = `${now.getMonth() + 1}月${now.getDate()}日 · ${getWeekdayShort(now)}`;
+    const nextDate = `${this.clockDateObj.getMonth() + 1}月${this.clockDateObj.getDate()}日 · ${getWeekdayShort(this.clockDateObj)}`;
     if (nextDate !== this.wallClockDate) {
       this.wallClockDate = nextDate;
     }
@@ -223,8 +226,9 @@ struct ImmersivePage {
   }
 
   private toggleOrientation(): void {
-    this.preferLandscape = !this.preferLandscape;
-    this.isLandscapeLayout = this.preferLandscape;
+    const nextLandscape = !this.isLandscapeLayout;
+    this.preferLandscape = nextLandscape;
+    this.isLandscapeLayout = nextLandscape;
     this.controller.setImmersiveActive(true, this.preferLandscape);
     this.scheduleAutoHideControls();
   }
@@ -256,21 +260,26 @@ struct ImmersivePage {
   }
 
   private getTileHeight(partCount: number): number {
-    return partCount > 2 ? 104 : 122;
+    const maxSafe = Math.max(76, Math.min(126, Math.floor(this.viewportHeight - 235)));
+    const preferred = partCount > 2 ? 104 : 122;
+    return Math.min(preferred, maxSafe);
   }
 
   private getTileFontSize(partCount: number): number {
-    return partCount > 2 ? 64 : 84;
+    const h = this.getTileHeight(partCount);
+    const preferred = partCount > 2 ? 64 : 84;
+    return Math.min(preferred, Math.max(42, Math.floor(h * 0.68)));
   }
 
   @Builder
   statusStripBuilder() {
-    Row({ space: 14 }) {
+    Row({ space: 12 }) {
       Text(this.activeTaskTitle ? this.activeTaskTitle : '专注当下，屏蔽外界喧嚣')
         .fontSize(13)
         .fontColor('#80FFFFFF')
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .constraintSize({ maxWidth: Math.max(140, Math.min(260, Math.floor(this.viewportWidth * 0.45))) })
 
       if (this.dndActive) {
         Row({ space: 4 }) {
@@ -281,6 +290,7 @@ struct ImmersivePage {
           Text('免打扰中')
             .fontSize(11)
             .fontColor('#A5B4FC')
+            .maxLines(1)
         }
       }
 
@@ -293,9 +303,14 @@ struct ImmersivePage {
           Text(this.soundMixLabel)
             .fontSize(11)
             .fontColor('#66FFFFFF')
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .constraintSize({ maxWidth: 100 })
         }
       }
     }
+    .justifyContent(FlexAlign.Center)
+    .constraintSize({ maxWidth: '90%' })
   }
 
   private getTileUnitLabel(partCount: number, idx: number): string {
@@ -371,7 +386,7 @@ struct ImmersivePage {
             .border({ width: 0.8, color: '#1FFFFFFF' })
           }
           .alignItems(VerticalAlign.Center)
-        }, (part: string, idx: number) => `tile_${idx}_${part}_${this.viewportWidth}`)
+        }, (_part: string, idx: number) => `tile_${idx}_${splitClockParts(this.getDisplaySeconds()).length}_${this.viewportWidth}_${this.viewportHeight}`)
       }
       .alignItems(VerticalAlign.Center)
 
@@ -680,7 +695,7 @@ struct ImmersivePage {
             })
 
           // Landscape style cycle pill (shown in landscape where horizontal space is ample)
-          if (this.isLandscapeLayout) {
+          if (this.isLandscapeLayout && this.viewportWidth >= 440) {
             Button(getClockStyleLabel(this.getCurrentClockStyle()))
               .height(34)
               .fontSize(12)
@@ -720,7 +735,7 @@ struct ImmersivePage {
           Blank()
 
           // Orientation switch pill
-          Button(this.preferLandscape ? '竖屏' : '横屏')
+          Button(this.isLandscapeLayout ? '竖屏' : '横屏')
             .height(34)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
@@ -838,6 +853,7 @@ struct ImmersivePage {
       const h = Number(newArea.height);
       if (w > 0 && h > 0) {
         this.viewportWidth = w;
+        this.viewportHeight = h;
         this.isLandscapeLayout = w > h;
       }
     })

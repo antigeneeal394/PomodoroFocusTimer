@@ -76,14 +76,19 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
   }
 
   private resolveRestoredSnapshotPath(): string {
+    const mirrorFile = 'pomodoro_primary_mirror.json';
     const candidates: string[] = [
-      this.getPrimarySnapshotPath()
+      this.getPrimarySnapshotPath(),
+      `${this.getPrimarySnapshotDir()}/${mirrorFile}`
     ];
     const backupDir = this.context.backupDir;
     if (backupDir && backupDir.length > 0) {
       candidates.push(`${backupDir}/restore/data/storage/el2/base/haps/entry/files/${SNAPSHOT_DIR_NAME}/${SNAPSHOT_FILE_NAME}`);
+      candidates.push(`${backupDir}/restore/data/storage/el2/base/haps/entry/files/${SNAPSHOT_DIR_NAME}/${mirrorFile}`);
       candidates.push(`${backupDir}/restore/${SNAPSHOT_DIR_NAME}/${SNAPSHOT_FILE_NAME}`);
+      candidates.push(`${backupDir}/restore/${SNAPSHOT_DIR_NAME}/${mirrorFile}`);
       candidates.push(`${backupDir}/${SNAPSHOT_FILE_NAME}`);
+      candidates.push(`${backupDir}/${mirrorFile}`);
     }
     for (let i = 0; i < candidates.length; i++) {
       try {
