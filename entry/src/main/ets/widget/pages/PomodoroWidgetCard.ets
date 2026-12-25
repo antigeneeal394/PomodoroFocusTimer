@@ -12,7 +12,7 @@ struct PomodoroWidgetCard {
   @LocalStorageProp('activeTaskTitle') activeTaskTitle: string = '自由专注';
   @LocalStorageProp('todayPomodoros') todayPomodoros: number = 0;
   @LocalStorageProp('todayMinutes') todayMinutes: number = 0;
-  @LocalStorageProp('accentHex') accentHex: string = '#E54D3C';
+  @LocalStorageProp('accentHex') accentHex: string = '#C43323';
 
   private openAppWithAction(action: string): void {
     postCardAction(this, {

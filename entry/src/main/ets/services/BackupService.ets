@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   BackupArchive,
@@ -13,6 +12,7 @@ import {
 } from '../model/PomodoroModels';
 import BuildProfile from 'BuildProfile';
 import { buildRecordsCsv } from '../model/PomodoroAnalytics';
+import { readFdUtf8Safe } from '../utils/SafeFileUtils';
 
 const DOMAIN = 0x0001;
 const TAG = 'BackupService';
@@ -89,13 +89,10 @@ export class BackupService {
       }
 
       let file: fileIo.File | null = null;
-      let bytesRead = 0;
-      let buf = new ArrayBuffer(1);
+      let decodedText = '';
       try {
         file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
-        const stat = fileIo.statSync(file.fd);
-        buf = new ArrayBuffer(Math.max(1, stat.size));
-        bytesRead = fileIo.readSync(file.fd, buf);
+        decodedText = readFdUtf8Safe(file.fd);
       } finally {
         if (file) {
           try {
@@ -106,9 +103,9 @@ export class BackupService {
         }
       }
 
-      const bytes = new Uint8Array(buf, 0, bytesRead);
-      const decoder = util.TextDecoder.create('utf-8');
-      const decodedText = decoder.decodeToString(bytes);
+      if (!decodedText || decodedText.trim().length === 0) {
+        return { success: false, message: '所选备份文件为空或内容不可读' };
+      }
       const parsed = JSON.parse(decodedText) as Partial<BackupArchive>;
       if (!Array.isArray(parsed.tasks) || !Array.isArray(parsed.records) || !parsed.settings) {
         return { success: false, message: '所选文件不是有效的番茄专注备份文件' };
@@ -128,6 +125,9 @@ export class BackupService {
       };
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `importJsonBackup failed: ${JSON.stringify(err)}`);
+      if (err instanceof Error && err.message.startsWith('FILE_TOO_LARGE:')) {
+        return { success: false, message: '所选文件体积超过 16MB 安全上限，无法导入' };
+      }
       return { success: false, message: '导入失败，请确认备份文件格式正确' };
     }
   }

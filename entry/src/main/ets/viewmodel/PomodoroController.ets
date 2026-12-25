@@ -23,7 +23,7 @@ import {
   formatSeconds,
   formatTimeHM,
   getCategoryMeta,
-  getPhaseAccentHex,
+  getPhaseFillHex,
   getPhaseLabel,
   getTodayDateKey,
   HeatmapCell,
@@ -565,11 +565,13 @@ export class PomodoroController {
 
   attachWindow(win: window.Window): void {
     this.mainWindow = win;
+    this.dnd.resetWindowState();
     this.syncWindowAndDndState();
   }
 
   detachWindow(): void {
     this.mainWindow = null;
+    this.dnd.resetWindowState();
   }
 
   setImmersiveActive(active: boolean, preferLandscape: boolean = false): void {
@@ -2098,6 +2100,9 @@ export class PomodoroController {
     this.syncPrimaryMirrorNow(false);
     this.pushReactiveState();
     this.bumpDataVersion();
+    if (this.activeTaskId === taskId) {
+      this.syncRunningTaskMetadata();
+    }
     this.syncWidgetsNow();
   }
 
@@ -2141,13 +2146,15 @@ export class PomodoroController {
     this.haptic.tapLight();
     this.bumpDataVersion();
     if (activeChanged) {
+      this.syncRunningTaskMetadata();
       this.syncWidgetsNow();
     }
   }
 
   deleteTask(taskId: string): void {
+    const deletedActive = this.activeTaskId === taskId;
     this.tasks = this.tasks.filter((t: FocusTask) => t.id !== taskId);
-    if (this.activeTaskId === taskId) {
+    if (deletedActive) {
       const nextOpen = this.tasks.find((t: FocusTask) => !t.isCompleted);
       this.activeTaskId = nextOpen ? nextOpen.id : '';
     }
@@ -2156,6 +2163,9 @@ export class PomodoroController {
     this.haptic.tapLight();
     this.pushReactiveState();
     this.bumpDataVersion();
+    if (deletedActive) {
+      this.syncRunningTaskMetadata();
+    }
     this.syncWidgetsNow();
   }
 
@@ -2318,7 +2328,7 @@ export class PomodoroController {
       activeTaskTitle: this.getActiveTaskTitle() || '自由专注',
       todayPomodoros: this.getTodayPomodoros(),
       todayMinutes: this.getTodayMinutes(),
-      accentHex: getPhaseAccentHex(this.phase),
+      accentHex: getPhaseFillHex(this.phase),
       updatedAt: formatTimeHM(Date.now())
     };
   }

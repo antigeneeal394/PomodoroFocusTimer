@@ -241,8 +241,8 @@ export struct TaskEditorSheet {
                     .height(40)
                     .fontSize(13)
                     .fontWeight(FontWeight.Medium)
-                    .fontColor('#FFFFFF')
-                    .backgroundColor(this.newCategoryName.trim().length > 0 ? this.newCategoryColor : $r('app.color.ring_track'))
+                    .fontColor(this.newCategoryName.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+                    .backgroundColor(this.newCategoryName.trim().length > 0 ? this.newCategoryColor : $r('app.color.surface_pill'))
                     .borderRadius(12)
                     .padding({ left: 14, right: 14 })
                     .enabled(this.newCategoryName.trim().length > 0)
@@ -285,7 +285,7 @@ export struct TaskEditorSheet {
                 if (this.categoryErrorTip.length > 0) {
                   Text(this.categoryErrorTip)
                     .fontSize(12)
-                    .fontColor('#E03E3E')
+                    .fontColor($r('app.color.danger'))
                     .width('100%')
                 }
               }
@@ -370,11 +370,11 @@ export struct TaskEditorSheet {
                 .width(34)
                 .height(34)
                 .borderRadius(17)
-                .backgroundColor(this.isDailyRepeat ? '#1F1A9E86' : $r('app.color.surface_pill'))
+                .backgroundColor(this.isDailyRepeat ? $r('app.color.accent_break_soft') : $r('app.color.surface_pill'))
               Image($r('app.media.ic_repeat'))
                 .width(16)
                 .height(16)
-                .fillColor(this.isDailyRepeat ? '#1A9E86' : $r('app.color.text_tertiary'))
+                .fillColor(this.isDailyRepeat ? $r('app.color.accent_break') : $r('app.color.text_tertiary'))
             }
 
             Column({ space: 2 }) {
@@ -425,8 +425,8 @@ export struct TaskEditorSheet {
           .height(48)
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#FFFFFF')
-          .backgroundColor(this.titleInput.trim().length > 0 ? $r('app.color.accent_focus_fill') : $r('app.color.ring_track'))
+          .fontColor(this.titleInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+          .backgroundColor(this.titleInput.trim().length > 0 ? $r('app.color.accent_focus_fill') : $r('app.color.surface_pill'))
           .borderRadius(24)
           .enabled(this.titleInput.trim().length > 0)
           .margin({ top: 12 })

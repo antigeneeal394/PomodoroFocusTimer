@@ -87,16 +87,16 @@ export struct FocusReflectionSheet {
                 .width(8)
                 .height(8)
                 .borderRadius(4)
-                .backgroundColor('#EA580C')
+                .backgroundColor($r('app.color.accent_warn'))
               Text(`严格模式检测到本轮切出中断 ${this.interruptions} 次，建议记录干扰源`)
                 .fontSize(12)
-                .fontColor('#EA580C')
+                .fontColor($r('app.color.accent_warn'))
                 .layoutWeight(1)
             }
             .width('100%')
             .padding({ left: 12, right: 12, top: 10, bottom: 10 })
             .borderRadius(14)
-            .backgroundColor('#1AEA580C')
+            .backgroundColor($r('app.color.accent_warn_soft'))
           }
 
           // Mood Tag Picker

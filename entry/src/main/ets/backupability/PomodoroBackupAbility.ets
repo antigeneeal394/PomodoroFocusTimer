@@ -102,7 +102,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     return '';
   }
 
-  private async performBackup(): Promise<void> {
+  private performBackupSync(): StorageService {
     this.stageName = 'PomodoroBackup';
     this.progressPercent = 10;
 
@@ -115,23 +115,26 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     const records = storage.loadRecords();
     this.progressPercent = 45;
 
-    // Build portable JSON snapshot for Phone Clone & Cloud Backup
+    // Build portable JSON snapshot for Phone Clone & Cloud Backup synchronously so even sync onBackup() completes before return
     const archive = buildCleanBackupArchive(settings, categories, tasks, records, storage.getCurrentAppVersion());
     const snapshotDir = this.getPrimarySnapshotDir();
     ensureDirectorySafe(snapshotDir);
     writeFileAtomically(this.getPrimarySnapshotPath(), JSON.stringify(archive));
-    this.progressPercent = 80;
+    this.progressPercent = 85;
 
-    // Record backup timestamp & flush Preferences so el2/preferences is fully up-to-date
     storage.saveCloudBackupAt(this.formatNowLabel());
-    await storage.flushNow();
-    this.progressPercent = 100;
-
     hilog.info(
       DOMAIN,
       TAG,
-      `onBackup completed: ${archive.categories ? archive.categories.length : 0} categories, ${archive.tasks.length} tasks, ${archive.records.length} records`
+      `Backup snapshot written: ${archive.categories ? archive.categories.length : 0} categories, ${archive.tasks.length} tasks, ${archive.records.length} records`
     );
+    return storage;
+  }
+
+  private async performBackup(): Promise<void> {
+    const storage = this.performBackupSync();
+    await storage.flushNow();
+    this.progressPercent = 100;
   }
 
   private syncRestoredHistorySnapshots(storage: StorageService): void {
@@ -190,7 +193,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     }
   }
 
-  private async performRestore(bundleVersion: BundleVersion): Promise<void> {
+  private performRestoreSync(bundleVersion: BundleVersion): StorageService {
     this.stageName = 'PomodoroRestore';
     this.progressPercent = 10;
     hilog.info(DOMAIN, TAG, `onRestore start from bundle version ${bundleVersion.name} (${bundleVersion.code})`);
@@ -255,15 +258,27 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     storage.clearFormIds();
     storage.clearTimerState();
     storage.saveCloudRestoreAt(nowLabel);
+    return storage;
+  }
+
+  private async performRestore(bundleVersion: BundleVersion): Promise<void> {
+    const storage = this.performRestoreSync(bundleVersion);
     await storage.flushNow();
     this.progressPercent = 100;
     hilog.info(DOMAIN, TAG, 'onRestore completed successfully');
   }
 
   onBackup(): void {
-    this.performBackup().catch((err: Error) => {
-      hilog.error(DOMAIN, TAG, `onBackup failed: ${err.message}`);
-    });
+    try {
+      const storage = this.performBackupSync();
+      this.progressPercent = 100;
+      storage.flushNow().catch((err: Error) => {
+        hilog.warn(DOMAIN, TAG, `onBackup flush failed: ${err.message}`);
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : JSON.stringify(err);
+      hilog.error(DOMAIN, TAG, `onBackup failed: ${msg}`);
+    }
   }
 
   async onBackupEx(backupInfo: string): Promise<string> {
@@ -279,9 +294,16 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
   }
 
   onRestore(bundleVersion: BundleVersion): void {
-    this.performRestore(bundleVersion).catch((err: Error) => {
-      hilog.error(DOMAIN, TAG, `onRestore failed: ${err.message}`);
-    });
+    try {
+      const storage = this.performRestoreSync(bundleVersion);
+      this.progressPercent = 100;
+      storage.flushNow().catch((err: Error) => {
+        hilog.warn(DOMAIN, TAG, `onRestore flush failed: ${err.message}`);
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : JSON.stringify(err);
+      hilog.error(DOMAIN, TAG, `onRestore failed: ${msg}`);
+    }
   }
 
   async onRestoreEx(bundleVersion: BundleVersion, restoreInfo: string): Promise<string> {

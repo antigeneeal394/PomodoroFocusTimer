@@ -42,24 +42,24 @@ export struct SnapshotHistorySheet {
     this.feedbackIsError = isError;
   }
 
-  private getTriggerColor(trigger: string): string {
+  private getTriggerColor(trigger: string): ResourceColor {
     if (trigger === SNAPSHOT_TRIGGER_PRE_UPGRADE) {
-      return '#D97706';
+      return $r('app.color.accent_warn');
     }
     if (trigger === SNAPSHOT_TRIGGER_AUTO) {
-      return '#1A9E86';
+      return $r('app.color.accent_break');
     }
-    return '#316CE6';
+    return $r('app.color.accent_countup');
   }
 
-  private getTriggerBg(trigger: string): string {
+  private getTriggerBg(trigger: string): ResourceColor {
     if (trigger === SNAPSHOT_TRIGGER_PRE_UPGRADE) {
-      return '#1AD97706';
+      return $r('app.color.accent_warn_soft');
     }
     if (trigger === SNAPSHOT_TRIGGER_AUTO) {
-      return '#1A1A9E86';
+      return $r('app.color.accent_break_soft');
     }
-    return '#1A316CE6';
+    return $r('app.color.accent_countup_soft');
   }
 
   private confirmRestore(snap: SnapshotEntryMeta): void {
@@ -151,7 +151,7 @@ export struct SnapshotHistorySheet {
               Text(`当前：${getAutoSnapshotFrequencyLabel(this.currentFrequency())}`)
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
-                .fontColor('#1A9E86')
+                .fontColor($r('app.color.accent_break'))
             }
             .width('100%')
 
@@ -200,7 +200,7 @@ export struct SnapshotHistorySheet {
             if (this.feedbackText.length > 0) {
               Text(this.feedbackText)
                 .fontSize(12)
-                .fontColor(this.feedbackIsError ? '#E03E3E' : '#1A9E86')
+                .fontColor(this.feedbackIsError ? $r('app.color.danger') : $r('app.color.accent_break'))
                 .width('100%')
             }
           }

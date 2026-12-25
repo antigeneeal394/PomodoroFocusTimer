@@ -11,6 +11,7 @@ const TAG = 'ReminderService';
 
 export class ReminderService {
   private activeReminderId: number = -1;
+  private hasCleanedStaleReminders: boolean = false;
   private notificationGranted: boolean = false;
   private hasRequestedOnce: boolean = false;
   private statusText: string = '待开启专注后按需授权';
@@ -119,17 +120,27 @@ export class ReminderService {
   }
 
   async cancelActiveReminder(): Promise<void> {
-    if (this.activeReminderId < 0) {
+    if (this.activeReminderId >= 0) {
+      const id = this.activeReminderId;
+      this.activeReminderId = -1;
+      try {
+        await reminderAgentManager.cancelReminder(id);
+        this.statusText = this.notificationGranted ? '已就绪（通知已授权）' : '待授权';
+        hilog.info(DOMAIN, TAG, `Cancelled background reminder id=${id}`);
+      } catch (err) {
+        hilog.debug(DOMAIN, TAG, `cancelReminder ignored: ${JSON.stringify(err)}`);
+      }
       return;
     }
-    const id = this.activeReminderId;
-    this.activeReminderId = -1;
-    try {
-      await reminderAgentManager.cancelReminder(id);
-      this.statusText = this.notificationGranted ? '已就绪（通知已授权）' : '待授权';
-      hilog.info(DOMAIN, TAG, `Cancelled background reminder id=${id}`);
-    } catch (err) {
-      hilog.debug(DOMAIN, TAG, `cancelReminder ignored: ${JSON.stringify(err)}`);
+    // Clear any orphaned reminder left over from a previous killed app process (prevents ghost alarms after restart)
+    if (!this.hasCleanedStaleReminders) {
+      this.hasCleanedStaleReminders = true;
+      try {
+        await reminderAgentManager.cancelAllReminders();
+        hilog.info(DOMAIN, TAG, 'Cleared orphaned reminders from previous process');
+      } catch (err) {
+        hilog.debug(DOMAIN, TAG, `cancelAllReminders skipped: ${JSON.stringify(err)}`);
+      }
     }
   }
 }

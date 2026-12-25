@@ -118,10 +118,19 @@ export struct TimerRingCanvas {
     if (this.isRunning) {
       return getPhaseLabel(cur);
     }
-    if (cur === TimerPhase.COUNT_UP && this.displaySeconds > 0) {
-      return '正计时 · 已暂停';
+    if (cur === TimerPhase.COUNT_UP) {
+      return this.displaySeconds > 0 ? '正计时 · 已暂停' : '正计时 · 待开始';
+    }
+    if (this.progress > 0.0001) {
+      return `${getPhaseLabel(cur)} · 已暂停`;
     }
     return `${getPhaseLabel(cur)} · 待开始`;
+  }
+
+  private getTimeFontSize(): number {
+    const scale = Math.max(0.76, Math.min(1.0, this.dialSize / 244.0));
+    const base = this.displaySeconds >= 3600 ? 38 : 50;
+    return Math.round(base * scale);
   }
 
   build() {
@@ -132,6 +141,11 @@ export struct TimerRingCanvas {
         .onReady(() => {
           this.canvasReady = true;
           this.drawDial();
+        })
+        .onAreaChange(() => {
+          if (this.canvasReady) {
+            this.drawDial();
+          }
         })
 
       Column({ space: 6 }) {
@@ -148,25 +162,32 @@ export struct TimerRingCanvas {
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
         }
         .padding({ left: 12, right: 12, top: 4, bottom: 4 })
         .borderRadius(16)
         .backgroundColor($r('app.color.surface_pill'))
 
-        // Crisp tabular time display (auto-adjusts font size when showing H:MM:SS)
+        // Crisp tabular time display (scales safely with dialSize and H:MM:SS)
         Text(formatSeconds(this.displaySeconds))
-          .fontSize(this.displaySeconds >= 3600 ? 40 : 52)
+          .fontSize(this.getTimeFontSize())
+          .minFontSize(24)
+          .maxFontSize(this.getTimeFontSize())
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .fontFeature('"tnum" 1')
           .letterSpacing(1)
           .maxLines(1)
+          .constraintSize({ maxWidth: Math.round(this.dialSize * 0.72) })
 
         if (this.captionText.length > 0) {
           Text(this.captionText)
             .fontSize(11)
             .fontColor($r('app.color.text_tertiary'))
             .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .constraintSize({ maxWidth: Math.round(this.dialSize * 0.66) })
+            .textAlign(TextAlign.Center)
         }
       }
       .alignItems(HorizontalAlign.Center)

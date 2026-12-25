@@ -4,6 +4,7 @@ import {
   getClockStyleLabel,
   getPhaseAccentHex,
   getPhaseEndHex,
+  getPhaseFillHex,
   getPhaseLabel,
   getWeekdayShort,
   LandscapeClockStyle,
@@ -814,7 +815,8 @@ struct ImmersivePage {
           .width(132)
           .height(48)
           .borderRadius(24)
-          .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
+          .fontColor('#FFFFFF')
+          .backgroundColor(getPhaseFillHex(this.getCurrentPhase()))
           .onClick(() => {
             this.controller.toggleStartPause();
             this.scheduleAutoHideControls();
@@ -844,7 +846,8 @@ struct ImmersivePage {
             }
             .width(48)
             .height(48)
-            .backgroundColor(this.elapsedSeconds >= 60 ? '#1A9E86' : '#1AFFFFFF')
+            .fontColor('#FFFFFF')
+            .backgroundColor(this.elapsedSeconds >= 60 ? '#0F7460' : '#1AFFFFFF')
             .accessibilityText('结束并保存正计时')
             .onClick(() => {
               this.controller.finishCountUpSession();

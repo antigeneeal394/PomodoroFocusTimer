@@ -1,6 +1,7 @@
 import {
   getPhaseAccentHex,
   getPhaseEndHex,
+  getPhaseFillHex,
   getPhaseTabLabel,
   TimerPhase
 } from '../model/PomodoroModels';
@@ -220,15 +221,15 @@ export struct FocusTabContent {
                   Image($r('app.media.ic_dnd'))
                     .width(19)
                     .height(19)
-                    .fillColor(this.dndEnabled ? '#6366F1' : $r('app.color.text_primary'))
+                    .fillColor(this.dndEnabled ? $r('app.color.accent_dnd') : $r('app.color.text_primary'))
                 }
                 .width(40)
                 .height(40)
-                .backgroundColor(this.dndActive ? '#266366F1' : $r('app.color.surface_card'))
+                .backgroundColor(this.dndActive ? $r('app.color.accent_dnd_soft') : $r('app.color.surface_card'))
                 .backgroundBlurStyle(BlurStyle.Thin)
                 .border({
                   width: this.dndActive ? 1.0 : 0.5,
-                  color: this.dndActive ? '#6366F1' : $r('app.color.border_hairline')
+                  color: this.dndActive ? $r('app.color.accent_dnd') : $r('app.color.border_hairline')
                 })
                 .accessibilityText('专注免打扰设置')
                 .onClick(() => {
@@ -330,7 +331,7 @@ export struct FocusTabContent {
               Text(this.getDailyGoalProgress().isAchieved ? '已达标 ✓' : `${this.getDailyGoalProgress().percent}%`)
                 .fontSize(12)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(this.getDailyGoalProgress().isAchieved ? '#1A9E86' : $r('app.color.accent_focus'))
+                .fontColor(this.getDailyGoalProgress().isAchieved ? $r('app.color.accent_break') : $r('app.color.accent_focus'))
                 .fontFeature('"tnum" 1')
             }
             .width('100%')
@@ -338,7 +339,7 @@ export struct FocusTabContent {
             Progress({ value: this.getDailyGoalProgress().percent, total: 100, type: ProgressType.Linear })
               .width('100%')
               .height(4)
-              .color(this.getDailyGoalProgress().isAchieved ? '#1A9E86' : getPhaseAccentHex(this.getCurrentPhase()))
+              .color(this.getDailyGoalProgress().isAchieved ? $r('app.color.accent_break') : getPhaseAccentHex(this.getCurrentPhase()))
               .backgroundColor($r('app.color.ring_track'))
           }
           .width('100%')
@@ -360,7 +361,7 @@ export struct FocusTabContent {
                 .fontSize(14)
                 .fontWeight(this.phase === item ? FontWeight.Medium : FontWeight.Regular)
                 .fontColor(this.phase === item ? '#FFFFFF' : $r('app.color.text_secondary'))
-                .backgroundColor(this.phase === item ? getPhaseAccentHex(item) : Color.Transparent)
+                .backgroundColor(this.phase === item ? getPhaseFillHex(item) : Color.Transparent)
                 .borderRadius(19)
                 .onClick(() => {
                   this.controller.switchPhase(item);
@@ -433,7 +434,7 @@ export struct FocusTabContent {
                     .fontSize(12)
                     .fontWeight(this.getFocusMinutes() === mins ? FontWeight.Medium : FontWeight.Regular)
                     .fontColor(this.getFocusMinutes() === mins
-                      ? getPhaseAccentHex(TimerPhase.FOCUS)
+                      ? $r('app.color.accent_focus')
                       : $r('app.color.text_secondary'))
                     .backgroundColor(this.getFocusMinutes() === mins
                       ? $r('app.color.accent_focus_soft')
@@ -568,11 +569,13 @@ export struct FocusTabContent {
             .height(60)
             .layoutWeight(1)
             .borderRadius(30)
+            .fontColor('#FFFFFF')
+            .backgroundColor(getPhaseFillHex(this.getCurrentPhase()))
             .linearGradient({
               angle: 135,
               colors: [
-                [getPhaseAccentHex(this.getCurrentPhase()), 0.0],
-                [getPhaseEndHex(this.getCurrentPhase()), 1.0]
+                [getPhaseFillHex(this.getCurrentPhase()), 0.0],
+                [getPhaseAccentHex(this.getCurrentPhase()), 1.0]
               ]
             })
             .shadow({
@@ -595,11 +598,12 @@ export struct FocusTabContent {
               }
               .width(54)
               .height(54)
-              .backgroundColor(this.elapsedSeconds >= 60 ? '#1A9E86' : $r('app.color.surface_card'))
+              .fontColor('#FFFFFF')
+              .backgroundColor(this.elapsedSeconds >= 60 ? $r('app.color.accent_break_fill') : $r('app.color.surface_card'))
               .backgroundBlurStyle(BlurStyle.Thin)
               .border({
                 width: 0.5,
-                color: this.elapsedSeconds >= 60 ? '#1A9E86' : $r('app.color.border_hairline')
+                color: this.elapsedSeconds >= 60 ? $r('app.color.accent_break_fill') : $r('app.color.border_hairline')
               })
               .accessibilityText('结束并保存正计时')
               .onClick(() => {

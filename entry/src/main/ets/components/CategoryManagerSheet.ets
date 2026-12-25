@@ -241,8 +241,8 @@ export struct CategoryManagerSheet {
               .height(42)
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#FFFFFF')
-              .backgroundColor(this.nameInput.trim().length > 0 ? this.selectedColor : $r('app.color.ring_track'))
+              .fontColor(this.nameInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+              .backgroundColor(this.nameInput.trim().length > 0 ? this.selectedColor : $r('app.color.surface_pill'))
               .borderRadius(21)
               .enabled(this.nameInput.trim().length > 0)
               .onClick(() => {

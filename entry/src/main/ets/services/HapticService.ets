@@ -53,6 +53,9 @@ export class HapticService {
   }
 
   private vibrateMs(duration: number): void {
+    if (!canIUse('SystemCapability.Sensors.MiscDevice')) {
+      return;
+    }
     try {
       const effect: vibrator.VibrateTime = {
         type: 'time',

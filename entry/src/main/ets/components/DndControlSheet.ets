@@ -90,7 +90,7 @@ export struct DndControlSheet {
                   .width(38)
                   .height(38)
                   .borderRadius(19)
-                  .backgroundColor(this.dndEnabled ? '#6366F1' : $r('app.color.surface_pill'))
+                  .backgroundColor(this.dndEnabled ? $r('app.color.accent_dnd_fill') : $r('app.color.surface_pill'))
                 Image($r('app.media.ic_dnd'))
                   .width(18)
                   .height(18)
@@ -246,7 +246,7 @@ export struct DndControlSheet {
             if (this.inlineTip.length > 0) {
               Text(this.inlineTip)
                 .fontSize(12)
-                .fontColor('#EA580C')
+                .fontColor($r('app.color.accent_warn'))
                 .width('100%')
             }
           }

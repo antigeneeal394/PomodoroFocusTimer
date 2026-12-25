@@ -205,7 +205,8 @@ export struct SoundMixerSheet {
                   .onChange((val: number, mode: SliderChangeMode) => {
                     if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click || mode === SliderChangeMode.Moving) {
                       const nextVol = val / 100;
-                      if (Math.abs(nextVol - this.controller.getTrackVolume(item.id)) >= 0.04) {
+                      const currentVol = this.controller.getTrackVolume(item.id);
+                      if ((val === 0 && currentVol > 0) || Math.abs(nextVol - currentVol) >= 0.04) {
                         this.controller.setSoundTrackVolume(item.id, nextVol);
                       }
                     }
@@ -251,8 +252,8 @@ export struct SoundMixerSheet {
                   .height(42)
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor('#FFFFFF')
-                  .backgroundColor(this.presetNameInput.trim().length > 0 ? $r('app.color.accent_focus_fill') : $r('app.color.ring_track'))
+                  .fontColor(this.presetNameInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+                  .backgroundColor(this.presetNameInput.trim().length > 0 ? $r('app.color.accent_focus_fill') : $r('app.color.surface_pill'))
                   .borderRadius(14)
                   .padding({ left: 16, right: 16 })
                   .enabled(this.presetNameInput.trim().length > 0)

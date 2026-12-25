@@ -69,6 +69,9 @@ const MIRROR_SUBDIR = 'backup_snapshot';
 const PRIMARY_MIRROR_FILE = 'pomodoro_primary_mirror.json';
 const CLOUD_SNAPSHOT_FILE = 'pomodoro_cloud_snapshot.json';
 const HISTORY_SUBDIR = 'backup_snapshot/history';
+const WIDGET_STATE_SUBDIR = 'widget_state';
+const WIDGET_FORM_IDS_FILE = 'form_ids.json';
+const WIDGET_PAYLOAD_FILE = 'widget_payload.json';
 
 export interface SettingsLoadOutcome {
   settings: TimerSettings;
@@ -721,8 +724,30 @@ export class StorageService {
     this.writeString(KEY_TIMER_STATE, '');
   }
 
+  private getWidgetStateDir(): string {
+    if (!this.context || !this.context.filesDir) {
+      return '';
+    }
+    return `${this.context.filesDir}/${WIDGET_STATE_SUBDIR}`;
+  }
+
+  private getWidgetFormIdsPath(): string {
+    const dir = this.getWidgetStateDir();
+    return dir.length > 0 ? `${dir}/${WIDGET_FORM_IDS_FILE}` : '';
+  }
+
+  private getWidgetPayloadPath(): string {
+    const dir = this.getWidgetStateDir();
+    return dir.length > 0 ? `${dir}/${WIDGET_PAYLOAD_FILE}` : '';
+  }
+
   clearFormIds(): void {
     this.writeString(KEY_FORM_IDS, '[]');
+    const dir = this.getWidgetStateDir();
+    const path = this.getWidgetFormIdsPath();
+    if (dir.length > 0 && path.length > 0 && ensureDirectorySafe(dir)) {
+      writeFileAtomically(path, '[]');
+    }
   }
 
   saveCloudBackupAt(timeLabel: string): void {
@@ -764,15 +789,31 @@ export class StorageService {
   }
 
   loadFormIds(): string[] {
-    const raw = this.readString(KEY_FORM_IDS, '');
+    // Prefer cross-process disk file so EntryFormAbility & EntryAbility never suffer stale Preferences cache
+    const diskPath = this.getWidgetFormIdsPath();
+    const diskRaw = diskPath.length > 0 ? readFileUtf8Safe(diskPath) : '';
+    const raw = diskRaw.length > 0 ? diskRaw : this.readString(KEY_FORM_IDS, '');
     if (!raw) {
       return [];
     }
     try {
       const parsed = JSON.parse(raw) as string[];
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      return parsed.filter((id: string) => typeof id === 'string' && id.length > 0);
     } catch (err) {
       return [];
+    }
+  }
+
+  private saveFormIdsAll(ids: string[]): void {
+    const serialized = JSON.stringify(ids);
+    this.writeString(KEY_FORM_IDS, serialized);
+    const dir = this.getWidgetStateDir();
+    const path = this.getWidgetFormIdsPath();
+    if (dir.length > 0 && path.length > 0 && ensureDirectorySafe(dir)) {
+      writeFileAtomically(path, serialized);
     }
   }
 
@@ -780,19 +821,25 @@ export class StorageService {
     const ids = this.loadFormIds();
     if (!ids.includes(formId)) {
       ids.push(formId);
-      this.writeString(KEY_FORM_IDS, JSON.stringify(ids));
+      this.saveFormIdsAll(ids);
     }
     return ids;
   }
 
   removeFormId(formId: string): string[] {
     const ids = this.loadFormIds().filter((id: string) => id !== formId);
-    this.writeString(KEY_FORM_IDS, JSON.stringify(ids));
+    this.saveFormIdsAll(ids);
     return ids;
   }
 
   saveWidgetPayload(payload: WidgetPayload): void {
-    this.writeString(KEY_WIDGET_PAYLOAD, JSON.stringify(payload));
+    const serialized = JSON.stringify(payload);
+    this.writeString(KEY_WIDGET_PAYLOAD, serialized);
+    const dir = this.getWidgetStateDir();
+    const path = this.getWidgetPayloadPath();
+    if (dir.length > 0 && path.length > 0 && ensureDirectorySafe(dir)) {
+      writeFileAtomically(path, serialized);
+    }
   }
 
   loadWidgetPayload(): WidgetPayload {
@@ -805,10 +852,12 @@ export class StorageService {
       activeTaskTitle: '自由专注',
       todayPomodoros: 0,
       todayMinutes: 0,
-      accentHex: '#E54D3C',
+      accentHex: '#C43323',
       updatedAt: ''
     };
-    const raw = this.readString(KEY_WIDGET_PAYLOAD, '');
+    const diskPath = this.getWidgetPayloadPath();
+    const diskRaw = diskPath.length > 0 ? readFileUtf8Safe(diskPath) : '';
+    const raw = diskRaw.length > 0 ? diskRaw : this.readString(KEY_WIDGET_PAYLOAD, '');
     if (!raw) {
       return fallback;
     }

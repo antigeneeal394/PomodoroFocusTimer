@@ -3,7 +3,7 @@ import { wantAgent, WantAgent } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import BuildProfile from 'BuildProfile';
-import { getPhaseAccentHex, getPhaseLabel, TimerPhase } from '../model/PomodoroModels';
+import { getPhaseFillHex, getPhaseLabel, TimerPhase } from '../model/PomodoroModels';
 
 const DOMAIN = 0x0001;
 const TAG = 'LiveViewService';
@@ -19,6 +19,10 @@ export class LiveViewService {
   }
 
   async checkEnabled(): Promise<boolean> {
+    if (!canIUse('SystemCapability.LiveView.LiveViewService')) {
+      this.statusText = '当前设备不支持实况窗';
+      return false;
+    }
     try {
       const enabled = await liveViewManager.isLiveViewEnabled();
       this.statusText = enabled ? '系统实况窗已启用' : '系统实况窗未开启';
@@ -54,7 +58,7 @@ export class LiveViewService {
     if (hex6.startsWith('#') && hex6.length === 7) {
       return `#FF${hex6.substring(1)}`;
     }
-    return '#FFE54D3C';
+    return '#FFC43323';
   }
 
   async startOrUpdate(
@@ -64,6 +68,10 @@ export class LiveViewService {
     isRunning: boolean,
     taskTitle: string
   ): Promise<void> {
+    if (!canIUse('SystemCapability.LiveView.LiveViewService')) {
+      this.statusText = '当前设备不支持实况窗';
+      return;
+    }
     try {
       const enabled = await liveViewManager.isLiveViewEnabled();
       if (!enabled) {
@@ -76,7 +84,7 @@ export class LiveViewService {
       const progress = isCountdown
         ? (totalSeconds > 0 ? Math.min(100, Math.max(0, Math.round(((totalSeconds - displaySeconds) / totalSeconds) * 100))) : 0)
         : Math.min(100, Math.round(((displaySeconds % 3600) / 3600) * 100));
-      const accentArgb = this.buildArgbColor(getPhaseAccentHex(phase));
+      const accentArgb = this.buildArgbColor(getPhaseFillHex(phase));
       const phaseTitle = isRunning ? getPhaseLabel(phase) : `${getPhaseLabel(phase)} · 已暂停`;
       const timePrefix = isCountdown ? '剩余 ' : '已计时 ';
       const subtitleText = taskTitle ? `${taskTitle} · ${timePrefix}` : timePrefix;
@@ -131,7 +139,16 @@ export class LiveViewService {
         await liveViewManager.startLiveView(liveView);
         this.isActive = true;
       } else {
-        await liveViewManager.updateLiveView(liveView);
+        try {
+          await liveViewManager.updateLiveView(liveView);
+        } catch (updateErr) {
+          // If the user dismissed the live view from status bar/notification panel, recreate it cleanly
+          this.isActive = false;
+          this.sequence += 1;
+          liveView.sequence = this.sequence;
+          await liveViewManager.startLiveView(liveView);
+          this.isActive = true;
+        }
       }
       this.statusText = isRunning ? '实况窗实时同步中' : '实况窗已暂停同步';
     } catch (err) {
@@ -148,7 +165,7 @@ export class LiveViewService {
     this.isActive = false;
     this.sequence += 1;
     try {
-      const accentArgb = this.buildArgbColor(getPhaseAccentHex(phase));
+      const accentArgb = this.buildArgbColor(getPhaseFillHex(phase));
       const endLiveView: liveViewManager.LiveView = {
         id: LIVE_VIEW_ID,
         event: 'TIMER',

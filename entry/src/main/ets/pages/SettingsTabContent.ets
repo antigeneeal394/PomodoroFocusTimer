@@ -286,7 +286,7 @@ export struct SettingsTabContent {
             Text(getClockStyleLabel(this.currentSettings().landscapeClockStyle))
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#316CE6')
+              .fontColor($r('app.color.accent_countup'))
           }
           .width('100%')
           .padding({ bottom: 4 })
@@ -321,7 +321,7 @@ export struct SettingsTabContent {
                 .fontColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNTDOWN
                   ? '#FFFFFF' : $r('app.color.text_secondary'))
                 .backgroundColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNTDOWN
-                  ? '#E54D3C' : $r('app.color.surface_pill'))
+                  ? $r('app.color.accent_focus_fill') : $r('app.color.surface_pill'))
                 .borderRadius(17)
                 .onClick(() => {
                   this.patchSettings((d: TimerSettings) => {
@@ -338,7 +338,7 @@ export struct SettingsTabContent {
                 .fontColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP
                   ? '#FFFFFF' : $r('app.color.text_secondary'))
                 .backgroundColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP
-                  ? '#316CE6' : $r('app.color.surface_pill'))
+                  ? $r('app.color.accent_countup_fill') : $r('app.color.surface_pill'))
                 .borderRadius(17)
                 .onClick(() => {
                   this.patchSettings((d: TimerSettings) => {
@@ -364,7 +364,7 @@ export struct SettingsTabContent {
                   .fontSize(12)
                   .fontWeight(this.currentSettings().landscapeClockStyle === st ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.currentSettings().landscapeClockStyle === st ? '#FFFFFF' : $r('app.color.text_secondary'))
-                  .backgroundColor(this.currentSettings().landscapeClockStyle === st ? '#316CE6' : $r('app.color.surface_pill'))
+                  .backgroundColor(this.currentSettings().landscapeClockStyle === st ? $r('app.color.accent_countup_fill') : $r('app.color.surface_pill'))
                   .borderRadius(17)
                   .padding({ left: 4, right: 4 })
                   .onClick(() => {
@@ -524,7 +524,7 @@ export struct SettingsTabContent {
             Text(this.dndActive ? '生效中' : (this.dndEnabled ? '待专注启用' : '已关闭'))
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor(this.dndEnabled ? '#6366F1' : $r('app.color.text_tertiary'))
+              .fontColor(this.dndEnabled ? $r('app.color.accent_dnd') : $r('app.color.text_tertiary'))
           }
           .width('100%')
           .padding({ bottom: 4 })
@@ -714,7 +714,7 @@ export struct SettingsTabContent {
             Text('鸿蒙原生备份')
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#1A9E86')
+              .fontColor($r('app.color.accent_break'))
           }
           .width('100%')
 

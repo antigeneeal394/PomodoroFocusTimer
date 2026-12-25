@@ -640,6 +640,16 @@ export function getPhaseAccentHex(phase: TimerPhase): string {
   return '#E54D3C';
 }
 
+export function getPhaseFillHex(phase: TimerPhase): string {
+  if (phase === TimerPhase.BREAK) {
+    return '#0F7460';
+  }
+  if (phase === TimerPhase.COUNT_UP) {
+    return '#2051C4';
+  }
+  return '#C43323';
+}
+
 export function getPhaseEndHex(phase: TimerPhase): string {
   if (phase === TimerPhase.BREAK) {
     return '#42CCA8';

@@ -326,6 +326,7 @@ export class AmbientAudioService {
 
       activePlayer.on('error', (err: BusinessError) => {
         hilog.warn(DOMAIN, TAG, `chime error: ${err.code} ${err.message}`);
+        this.releaseChime();
       });
 
       const avFileDescriptor: media.AVFileDescriptor = {
@@ -336,6 +337,7 @@ export class AmbientAudioService {
       activePlayer.fdSrc = avFileDescriptor;
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `playCompletionChime unavailable: ${JSON.stringify(err)}`);
+      await this.releaseChime();
     }
   }
 

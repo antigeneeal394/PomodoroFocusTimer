@@ -74,7 +74,7 @@ export struct StatsTabContent {
   }
 
   @Builder
-  metricCard(label: string, value: string, subtitle: string, accent: string) {
+  metricCard(label: string, value: string, subtitle: string, accent: ResourceColor) {
     Column({ space: 6 }) {
       Text(label)
         .fontSize(12)
@@ -129,13 +129,13 @@ export struct StatsTabContent {
               .width(72)
               .height(72)
               .style({ strokeWidth: 7 })
-              .color(this.goalProgress.isAchieved ? '#1A9E86' : '#E54D3C')
+              .color(this.goalProgress.isAchieved ? $r('app.color.accent_break') : $r('app.color.accent_focus'))
               .backgroundColor($r('app.color.ring_track'))
 
             Text(`${this.goalProgress.percent}%`)
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
-              .fontColor(this.goalProgress.isAchieved ? '#1A9E86' : $r('app.color.text_primary'))
+              .fontColor(this.goalProgress.isAchieved ? $r('app.color.accent_break') : $r('app.color.text_primary'))
               .fontFeature('"tnum" 1')
           }
 
@@ -182,12 +182,12 @@ export struct StatsTabContent {
         Column({ space: 12 }) {
           Row({ space: 12 }) {
             Column() {
-              this.metricCard('今日专注时长', this.todayMinutesText, '持续投入心流', '#E54D3C')
+              this.metricCard('今日专注时长', this.todayMinutesText, '持续投入心流', $r('app.color.accent_focus'))
             }
             .layoutWeight(1)
 
             Column() {
-              this.metricCard('今日番茄数', `${this.todayPomodoros} 个`, '已完成专注轮次', '#1A9E86')
+              this.metricCard('今日番茄数', `${this.todayPomodoros} 个`, '已完成专注轮次', $r('app.color.accent_break'))
             }
             .layoutWeight(1)
           }
@@ -195,12 +195,12 @@ export struct StatsTabContent {
 
           Row({ space: 12 }) {
             Column() {
-              this.metricCard('连续专注天数', `${this.streakDays} 天`, '保持每日专注节奏', '#EA580C')
+              this.metricCard('连续专注天数', `${this.streakDays} 天`, '保持每日专注节奏', $r('app.color.accent_warn'))
             }
             .layoutWeight(1)
 
             Column() {
-              this.metricCard('累计番茄数', `${this.totalPomodoros} 个`, `共 ${this.totalMinutesText}`, '#316CE6')
+              this.metricCard('累计番茄数', `${this.totalPomodoros} 个`, `共 ${this.totalMinutesText}`, $r('app.color.accent_countup'))
             }
             .layoutWeight(1)
           }
@@ -230,7 +230,7 @@ export struct StatsTabContent {
               : '完成复盘后生成')
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#1A9E86')
+              .fontColor($r('app.color.accent_break'))
           }
           .width('100%')
 
@@ -239,7 +239,7 @@ export struct StatsTabContent {
               Text(`${this.qualitySummary.flowCount}`)
                 .fontSize(20)
                 .fontWeight(FontWeight.Bold)
-                .fontColor('#1A9E86')
+                .fontColor($r('app.color.accent_break'))
                 .fontFeature('"tnum" 1')
               Text('心流满满')
                 .fontSize(11)
@@ -248,13 +248,13 @@ export struct StatsTabContent {
             .layoutWeight(1)
             .padding({ top: 12, bottom: 12 })
             .borderRadius(16)
-            .backgroundColor('#141A9E86')
+            .backgroundColor($r('app.color.accent_break_soft'))
 
             Column({ space: 4 }) {
               Text(`${this.qualitySummary.steadyCount}`)
                 .fontSize(20)
                 .fontWeight(FontWeight.Bold)
-                .fontColor('#316CE6')
+                .fontColor($r('app.color.accent_countup'))
                 .fontFeature('"tnum" 1')
               Text('平稳专注')
                 .fontSize(11)
@@ -263,13 +263,13 @@ export struct StatsTabContent {
             .layoutWeight(1)
             .padding({ top: 12, bottom: 12 })
             .borderRadius(16)
-            .backgroundColor('#14316CE6')
+            .backgroundColor($r('app.color.accent_countup_soft'))
 
             Column({ space: 4 }) {
               Text(`${this.qualitySummary.distractedCount}`)
                 .fontSize(20)
                 .fontWeight(FontWeight.Bold)
-                .fontColor('#EA580C')
+                .fontColor($r('app.color.accent_warn'))
                 .fontFeature('"tnum" 1')
               Text('略有分心')
                 .fontSize(11)
@@ -278,7 +278,7 @@ export struct StatsTabContent {
             .layoutWeight(1)
             .padding({ top: 12, bottom: 12 })
             .borderRadius(16)
-            .backgroundColor('#14EA580C')
+            .backgroundColor($r('app.color.accent_warn_soft'))
           }
           .width('100%')
 

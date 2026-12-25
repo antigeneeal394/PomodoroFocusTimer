@@ -105,10 +105,16 @@ export class DistributedSyncService {
       await obj.setSessionId(SYNC_SESSION_ID);
       this.isEnabled = true;
       this.statusText = '已加入组网 · 等待附近同账号设备';
+      if (onStatusChange) {
+        onStatusChange(this.statusText);
+      }
       return true;
     } catch (err) {
       await this.disable();
       this.statusText = '真机登录同华为账号后自动组网';
+      if (onStatusChange) {
+        onStatusChange(this.statusText);
+      }
       hilog.debug(DOMAIN, TAG, `enable distributed sync skipped: ${JSON.stringify(err)}`);
       return false;
     }

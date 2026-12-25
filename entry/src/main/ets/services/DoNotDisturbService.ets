@@ -84,6 +84,10 @@ export class DoNotDisturbService {
     };
   }
 
+  resetWindowState(): void {
+    this.lastAppliedOrientation = null;
+  }
+
   applyWindowDndState(
     active: boolean,
     hideStatusBar: boolean,

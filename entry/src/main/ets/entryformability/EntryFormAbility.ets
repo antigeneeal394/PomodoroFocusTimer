@@ -61,6 +61,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
     storage.reloadFromDisk(this.context);
     if (formId.length > 0) {
       storage.addFormId(formId);
+      storage.flushNow();
     }
 
     const model = this.buildCardModel(formId, dimension, storage);
@@ -75,6 +76,10 @@ export default class EntryFormAbility extends FormExtensionAbility {
     const binding = formBindingData.createFormBindingData(payload);
     formProvider.updateForm(formId, binding).catch((err: BusinessError) => {
       hilog.warn(DOMAIN, TAG, `onUpdateForm failed: ${err.code} ${err.message}`);
+      if (err.code === 16501001) {
+        storage.removeFormId(formId);
+        storage.flushNow();
+      }
     });
   }
 
@@ -88,6 +93,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
     const storage = new StorageService();
     storage.reloadFromDisk(this.context);
     storage.removeFormId(formId);
+    storage.flushNow();
   }
 
   onAcquireFormState(_want: Want): formInfo.FormState {

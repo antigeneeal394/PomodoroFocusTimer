@@ -212,9 +212,10 @@ export struct WeeklyBarChart {
                   .fontSize(10)
                   .fontWeight(this.getEffectiveIndex() === index || item.isToday ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.getEffectiveIndex() === index ? $r('app.color.accent_focus') : $r('app.color.text_tertiary'))
+                  .maxLines(1)
                   .height(14)
               }
-              .width(26)
+              .width(30)
               .alignItems(HorizontalAlign.Center)
               .onClick(() => {
                 this.selectedIndex = index;
