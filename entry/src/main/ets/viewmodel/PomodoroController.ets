@@ -567,9 +567,9 @@ export class PomodoroController {
       }
     }
     if (!this.activeTaskId && this.tasks.length > 0) {
-      const firstOpen = this.tasks.find((t: FocusTask) => !t.isCompleted);
-      if (firstOpen) {
-        this.activeTaskId = firstOpen.id;
+      const nextOpen = sortTasksByPriority(this.tasks).find((t: FocusTask) => !t.isCompleted);
+      if (nextOpen) {
+        this.activeTaskId = nextOpen.id;
       }
     }
   }
@@ -1464,17 +1464,19 @@ export class PomodoroController {
     }
     this.records = updated;
     this.storage.saveRecords(this.records);
+    let actuallyCompleted = false;
     if (markTaskCompleted && boundTaskId.length > 0) {
       const targetTask = this.findTaskById(boundTaskId);
       if (targetTask && !targetTask.isCompleted) {
         this.toggleTaskCompleted(boundTaskId);
+        actuallyCompleted = true;
       }
     }
     this.syncPrimaryMirrorNow(false);
     this.dismissPendingReflection();
     this.haptic.tapLight();
     this.bumpDataVersion();
-    this.showBanner(markTaskCompleted ? '复盘已保存，绑定任务已归档完成' : '复盘标签已记录到统计分析');
+    this.showBanner(actuallyCompleted ? '复盘已保存，绑定任务已归档完成' : '复盘标签已记录到统计分析');
   }
 
   dismissPendingReflection(): void {
@@ -2163,7 +2165,7 @@ export class PomodoroController {
     this.tasks = updated;
     let activeChanged = false;
     if (becameCompleted && this.activeTaskId === taskId) {
-      const nextOpen = this.tasks.find((t: FocusTask) => !t.isCompleted);
+      const nextOpen = sortTasksByPriority(this.tasks).find((t: FocusTask) => !t.isCompleted);
       this.activeTaskId = nextOpen ? nextOpen.id : '';
       activeChanged = true;
     }
@@ -2185,7 +2187,7 @@ export class PomodoroController {
     const deletedActive = this.activeTaskId === taskId;
     this.tasks = this.tasks.filter((t: FocusTask) => t.id !== taskId);
     if (deletedActive) {
-      const nextOpen = this.tasks.find((t: FocusTask) => !t.isCompleted);
+      const nextOpen = sortTasksByPriority(this.tasks).find((t: FocusTask) => !t.isCompleted);
       this.activeTaskId = nextOpen ? nextOpen.id : '';
     }
     this.storage.saveTasks(this.tasks);

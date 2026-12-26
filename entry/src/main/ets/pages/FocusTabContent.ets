@@ -45,6 +45,7 @@ export struct FocusTabContent {
 
   private controller: PomodoroController = PomodoroController.getInstance();
   private readonly phases: TimerPhase[] = [TimerPhase.FOCUS, TimerPhase.BREAK, TimerPhase.COUNT_UP];
+  private headerDateObj: Date = new Date();
   private cachedGoalKey: string = '';
   private cachedGoalProgress: DailyGoalProgress = {
     completedMinutes: 0,
@@ -147,7 +148,8 @@ export struct FocusTabContent {
     if (count > 0) {
       return `今日 ${count} 番茄 · ${mins} 分钟`;
     }
-    return getTimeGreeting(new Date().getHours());
+    this.headerDateObj.setTime(Date.now());
+    return getTimeGreeting(this.headerDateObj.getHours());
   }
 
   private getCurrentQuote(): string {
@@ -378,7 +380,7 @@ export struct FocusTabContent {
           .backgroundColor($r('app.color.surface_card'))
           .backgroundBlurStyle(BlurStyle.Thin)
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .opacity(this.isRunning ? 0.62 : 1.0)
+          .opacity(this.isRunning ? 0.86 : 1.0)
           .animation({ duration: 300, curve: Curve.EaseInOut })
           .onClick(() => {
             AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, 2);
@@ -409,7 +411,7 @@ export struct FocusTabContent {
           .backgroundColor($r('app.color.surface_card'))
           .backgroundBlurStyle(BlurStyle.Thin)
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .opacity(this.isRunning ? 0.68 : 1.0)
+          .opacity(this.isRunning ? 0.88 : 1.0)
           .animation({ duration: 300, curve: Curve.EaseInOut })
 
           // Bound task selector pill
@@ -494,6 +496,8 @@ export struct FocusTabContent {
                     Column({ space: 1 }) {
                       Text(scene.label)
                         .fontSize(11)
+                        .minFontSize(9)
+                        .maxFontSize(11)
                         .fontWeight(this.getFocusMinutes() === scene.minutes ? FontWeight.Bold : FontWeight.Medium)
                         .fontColor(this.getFocusMinutes() === scene.minutes
                           ? $r('app.color.accent_focus')
@@ -501,10 +505,13 @@ export struct FocusTabContent {
                         .maxLines(1)
                       Text(`${scene.minutes}分钟`)
                         .fontSize(10)
+                        .minFontSize(8)
+                        .maxFontSize(10)
                         .fontColor(this.getFocusMinutes() === scene.minutes
                           ? $r('app.color.accent_focus')
                           : $r('app.color.text_tertiary'))
                         .fontFeature('"tnum" 1')
+                        .maxLines(1)
                     }
                     .alignItems(HorizontalAlign.Center)
                   }
@@ -627,7 +634,10 @@ export struct FocusTabContent {
           .borderRadius(28)
           .backgroundColor($r('app.color.surface_card'))
           .backgroundBlurStyle(BlurStyle.Thin)
-          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .border({
+            width: this.isRunning ? 1.0 : 0.5,
+            color: this.isRunning ? getPhaseAccentHex(this.getCurrentPhase()) : $r('app.color.border_hairline')
+          })
           .alignItems(HorizontalAlign.Center)
 
           // Break-phase 4-4-6 mindful breathing companion card (inspired by Tide)

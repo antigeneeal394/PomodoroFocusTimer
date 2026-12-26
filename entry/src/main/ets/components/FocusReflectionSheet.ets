@@ -42,6 +42,16 @@ export struct FocusReflectionSheet {
     }
   }
 
+  private getMoodSelectedBg(moodId: FocusMoodTag): ResourceColor {
+    if (moodId === FocusMoodTag.FLOW) {
+      return $r('app.color.accent_break_fill');
+    }
+    if (moodId === FocusMoodTag.STEADY) {
+      return $r('app.color.accent_countup_fill');
+    }
+    return $r('app.color.accent_focus_fill');
+  }
+
   private getTodayCelebrationLabel(): string {
     const goal = this.controller.getDailyGoalProgress();
     const count = this.controller.getTodayPomodoros();
@@ -156,11 +166,12 @@ export struct FocusReflectionSheet {
                 .justifyContent(FlexAlign.Center)
                 .alignItems(HorizontalAlign.Center)
                 .borderRadius(18)
-                .backgroundColor(this.selectedMood === mood.id ? mood.color : $r('app.color.surface_card_solid'))
+                .backgroundColor(this.selectedMood === mood.id ? this.getMoodSelectedBg(mood.id) : $r('app.color.surface_card_solid'))
                 .border({
                   width: this.selectedMood === mood.id ? 1.5 : 0.5,
-                  color: this.selectedMood === mood.id ? mood.color : $r('app.color.border_hairline')
+                  color: this.selectedMood === mood.id ? this.getMoodSelectedBg(mood.id) : $r('app.color.border_hairline')
                 })
+                .accessibilityGroup(true)
                 .onClick(() => {
                   this.selectedMood = mood.id;
                 })

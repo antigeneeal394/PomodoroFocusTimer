@@ -1,4 +1,4 @@
-import { CategoryMeta, FocusTask } from '../model/PomodoroModels';
+import { CategoryMeta, FocusTask, normalizePriority, TaskPriority } from '../model/PomodoroModels';
 import { PomodoroController } from '../viewmodel/PomodoroController';
 
 export interface TaskPickerSheetParams {
@@ -9,7 +9,7 @@ export interface TaskPickerSheetParams {
 }
 
 function getOpenTasksForPicker(controller: PomodoroController, version: number): FocusTask[] {
-  return controller.getTasks().filter((t: FocusTask) => !t.isCompleted && version >= 0);
+  return controller.getSortedTasks().filter((t: FocusTask) => !t.isCompleted && version >= 0);
 }
 
 function getCategoryMetaForPicker(controller: PomodoroController, catId: string): CategoryMeta {
@@ -106,6 +106,15 @@ export function TaskPickerSheetBuilder(params: TaskPickerSheetParams) {
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
               Row({ space: 8 }) {
+                if (normalizePriority(task.priority) === TaskPriority.HIGH) {
+                  Text('高优先')
+                    .fontSize(10)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.accent_warn'))
+                    .padding({ left: 6, right: 6, top: 1, bottom: 1 })
+                    .borderRadius(6)
+                    .backgroundColor($r('app.color.accent_warn_soft'))
+                }
                 Text(getCategoryMetaForPicker(PomodoroController.getInstance(), task.category).label)
                   .fontSize(11)
                   .fontColor(getCategoryMetaForPicker(PomodoroController.getInstance(), task.category).color)

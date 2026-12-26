@@ -319,6 +319,8 @@ export struct StatsTabContent {
 
                 Text(slot.minutes > 0 ? `${slot.minutes}m` : slot.rangeText)
                   .fontSize(10)
+                  .minFontSize(8)
+                  .maxFontSize(10)
                   .fontColor($r('app.color.text_tertiary'))
                   .fontFeature('"tnum" 1')
                   .maxLines(1)
@@ -371,6 +373,7 @@ export struct StatsTabContent {
                     .fontWeight(FontWeight.Bold)
                     .fontColor(badge.unlocked ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
                     .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .layoutWeight(1)
                   Text(badge.unlocked ? '已达成' : badge.progressText)
                     .fontSize(10)

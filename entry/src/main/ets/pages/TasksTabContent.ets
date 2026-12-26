@@ -106,6 +106,11 @@ export struct TasksTabContent {
     if (this.showCompleted) {
       this.showCompleted = false;
     }
+    try {
+      this.getUIContext().getFocusController().clearFocus();
+    } catch (err) {
+      // Ignore in previewer
+    }
   }
 
   private getGroupedTasks(): TaskCategoryGroup[] {

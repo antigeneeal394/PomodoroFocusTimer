@@ -41,6 +41,16 @@ export struct ManualRecordSheet {
     return _v >= 0 ? this.controller.getSortedTasks().filter((t: FocusTask) => !t.isCompleted) : [];
   }
 
+  private getMoodFillColor(moodId: FocusMoodTag): ResourceColor {
+    if (moodId === FocusMoodTag.FLOW) {
+      return $r('app.color.accent_break_fill');
+    }
+    if (moodId === FocusMoodTag.STEADY) {
+      return $r('app.color.accent_countup_fill');
+    }
+    return $r('app.color.accent_focus_fill');
+  }
+
   private handleSave(): void {
     this.controller.addManualFocusRecord(
       this.selectedTaskId,
@@ -263,12 +273,12 @@ export struct ManualRecordSheet {
                   .fontWeight(this.selectedMood === mood.id ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.selectedMood === mood.id ? '#FFFFFF' : $r('app.color.text_primary'))
                   .backgroundColor(this.selectedMood === mood.id
-                    ? $r('app.color.accent_break_fill')
+                    ? this.getMoodFillColor(mood.id)
                     : $r('app.color.surface_card_solid'))
                   .border({
                     width: 0.5,
                     color: this.selectedMood === mood.id
-                      ? $r('app.color.accent_break_fill')
+                      ? this.getMoodFillColor(mood.id)
                       : $r('app.color.border_hairline')
                   })
                   .borderRadius(19)

@@ -77,9 +77,9 @@ export struct BreathingGuideCard {
     Row({ space: 14 }) {
       Stack({ alignContent: Alignment.Center }) {
         Column()
-          .width(56)
-          .height(56)
-          .borderRadius(28)
+          .width(54)
+          .height(54)
+          .borderRadius(27)
           .backgroundColor($r('app.color.accent_break_soft'))
           .scale({ x: this.orbScale, y: this.orbScale })
 
@@ -98,8 +98,10 @@ export struct BreathingGuideCard {
         .backgroundColor($r('app.color.accent_break_fill'))
         .scale({ x: this.orbScale, y: this.orbScale })
       }
-      .width(62)
-      .height(62)
+      .width(66)
+      .height(66)
+      .accessibilityGroup(true)
+      .accessibilityText(`正念呼吸引导，当前${this.phaseLabel}，剩余 ${this.phaseCountdown} 秒`)
 
       Column({ space: 4 }) {
         Row({ space: 6 }) {
