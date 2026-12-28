@@ -129,6 +129,7 @@ struct PomodoroWidgetCard {
               .fontColor('#FFFFFF')
               .backgroundColor(this.accentHex)
               .borderRadius(15)
+              .responseRegion({ x: 0, y: -5, width: '100%', height: 40 })
               .onClick(() => {
                 this.openAppWithAction(this.isRunning ? 'open_focus' : 'start_focus');
               })
@@ -140,6 +141,7 @@ struct PomodoroWidgetCard {
               .backgroundColor($r('app.color.surface_pill'))
               .borderRadius(15)
               .padding({ left: 10, right: 10 })
+              .responseRegion({ x: 0, y: -5, width: '100%', height: 40 })
               .onClick(() => {
                 this.refreshWidget();
               })

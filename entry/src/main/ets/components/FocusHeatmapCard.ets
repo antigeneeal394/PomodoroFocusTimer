@@ -115,7 +115,7 @@ export struct FocusHeatmapCard {
                 .onClick(() => {
                   this.selectedIndex = cellIdx;
                 })
-            }, (cellIdx: number) => `cell_${cellIdx}_${this.cells[cellIdx].level}_${this.getEffectiveIndex() === cellIdx}`)
+            }, (cellIdx: number) => `cell_${cellIdx}_${this.cells[cellIdx].level}`)
           }
           .layoutWeight(1)
         }, (weekIdx: number) => `week_${weekIdx}_${this.cells.length}`)

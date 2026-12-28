@@ -140,14 +140,15 @@ export struct WeeklyBarChart {
         // 7-day / 30-day Segmented Toggle
         Row({ space: 2 }) {
           Button('7天')
+            .fontColor(this.rangeDays === 7 ? '#FFFFFF' : $r('app.color.text_secondary'))
+            .backgroundColor(this.rangeDays === 7 ? $r('app.color.accent_focus_fill') : Color.Transparent)
+            .animation({ duration: 180, curve: Curve.FastOutSlowIn })
             .height(32)
             .fontSize(12)
             .fontWeight(this.rangeDays === 7 ? FontWeight.Medium : FontWeight.Regular)
-            .fontColor(this.rangeDays === 7 ? '#FFFFFF' : $r('app.color.text_secondary'))
-            .backgroundColor(this.rangeDays === 7 ? $r('app.color.accent_focus_fill') : Color.Transparent)
             .borderRadius(16)
             .padding({ left: 11, right: 11 })
-            .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+            .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
             .onClick(() => {
               this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -156,14 +157,15 @@ export struct WeeklyBarChart {
             })
 
           Button('30天')
+            .fontColor(this.rangeDays === 30 ? '#FFFFFF' : $r('app.color.text_secondary'))
+            .backgroundColor(this.rangeDays === 30 ? $r('app.color.accent_focus_fill') : Color.Transparent)
+            .animation({ duration: 180, curve: Curve.FastOutSlowIn })
             .height(32)
             .fontSize(12)
             .fontWeight(this.rangeDays === 30 ? FontWeight.Medium : FontWeight.Regular)
-            .fontColor(this.rangeDays === 30 ? '#FFFFFF' : $r('app.color.text_secondary'))
-            .backgroundColor(this.rangeDays === 30 ? $r('app.color.accent_focus_fill') : Color.Transparent)
             .borderRadius(16)
             .padding({ left: 11, right: 11 })
-            .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+            .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
             .onClick(() => {
               this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -212,9 +214,7 @@ export struct WeeklyBarChart {
               Column() {
                 Blank()
                 Column()
-                  .width(22)
                   .height(this.getBarHeight(item.totalMinutes))
-                  .borderRadius({ topLeft: 9, topRight: 9, bottomLeft: 4, bottomRight: 4 })
                   .linearGradient({
                     angle: 180,
                     colors: this.getEffectiveIndex() === index
@@ -224,6 +224,8 @@ export struct WeeklyBarChart {
                         : [['#1A8E95A3', 0.0], ['#1A8E95A3', 1.0]])
                   })
                   .animation({ duration: 220, curve: Curve.FastOutSlowIn })
+                  .width(22)
+                  .borderRadius({ topLeft: 9, topRight: 9, bottomLeft: 4, bottomRight: 4 })
               }
               .height(116)
               .justifyContent(FlexAlign.End)
@@ -239,7 +241,7 @@ export struct WeeklyBarChart {
             .onClick(() => {
               this.selectedIndex = index;
             })
-          }, (item: DailyStat, index: number) => `w7_${item.dateKey}_${item.totalMinutes}_${this.getEffectiveIndex() === index}`)
+          }, (item: DailyStat) => `w7_${item.dateKey}_${item.totalMinutes}`)
         }
         .width('100%')
         .padding({ top: 4 })
@@ -282,11 +284,12 @@ export struct WeeklyBarChart {
               }
               .width(30)
               .alignItems(HorizontalAlign.Center)
+              .responseRegion({ x: -5, y: 0, width: 40, height: '100%' })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
               .onClick(() => {
                 this.selectedIndex = index;
               })
-            }, (item: DailyStat, index: number) => `m30_${item.dateKey}_${item.totalMinutes}_${this.getEffectiveIndex() === index}`)
+            }, (item: DailyStat) => `m30_${item.dateKey}_${item.totalMinutes}`)
           }
           .padding({ top: 4, left: 2, right: 4 })
         }

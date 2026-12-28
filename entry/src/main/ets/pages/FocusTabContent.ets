@@ -15,7 +15,7 @@ import { computeSubtaskProgress, DailyGoalProgress } from '../model/PomodoroAnal
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { TimerRingCanvas } from '../components/TimerRingCanvas';
 import { SoundMixerSheet } from '../components/SoundMixerSheet';
-import { TaskPickerSheetBuilder } from '../components/TaskPickerSheet';
+import { TaskPickerSheet } from '../components/TaskPickerSheet';
 import { DndControlSheet } from '../components/DndControlSheet';
 import { BreathingGuideCard } from '../components/BreathingGuideCard';
 import { QuickCaptureSheet } from '../components/QuickCaptureSheet';
@@ -178,7 +178,7 @@ export struct FocusTabContent {
         },
         secondaryButton: {
           value: '确认重置',
-          fontColor: '#E03E3E',
+          fontColor: $r('app.color.danger'),
           action: () => {
             this.controller.resetTimer();
           }
@@ -205,7 +205,7 @@ export struct FocusTabContent {
       },
       secondaryButton: {
         value: '提前结算',
-        fontColor: '#0F7460',
+        fontColor: $r('app.color.accent_break'),
         action: () => {
           this.controller.finishFocusEarly();
         }
@@ -244,14 +244,15 @@ export struct FocusTabContent {
   @Builder
   phaseTabButton(item: TimerPhase) {
     Button(getPhaseTabLabel(item))
+      .fontColor(this.phase === item ? '#FFFFFF' : $r('app.color.text_secondary'))
+      .backgroundColor(this.phase === item ? getPhaseFillHex(item) : Color.Transparent)
+      .animation({ duration: 200, curve: Curve.FastOutSlowIn })
       .layoutWeight(1)
       .height(38)
       .fontSize(14)
       .fontWeight(this.phase === item ? FontWeight.Medium : FontWeight.Regular)
-      .fontColor(this.phase === item ? '#FFFFFF' : $r('app.color.text_secondary'))
-      .backgroundColor(this.phase === item ? getPhaseFillHex(item) : Color.Transparent)
       .borderRadius(19)
-      .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+      .responseRegion({ x: 0, y: -2, width: '100%', height: 42 })
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
       .onClick(() => {
         this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -288,11 +289,6 @@ export struct FocusTabContent {
       }
       .alignItems(HorizontalAlign.Center)
     }
-    .layoutWeight(1)
-    .height(42)
-    .fontColor(this.cachedFocusMinutes === scene.minutes
-      ? $r('app.color.accent_focus')
-      : $r('app.color.text_primary'))
     .backgroundColor(this.cachedFocusMinutes === scene.minutes
       ? $r('app.color.accent_focus_soft')
       : $r('app.color.surface_pill'))
@@ -300,9 +296,14 @@ export struct FocusTabContent {
       width: this.cachedFocusMinutes === scene.minutes ? 1.0 : 0.0,
       color: $r('app.color.accent_focus')
     })
+    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+    .layoutWeight(1)
+    .height(42)
+    .fontColor(this.cachedFocusMinutes === scene.minutes
+      ? $r('app.color.accent_focus')
+      : $r('app.color.text_primary'))
     .borderRadius(16)
     .padding({ left: 4, right: 4 })
-    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
     .onClick(() => {
       this.controller.applyQuickFocusMinutes(scene.minutes);
@@ -310,13 +311,13 @@ export struct FocusTabContent {
   }
 
   @Builder
-  cycleDot(filled: boolean) {
+  cycleDot(threshold: number) {
     Column()
-      .width(filled ? 14 : 6)
+      .width(this.cachedTodayCycleCount >= threshold ? 14 : 6)
+      .backgroundColor(this.cachedTodayCycleCount >= threshold ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
+      .animation({ duration: 220, curve: Curve.FastOutSlowIn })
       .height(6)
       .borderRadius(3)
-      .backgroundColor(filled ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
-      .animation({ duration: 220, curve: Curve.FastOutSlowIn })
   }
 
   private getPhaseShadowColor(): string {
@@ -344,10 +345,7 @@ export struct FocusTabContent {
 
   @Builder
   taskPickerBuilder() {
-    TaskPickerSheetBuilder({
-      activeTaskId: this.activeTaskId,
-      dataVersion: this.dataVersion,
-      bottomSafeVp: this.bottomSafeVp,
+    TaskPickerSheet({
       onClose: () => {
         this.showTaskPicker = false;
       }
@@ -416,14 +414,14 @@ export struct FocusTabContent {
                     .height(19)
                     .fillColor(this.dndEnabled ? $r('app.color.accent_dnd') : $r('app.color.text_primary'))
                 }
-                .width(40)
-                .height(40)
                 .backgroundColor(this.dndActive ? $r('app.color.accent_dnd_soft') : $r('app.color.surface_card_solid'))
                 .border({
                   width: this.dndActive ? 1.0 : 0.5,
                   color: this.dndActive ? $r('app.color.accent_dnd') : $r('app.color.border_hairline')
                 })
                 .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                .width(40)
+                .height(40)
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
                 .accessibilityText('专注免打扰设置')
                 .onClick(() => {
@@ -433,6 +431,7 @@ export struct FocusTabContent {
                   detents: [SheetSize.MEDIUM, SheetSize.LARGE],
                   backgroundColor: $r('app.color.page_bg'),
                   blurStyle: BlurStyle.Thick,
+                  scrollSizeMode: ScrollSizeMode.CONTINUOUS,
                   showClose: false
                 })
 
@@ -441,7 +440,7 @@ export struct FocusTabContent {
                     .width(8)
                     .height(8)
                     .borderRadius(4)
-                    .backgroundColor('#6366F1')
+                    .backgroundColor($r('app.color.accent_dnd'))
                     .margin({ top: 3, right: 3 })
                     .hitTestBehavior(HitTestMode.None)
                 }
@@ -470,6 +469,7 @@ export struct FocusTabContent {
                   detents: [SheetSize.MEDIUM, SheetSize.LARGE],
                   backgroundColor: $r('app.color.page_bg'),
                   blurStyle: BlurStyle.Thick,
+                  scrollSizeMode: ScrollSizeMode.CONTINUOUS,
                   showClose: false
                 })
 
@@ -536,13 +536,14 @@ export struct FocusTabContent {
               .color(this.cachedGoalProgress.isAchieved ? $r('app.color.accent_break') : getPhaseAccentHex(this.getCurrentPhase()))
               .backgroundColor($r('app.color.ring_track'))
           }
+          .opacity(this.isRunning ? 0.86 : 1.0)
+          .animation({ duration: 240, curve: Curve.FastOutSlowIn })
           .width('100%')
+          .constraintSize({ minHeight: 44 })
           .padding({ left: 14, right: 14, top: 10, bottom: 10 })
           .borderRadius(16)
           .backgroundColor($r('app.color.surface_card_solid'))
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .opacity(this.isRunning ? 0.86 : 1.0)
-          .animation({ duration: 240, curve: Curve.FastOutSlowIn })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
           .onClick(() => {
             AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, 2);
@@ -554,13 +555,13 @@ export struct FocusTabContent {
             this.phaseTabButton(TimerPhase.BREAK)
             this.phaseTabButton(TimerPhase.COUNT_UP)
           }
+          .opacity(this.isRunning ? 0.88 : 1.0)
+          .animation({ duration: 240, curve: Curve.FastOutSlowIn })
           .width('100%')
           .padding(4)
           .borderRadius(23)
           .backgroundColor($r('app.color.surface_card_solid'))
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .opacity(this.isRunning ? 0.88 : 1.0)
-          .animation({ duration: 240, curve: Curve.FastOutSlowIn })
 
           // Bound task selector card + optional inline subtask checklist (sibling click targets, zero bubbling)
           Column({ space: 0 }) {
@@ -586,6 +587,7 @@ export struct FocusTabContent {
                   .fillColor($r('app.color.text_tertiary'))
               }
               .layoutWeight(1)
+              .constraintSize({ minHeight: 42 })
               .padding({
                 left: 16,
                 right: this.cachedSubtaskProgress.total > 0 ? 6 : 14,
@@ -616,14 +618,15 @@ export struct FocusTabContent {
                         : $r('app.color.accent_focus'))
                   }
                 }
-                .height(30)
-                .padding({ left: 10, right: 10 })
-                .margin({ right: 10 })
-                .borderRadius(15)
                 .backgroundColor(this.cachedSubtaskProgress.allDone
                   ? $r('app.color.accent_break_soft')
                   : $r('app.color.accent_focus_soft'))
                 .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                .height(30)
+                .padding({ left: 10, right: 10 })
+                .margin({ right: 10 })
+                .borderRadius(15)
+                .responseRegion({ x: -2, y: -5, width: '100%', height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
                 .accessibilityText(this.subtasksExpanded ? '收起子任务清单' : '展开子任务清单')
                 .onClick(() => {
@@ -648,15 +651,15 @@ export struct FocusTabContent {
                     Row({ space: 10 }) {
                       Stack({ alignContent: Alignment.Center }) {
                         Column()
-                          .width(18)
-                          .height(18)
-                          .borderRadius(9)
                           .backgroundColor(sub.done ? $r('app.color.accent_break_fill') : Color.Transparent)
                           .border({
                             width: 1.5,
                             color: sub.done ? $r('app.color.accent_break_fill') : $r('app.color.text_tertiary')
                           })
                           .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                          .width(18)
+                          .height(18)
+                          .borderRadius(9)
                         if (sub.done) {
                           Image($r('app.media.ic_check'))
                             .width(10)
@@ -674,6 +677,7 @@ export struct FocusTabContent {
                         .layoutWeight(1)
                     }
                     .width('100%')
+                    .constraintSize({ minHeight: 40 })
                     .padding({ left: 16, right: 16, top: 8, bottom: 8 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
                     .accessibilityGroup(true)
@@ -683,7 +687,7 @@ export struct FocusTabContent {
                         this.controller.toggleTaskSubtask(this.activeTaskId, sub.id);
                       }
                     })
-                  }, (sub: TaskSubtask) => `${this.activeTaskId}_${sub.id}_${sub.done}_${this.dataVersion}`)
+                  }, (sub: TaskSubtask) => `${sub.id}_${sub.done}_${sub.title}`)
                 }
                 .width('100%')
                 .padding({ top: 4, bottom: 8 })
@@ -702,6 +706,7 @@ export struct FocusTabContent {
             detents: [SheetSize.MEDIUM, SheetSize.LARGE],
             backgroundColor: $r('app.color.page_bg'),
             blurStyle: BlurStyle.Thick,
+            scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             showClose: false
           })
 
@@ -710,10 +715,10 @@ export struct FocusTabContent {
             // Top micro-row: 4-pomodoro cycle dots + tappable mindful quote
             Row({ space: 8 }) {
               Row({ space: 4 }) {
-                this.cycleDot(this.cachedTodayCycleCount >= 1)
-                this.cycleDot(this.cachedTodayCycleCount >= 2)
-                this.cycleDot(this.cachedTodayCycleCount >= 3)
-                this.cycleDot(this.cachedTodayCycleCount >= 4)
+                this.cycleDot(1)
+                this.cycleDot(2)
+                this.cycleDot(3)
+                this.cycleDot(4)
               }
               .accessibilityGroup(true)
               .accessibilityText(`本周期已完成 ${this.cachedTodayCycleCount} 轮，共 4 轮`)
@@ -725,6 +730,7 @@ export struct FocusTabContent {
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .textAlign(TextAlign.End)
                 .layoutWeight(1)
+                .responseRegion({ x: 0, y: -12, width: '100%', height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
                 .onClick(() => {
                   this.quoteIndex = (this.quoteIndex + 1) % MINDFUL_QUOTES.length;
@@ -764,6 +770,7 @@ export struct FocusTabContent {
                     .backgroundColor($r('app.color.accent_focus_soft'))
                     .borderRadius(16)
                     .padding({ left: 14, right: 14 })
+                    .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.showQuickCapture = true;
@@ -784,6 +791,7 @@ export struct FocusTabContent {
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
                     .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
@@ -802,6 +810,7 @@ export struct FocusTabContent {
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
                     .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.handleEarlyFinishRequest();
@@ -810,15 +819,16 @@ export struct FocusTabContent {
 
                 if (this.getCurrentPhase() !== TimerPhase.BREAK || this.thoughtCount > 0) {
                   Button(this.thoughtCount > 0 ? `闪念 · ${this.thoughtCount}` : '记闪念')
+                    .fontColor(this.thoughtCount > 0 ? $r('app.color.accent_focus') : $r('app.color.text_secondary'))
+                    .backgroundColor(this.thoughtCount > 0 ? $r('app.color.accent_focus_soft') : $r('app.color.surface_pill'))
+                    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
                     .height(34)
                     .fontSize(12)
                     .fontWeight(FontWeight.Medium)
-                    .fontColor(this.thoughtCount > 0 ? $r('app.color.accent_focus') : $r('app.color.text_secondary'))
-                    .backgroundColor(this.thoughtCount > 0 ? $r('app.color.accent_focus_soft') : $r('app.color.surface_pill'))
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
                     .margin({ left: 4, right: 4, top: 2, bottom: 2 })
-                    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .accessibilityText('打开闪念暂存箱')
                     .onClick(() => {
@@ -843,6 +853,7 @@ export struct FocusTabContent {
                   .borderRadius(17)
                   .backgroundColor($r('app.color.accent_dnd_soft'))
                   .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                  .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     this.showDndSheet = true;
@@ -867,6 +878,7 @@ export struct FocusTabContent {
                   .borderRadius(17)
                   .backgroundColor($r('app.color.surface_pill'))
                   .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                  .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     this.showSoundSheet = true;
@@ -882,6 +894,7 @@ export struct FocusTabContent {
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
                     .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.controller.extendCurrentTimer(5);
@@ -895,6 +908,7 @@ export struct FocusTabContent {
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
                     .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.getUIContext().getRouter().pushUrl({
@@ -907,21 +921,22 @@ export struct FocusTabContent {
               .width('100%')
             }
           }
-          .width('100%')
-          .padding({ top: 14, bottom: 14, left: 16, right: 16 })
-          .borderRadius(28)
-          .backgroundColor($r('app.color.surface_card'))
-          .backgroundBlurStyle(BlurStyle.Thin)
           .border({
             width: this.isRunning ? 1.0 : 0.5,
             color: this.isRunning ? getPhaseAccentHex(this.getCurrentPhase()) : $r('app.color.border_hairline')
           })
           .animation({ duration: 220, curve: Curve.FastOutSlowIn })
+          .width('100%')
+          .padding({ top: 14, bottom: 14, left: 16, right: 16 })
+          .borderRadius(28)
+          .backgroundColor($r('app.color.surface_card'))
+          .backgroundBlurStyle(BlurStyle.Thin)
           .alignItems(HorizontalAlign.Center)
           .bindSheet($$this.showQuickCapture, this.quickCaptureBuilder(), {
             detents: [SheetSize.MEDIUM, SheetSize.LARGE],
             backgroundColor: $r('app.color.page_bg'),
             blurStyle: BlurStyle.Thick,
+            scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             showClose: false
           })
 
@@ -974,10 +989,6 @@ export struct FocusTabContent {
                   .fontColor('#FFFFFF')
               }
             }
-            .height(60)
-            .layoutWeight(1)
-            .borderRadius(30)
-            .fontColor('#FFFFFF')
             .backgroundColor(getPhaseFillHex(this.getCurrentPhase()))
             .linearGradient({
               angle: 135,
@@ -993,6 +1004,10 @@ export struct FocusTabContent {
               offsetY: 8
             })
             .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+            .height(60)
+            .layoutWeight(1)
+            .borderRadius(30)
+            .fontColor('#FFFFFF')
             .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
             .onClick(() => {
               this.controller.toggleStartPause();
@@ -1006,15 +1021,15 @@ export struct FocusTabContent {
                   .height(22)
                   .fillColor(this.elapsedSeconds >= 60 ? '#FFFFFF' : $r('app.color.text_tertiary'))
               }
-              .width(54)
-              .height(54)
-              .fontColor('#FFFFFF')
               .backgroundColor(this.elapsedSeconds >= 60 ? $r('app.color.accent_break_fill') : $r('app.color.surface_card_solid'))
               .border({
                 width: 0.5,
                 color: this.elapsedSeconds >= 60 ? $r('app.color.accent_break_fill') : $r('app.color.border_hairline')
               })
               .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+              .width(54)
+              .height(54)
+              .fontColor('#FFFFFF')
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
               .accessibilityText('结束并保存正计时')
               .onClick(() => {

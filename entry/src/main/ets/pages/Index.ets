@@ -8,7 +8,9 @@ import { FocusReflectionSheet } from '../components/FocusReflectionSheet';
 @Entry
 @Component
 struct Index {
-  @StorageLink(StoreKeys.REQUESTED_TAB) @Watch('onCurrentIndexChange') currentIndex: number = 0;
+  @StorageLink(StoreKeys.REQUESTED_TAB) @Watch('onRequestedTabChange') requestedTab: number = 0;
+  @State activeTabIndex: number = 0;
+  @State tabsBoundIndex: number = 0;
   @State showReflectionSheet: boolean = false;
   @StorageProp(StoreKeys.BANNER_MSG) bannerMessage: string = '';
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
@@ -37,30 +39,51 @@ struct Index {
     } catch (err) {
       this.controller.initFallbackForPreview();
     }
-    if (this.currentIndex < 0 || this.currentIndex > 3) {
-      this.currentIndex = 0;
+    const safeInitial = Math.max(0, Math.min(3, this.requestedTab));
+    if (safeInitial !== this.requestedTab) {
+      this.requestedTab = safeInitial;
     }
+    this.activeTabIndex = safeInitial;
+    this.tabsBoundIndex = safeInitial;
     this.showReflectionSheet = this.pendingReflectionId.length > 0;
   }
 
-  private onCurrentIndexChange(): void {
-    const safeIndex = Math.max(0, Math.min(3, this.currentIndex));
-    if (safeIndex !== this.currentIndex) {
-      this.currentIndex = safeIndex;
+  onBackPress(): boolean {
+    if (this.activeTabIndex !== 0) {
+      this.switchTab(0);
+      return true;
+    }
+    return false;
+  }
+
+  private onRequestedTabChange(): void {
+    const safeIndex = Math.max(0, Math.min(3, this.requestedTab));
+    if (safeIndex !== this.requestedTab) {
+      this.requestedTab = safeIndex;
       return;
     }
-    try {
-      this.tabsController.changeIndex(safeIndex);
-    } catch (err) {
-      // Ignore before Tabs mounts in previewer
+    if (safeIndex !== this.activeTabIndex || safeIndex !== this.tabsBoundIndex) {
+      this.activeTabIndex = safeIndex;
+      try {
+        this.tabsController.changeIndex(safeIndex);
+      } catch (err) {
+        this.tabsBoundIndex = safeIndex;
+      }
     }
   }
 
   private switchTab(targetIndex: number): void {
-    if (this.currentIndex === targetIndex) {
+    const safeIndex = Math.max(0, Math.min(3, targetIndex));
+    if (safeIndex === this.activeTabIndex && safeIndex === this.tabsBoundIndex) {
       return;
     }
-    this.currentIndex = targetIndex;
+    // Per Huawei Tabs manual: use tabsController.changeIndex() rather than mutating Tabs index directly so 240ms animation runs
+    this.activeTabIndex = safeIndex;
+    try {
+      this.tabsController.changeIndex(safeIndex);
+    } catch (err) {
+      this.tabsBoundIndex = safeIndex;
+    }
   }
 
   private onPendingReflectionChange(): void {
@@ -85,35 +108,35 @@ struct Index {
   navTabItem(index: number, label: string, icon: Resource) {
     Column({ space: 3 }) {
       Image(icon)
-        .width(22)
-        .height(22)
-        .fillColor(this.currentIndex === index
+        .fillColor(this.activeTabIndex === index
           ? $r('app.color.accent_focus')
           : $r('app.color.text_tertiary'))
         .scale({
-          x: this.currentIndex === index ? 1.06 : 1.0,
-          y: this.currentIndex === index ? 1.06 : 1.0
+          x: this.activeTabIndex === index ? 1.06 : 1.0,
+          y: this.activeTabIndex === index ? 1.06 : 1.0
         })
         .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+        .width(22)
+        .height(22)
 
       Text(label)
         .fontSize(11)
-        .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Regular)
-        .fontColor(this.currentIndex === index
+        .fontWeight(this.activeTabIndex === index ? FontWeight.Medium : FontWeight.Regular)
+        .fontColor(this.activeTabIndex === index
           ? $r('app.color.accent_focus')
           : $r('app.color.text_tertiary'))
     }
+    .backgroundColor(this.activeTabIndex === index
+      ? $r('app.color.accent_focus_soft')
+      : Color.Transparent)
+    .animation({ duration: 200, curve: Curve.FastOutSlowIn })
     .layoutWeight(1)
     .height(52)
     .justifyContent(FlexAlign.Center)
     .borderRadius(22)
-    .backgroundColor(this.currentIndex === index
-      ? $r('app.color.accent_focus_soft')
-      : Color.Transparent)
-    .animation({ duration: 200, curve: Curve.FastOutSlowIn })
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
     .accessibilityGroup(true)
-    .accessibilityText(`${label}标签页${this.currentIndex === index ? '，当前选中' : ''}`)
+    .accessibilityText(`${label}标签页${this.activeTabIndex === index ? '，当前选中' : ''}`)
     .onClick(() => {
       this.switchTab(index);
     })
@@ -122,7 +145,7 @@ struct Index {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       // Hardware-accelerated Tabs preserve scroll positions, Canvas, and cached stats across switches
-      Tabs({ barPosition: BarPosition.End, index: this.currentIndex, controller: this.tabsController }) {
+      Tabs({ barPosition: BarPosition.End, index: this.tabsBoundIndex, controller: this.tabsController }) {
         TabContent() {
           FocusTabContent()
         }
@@ -143,10 +166,18 @@ struct Index {
       .barHeight(0)
       .scrollable(false)
       .animationDuration(240)
+      .animationMode(AnimationMode.CONTENT_FIRST)
       .fadingEdge(false)
+      .onAnimationStart((_index: number, targetIndex: number) => {
+        if (this.activeTabIndex !== targetIndex) {
+          this.activeTabIndex = targetIndex;
+        }
+      })
       .onChange((index: number) => {
-        if (this.currentIndex !== index) {
-          this.currentIndex = index;
+        this.activeTabIndex = index;
+        this.tabsBoundIndex = index;
+        if (this.requestedTab !== index) {
+          this.requestedTab = index;
         }
       })
       .width('100%')
@@ -168,7 +199,7 @@ struct Index {
             .layoutWeight(1)
         }
         .width('90%')
-        .constraintSize({ maxWidth: 440 })
+        .constraintSize({ maxWidth: 440, minHeight: 42 })
         .padding({ left: 16, right: 16, top: 10, bottom: 10 })
         .margin({ bottom: 78 + Math.max(14, this.bottomSafeVp + 4) })
         .borderRadius(18)
@@ -220,6 +251,7 @@ struct Index {
       detents: [SheetSize.MEDIUM, SheetSize.LARGE],
       backgroundColor: $r('app.color.page_bg'),
       blurStyle: BlurStyle.Thick,
+      scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       showClose: false,
       onDisappear: () => {
         if (this.pendingReflectionId.length > 0) {

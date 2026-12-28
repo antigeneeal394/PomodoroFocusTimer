@@ -103,7 +103,7 @@ export struct CategoryManagerSheet {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#E03E3E',
+        fontColor: $r('app.color.danger'),
         action: () => {
           if (this.editingId === cat.id) {
             this.resetEditor();
@@ -144,6 +144,7 @@ export struct CategoryManagerSheet {
           .backgroundColor($r('app.color.accent_focus_soft'))
           .borderRadius(17)
           .padding({ left: 16, right: 16 })
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
@@ -173,6 +174,7 @@ export struct CategoryManagerSheet {
                   .backgroundColor($r('app.color.surface_pill'))
                   .borderRadius(16)
                   .padding({ left: 12, right: 12 })
+                  .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     this.resetEditor();
@@ -209,9 +211,6 @@ export struct CategoryManagerSheet {
                 ForEach(CATEGORY_COLOR_PALETTE, (hex: string) => {
                   Stack({ alignContent: Alignment.Center }) {
                     Column()
-                      .width(32)
-                      .height(32)
-                      .borderRadius(16)
                       .backgroundColor(hex)
                       .border({
                         width: this.selectedColor === hex ? 2.5 : 0.0,
@@ -222,6 +221,9 @@ export struct CategoryManagerSheet {
                         y: this.selectedColor === hex ? 1.08 : 1.0
                       })
                       .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                      .width(32)
+                      .height(32)
+                      .borderRadius(16)
 
                     if (this.selectedColor === hex) {
                       Image($r('app.media.ic_check'))
@@ -230,8 +232,8 @@ export struct CategoryManagerSheet {
                         .fillColor('#FFFFFF')
                     }
                   }
-                  .width(38)
-                  .height(38)
+                  .width(40)
+                  .height(40)
                   .margin({ right: 6, bottom: 4 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
                   .accessibilityText(`选择分类颜色 ${hex}`)
@@ -245,15 +247,15 @@ export struct CategoryManagerSheet {
             .width('100%')
 
             Button(this.editingId.length > 0 ? '保存分类修改' : '添加新分类')
+              .fontColor(this.nameInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+              .backgroundColor(this.nameInput.trim().length > 0 ? this.selectedColor : $r('app.color.surface_pill'))
+              .animation({ duration: 180, curve: Curve.FastOutSlowIn })
               .width('100%')
               .height(42)
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
-              .fontColor(this.nameInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
-              .backgroundColor(this.nameInput.trim().length > 0 ? this.selectedColor : $r('app.color.surface_pill'))
               .borderRadius(21)
               .enabled(this.nameInput.trim().length > 0)
-              .animation({ duration: 180, curve: Curve.FastOutSlowIn })
               .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
               .onClick(() => {
                 this.handleSubmit();
@@ -301,6 +303,7 @@ export struct CategoryManagerSheet {
                 .fontColor($r('app.color.text_secondary'))
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(17)
+                .responseRegion({ x: -3, y: -3, width: 40, height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
                 .accessibilityText('清空分类搜索')
                 .onClick(() => {
@@ -353,6 +356,7 @@ export struct CategoryManagerSheet {
                     .backgroundColor(cat.softBg)
                     .borderRadius(17)
                     .padding({ left: 12, right: 12 })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.startEdit(cat);
@@ -366,21 +370,22 @@ export struct CategoryManagerSheet {
                     .backgroundColor(this.allCategories().length > 1 ? $r('app.color.danger_soft') : $r('app.color.surface_pill'))
                     .borderRadius(17)
                     .padding({ left: 12, right: 12 })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.confirmDelete(cat);
                     })
                 }
-                .width('100%')
-                .padding({ left: 14, right: 12, top: 12, bottom: 12 })
-                .borderRadius(18)
-                .backgroundColor($r('app.color.surface_card_solid'))
                 .border({
                   width: this.editingId === cat.id ? 1.5 : 0.5,
                   color: this.editingId === cat.id ? cat.color : $r('app.color.border_hairline')
                 })
                 .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-              }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}_${this.dataVersion}`)
+                .width('100%')
+                .padding({ left: 14, right: 12, top: 12, bottom: 12 })
+                .borderRadius(18)
+                .backgroundColor($r('app.color.surface_card_solid'))
+              }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}`)
             }
           }
           .width('100%')

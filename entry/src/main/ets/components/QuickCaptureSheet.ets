@@ -57,6 +57,7 @@ export struct QuickCaptureSheet {
             .backgroundColor($r('app.color.danger_soft'))
             .borderRadius(17)
             .padding({ left: 12, right: 12 })
+            .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
               this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -73,6 +74,7 @@ export struct QuickCaptureSheet {
           .backgroundColor($r('app.color.accent_focus_soft'))
           .borderRadius(17)
           .padding({ left: 14, right: 14 })
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
@@ -104,16 +106,17 @@ export struct QuickCaptureSheet {
             })
 
           Button('暂存')
-            .height(34)
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
             .fontColor(this.thoughtInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
             .backgroundColor(this.thoughtInput.trim().length > 0
               ? $r('app.color.accent_focus_fill')
               : $r('app.color.surface_pill'))
+            .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+            .height(34)
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
             .borderRadius(17)
             .padding({ left: 14, right: 14 })
-            .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+            .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .enabled(this.thoughtInput.trim().length > 0)
             .onClick(() => {
@@ -189,6 +192,7 @@ export struct QuickCaptureSheet {
                     .backgroundColor($r('app.color.surface_pill'))
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -204,6 +208,7 @@ export struct QuickCaptureSheet {
                     .backgroundColor($r('app.color.accent_break_soft'))
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -218,7 +223,7 @@ export struct QuickCaptureSheet {
               .borderRadius(18)
               .backgroundColor($r('app.color.surface_card_solid'))
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
-            }, (item: FocusThoughtItem) => `${item.id}_${this.dataVersion}`)
+            }, (item: FocusThoughtItem) => item.id)
           }
         }
         .width('100%')

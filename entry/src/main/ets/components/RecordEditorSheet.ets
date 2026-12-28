@@ -81,7 +81,7 @@ export struct RecordEditorSheet {
       },
       secondaryButton: {
         value: '确认删除',
-        fontColor: '#E03E3E',
+        fontColor: $r('app.color.danger'),
         action: () => {
           this.controller.deleteFocusRecord(targetId);
           if (this.onClose) {
@@ -95,17 +95,18 @@ export struct RecordEditorSheet {
   @Builder
   durationPresetButton(mins: number) {
     Button(`${mins}m`)
-      .layoutWeight(1)
-      .height(34)
-      .fontSize(12)
-      .fontWeight(this.durationMinutes === mins ? FontWeight.Medium : FontWeight.Regular)
       .fontColor(this.durationMinutes === mins ? '#FFFFFF' : $r('app.color.text_secondary'))
       .backgroundColor(this.durationMinutes === mins
         ? $r('app.color.accent_focus_fill')
         : $r('app.color.surface_pill'))
+      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+      .layoutWeight(1)
+      .height(34)
+      .fontSize(12)
+      .fontWeight(this.durationMinutes === mins ? FontWeight.Medium : FontWeight.Regular)
       .borderRadius(17)
       .padding({ left: 4, right: 4 })
-      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+      .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
       .onClick(() => {
         this.durationMinutes = mins;
@@ -115,10 +116,6 @@ export struct RecordEditorSheet {
   @Builder
   moodOptionButton(mood: MoodMeta) {
     Button(mood.label)
-      .layoutWeight(1)
-      .height(38)
-      .fontSize(13)
-      .fontWeight(this.selectedMood === mood.id ? FontWeight.Medium : FontWeight.Regular)
       .fontColor(this.selectedMood === mood.id ? '#FFFFFF' : $r('app.color.text_primary'))
       .backgroundColor(this.selectedMood === mood.id
         ? this.getMoodFillColor(mood.id)
@@ -129,8 +126,13 @@ export struct RecordEditorSheet {
           ? this.getMoodFillColor(mood.id)
           : $r('app.color.border_hairline')
       })
-      .borderRadius(19)
       .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+      .layoutWeight(1)
+      .height(38)
+      .fontSize(13)
+      .fontWeight(this.selectedMood === mood.id ? FontWeight.Medium : FontWeight.Regular)
+      .borderRadius(19)
+      .responseRegion({ x: 0, y: -1, width: '100%', height: 40 })
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
       .onClick(() => {
         this.selectedMood = mood.id;
@@ -164,6 +166,7 @@ export struct RecordEditorSheet {
           .backgroundColor($r('app.color.surface_pill'))
           .borderRadius(17)
           .padding({ left: 14, right: 14 })
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
@@ -211,6 +214,7 @@ export struct RecordEditorSheet {
                 .borderRadius(18)
                 .enabled(this.durationMinutes > 1)
                 .opacity(this.durationMinutes > 1 ? 1.0 : 0.45)
+                .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.durationMinutes = Math.max(1, this.durationMinutes - 5);
@@ -225,6 +229,7 @@ export struct RecordEditorSheet {
                 .borderRadius(18)
                 .enabled(this.durationMinutes < 180)
                 .opacity(this.durationMinutes < 180 ? 1.0 : 0.45)
+                .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.durationMinutes = Math.min(180, this.durationMinutes + 5);
@@ -249,21 +254,23 @@ export struct RecordEditorSheet {
             Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
               ForEach(this.getCategories(), (cat: CategoryMeta) => {
                 Button(cat.label)
-                  .height(34)
-                  .fontSize(12)
-                  .fontWeight(this.selectedCategory === cat.id ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.selectedCategory === cat.id ? '#FFFFFF' : $r('app.color.text_primary'))
                   .backgroundColor(this.selectedCategory === cat.id
                     ? $r('app.color.accent_focus_fill')
                     : $r('app.color.surface_pill'))
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .height(34)
+                  .fontSize(12)
+                  .fontWeight(this.selectedCategory === cat.id ? FontWeight.Medium : FontWeight.Regular)
                   .borderRadius(17)
                   .padding({ left: 13, right: 13 })
                   .margin({ right: 8, bottom: 8 })
+                  .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     this.selectedCategory = cat.id;
                   })
-              }, (cat: CategoryMeta) => `rc_${cat.id}_${this.selectedCategory === cat.id}`)
+              }, (cat: CategoryMeta) => `${cat.id}_${cat.label}`)
             }
             .width('100%')
           }
@@ -285,6 +292,7 @@ export struct RecordEditorSheet {
                   .backgroundColor($r('app.color.surface_pill'))
                   .borderRadius(15)
                   .padding({ left: 10, right: 10 })
+                  .responseRegion({ x: 0, y: -5, width: '100%', height: 40 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
                   .onClick(() => {
                     this.selectedMood = FocusMoodTag.NONE;

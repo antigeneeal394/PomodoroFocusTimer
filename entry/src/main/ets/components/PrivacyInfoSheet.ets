@@ -75,6 +75,7 @@ export function PrivacyInfoSheetBuilder(params: PrivacyInfoSheetParams) {
         .backgroundColor($r('app.color.accent_focus_soft'))
         .borderRadius(17)
         .padding({ left: 16, right: 16 })
+        .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
         .onClick(() => {
           params.onClose();

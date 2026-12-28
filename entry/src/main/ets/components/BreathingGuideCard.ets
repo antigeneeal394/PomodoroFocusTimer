@@ -135,6 +135,7 @@ export struct BreathingGuideCard {
         .backgroundColor($r('app.color.surface_pill'))
         .borderRadius(16)
         .padding({ left: 11, right: 11 })
+        .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
         .onClick(() => {
           if (this.onClose) {

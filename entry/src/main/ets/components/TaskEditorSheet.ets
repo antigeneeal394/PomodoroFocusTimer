@@ -164,6 +164,8 @@ export struct TaskEditorSheet {
           .backgroundColor($r('app.color.surface_pill'))
           .borderRadius(17)
           .padding({ left: 14, right: 14 })
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
               this.onClose();
@@ -258,8 +260,8 @@ export struct TaskEditorSheet {
                           .fillColor('#FFFFFF')
                       }
                     }
-                    .width(34)
-                    .height(34)
+                    .width(40)
+                    .height(40)
                     .accessibilityGroup(true)
                     .accessibilityText(sub.done ? `取消完成步骤 ${sub.title}` : `完成步骤 ${sub.title}`)
                     .onClick(() => {
@@ -285,6 +287,7 @@ export struct TaskEditorSheet {
                       .fontColor($r('app.color.text_secondary'))
                       .backgroundColor($r('app.color.surface_pill'))
                       .borderRadius(15)
+                      .responseRegion({ x: -5, y: -5, width: 40, height: 40 })
                       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
                       .accessibilityText(`移除步骤 ${sub.title}`)
                       .onClick(() => {
@@ -294,7 +297,7 @@ export struct TaskEditorSheet {
                       })
                   }
                   .width('100%')
-                  .padding({ left: 6, right: 8, top: 4, bottom: 4 })
+                  .padding({ left: 4, right: 8, top: 2, bottom: 2 })
                   .borderRadius(12)
                   .backgroundColor($r('app.color.surface_card_solid'))
                   .border({ width: 0.5, color: $r('app.color.border_hairline') })
@@ -325,16 +328,16 @@ export struct TaskEditorSheet {
                   })
 
                 Button('添加')
-                  .height(40)
-                  .fontSize(13)
-                  .fontWeight(FontWeight.Medium)
                   .fontColor(this.newSubtaskInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
                   .backgroundColor(this.newSubtaskInput.trim().length > 0
                     ? $r('app.color.accent_countup_fill')
                     : $r('app.color.surface_pill'))
+                  .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+                  .height(40)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
                   .borderRadius(12)
                   .padding({ left: 14, right: 14 })
-                  .animation({ duration: 160, curve: Curve.FastOutSlowIn })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .enabled(this.newSubtaskInput.trim().length > 0)
                   .onClick(() => {
@@ -365,6 +368,7 @@ export struct TaskEditorSheet {
                 .backgroundColor($r('app.color.accent_countup_soft'))
                 .borderRadius(16)
                 .padding({ left: 12, right: 12 })
+                .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -391,19 +395,22 @@ export struct TaskEditorSheet {
                       .maxLines(1)
                   }
                 }
-                .height(34)
                 .backgroundColor(this.selectedCategory === cat.id ? cat.color : $r('app.color.surface_pill'))
                 .border({
                   width: 0.5,
                   color: this.selectedCategory === cat.id ? cat.color : $r('app.color.border_hairline')
                 })
+                .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                .height(34)
                 .borderRadius(17)
                 .padding({ left: 12, right: 14 })
                 .margin({ right: 8, bottom: 8 })
+                .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.selectedCategory = cat.id;
                 })
-              }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}_${this.selectedCategory === cat.id}`)
+              }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}`)
             }
             .width('100%')
 
@@ -434,6 +441,7 @@ export struct TaskEditorSheet {
                     .borderRadius(12)
                     .padding({ left: 14, right: 14 })
                     .enabled(this.newCategoryName.trim().length > 0)
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.handleQuickAddCategory();
                     })
@@ -444,14 +452,15 @@ export struct TaskEditorSheet {
                   ForEach(CATEGORY_COLOR_PALETTE, (hex: string) => {
                     Stack({ alignContent: Alignment.Center }) {
                       Column()
-                        .width(26)
-                        .height(26)
-                        .borderRadius(13)
                         .backgroundColor(hex)
                         .border({
                           width: this.newCategoryColor === hex ? 2 : 0,
                           color: $r('app.color.text_primary')
                         })
+                        .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+                        .width(26)
+                        .height(26)
+                        .borderRadius(13)
                       if (this.newCategoryColor === hex) {
                         Image($r('app.media.ic_check'))
                           .width(12)
@@ -459,14 +468,15 @@ export struct TaskEditorSheet {
                           .fillColor('#FFFFFF')
                       }
                     }
-                    .width(38)
-                    .height(38)
+                    .width(40)
+                    .height(40)
                     .margin({ right: 4, bottom: 4 })
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
                     .accessibilityText(`选择标签颜色 ${hex}`)
                     .onClick(() => {
                       this.newCategoryColor = hex;
                     })
-                  }, (hex: string) => `q_${hex}_${this.newCategoryColor === hex}`)
+                  }, (hex: string) => `q_${hex}`)
                 }
                 .width('100%')
 
@@ -498,21 +508,24 @@ export struct TaskEditorSheet {
             Row({ space: 8 }) {
               ForEach(PRIORITY_LIST, (meta: PriorityMeta) => {
                 Button(meta.label)
-                  .layoutWeight(1)
-                  .height(36)
-                  .fontSize(13)
-                  .fontWeight(this.selectedPriority === meta.id ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.selectedPriority === meta.id ? '#FFFFFF' : $r('app.color.text_primary'))
                   .backgroundColor(this.selectedPriority === meta.id
                     ? (meta.id === TaskPriority.HIGH
                       ? $r('app.color.accent_focus_fill')
                       : (meta.id === TaskPriority.MEDIUM ? $r('app.color.accent_countup_fill') : $r('app.color.accent_break_fill')))
                     : $r('app.color.surface_pill'))
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .layoutWeight(1)
+                  .height(36)
+                  .fontSize(13)
+                  .fontWeight(this.selectedPriority === meta.id ? FontWeight.Medium : FontWeight.Regular)
                   .borderRadius(18)
+                  .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     this.selectedPriority = meta.id;
                   })
-              }, (meta: PriorityMeta) => `prio_${meta.id}_${this.selectedPriority === meta.id}`)
+              }, (meta: PriorityMeta) => `prio_${meta.id}`)
             }
             .width('100%')
           }
@@ -533,15 +546,15 @@ export struct TaskEditorSheet {
             .alignItems(HorizontalAlign.Start)
             .layoutWeight(1)
 
-            Row({ space: 14 }) {
+            Row({ space: 12 }) {
               Button('-')
-                .width(36)
-                .height(36)
+                .width(40)
+                .height(40)
                 .padding(0)
                 .fontSize(18)
                 .fontColor($r('app.color.text_primary'))
                 .backgroundColor($r('app.color.surface_pill'))
-                .borderRadius(18)
+                .borderRadius(20)
                 .enabled(this.estimatedPomodoros > 1)
                 .opacity(this.estimatedPomodoros > 1 ? 1.0 : 0.4)
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
@@ -561,13 +574,13 @@ export struct TaskEditorSheet {
                 .textAlign(TextAlign.Center)
 
               Button('+')
-                .width(36)
-                .height(36)
+                .width(40)
+                .height(40)
                 .padding(0)
                 .fontSize(18)
                 .fontColor($r('app.color.text_primary'))
                 .backgroundColor($r('app.color.surface_pill'))
-                .borderRadius(18)
+                .borderRadius(20)
                 .enabled(this.estimatedPomodoros < 16)
                 .opacity(this.estimatedPomodoros < 16 ? 1.0 : 0.4)
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
@@ -589,11 +602,11 @@ export struct TaskEditorSheet {
           Row({ space: 10 }) {
             Stack({ alignContent: Alignment.Center }) {
               Column()
+                .backgroundColor(this.isDailyRepeat ? $r('app.color.accent_break_soft') : $r('app.color.surface_pill'))
+                .animation({ duration: 180, curve: Curve.FastOutSlowIn })
                 .width(34)
                 .height(34)
                 .borderRadius(17)
-                .backgroundColor(this.isDailyRepeat ? $r('app.color.accent_break_soft') : $r('app.color.surface_pill'))
-                .animation({ duration: 180, curve: Curve.FastOutSlowIn })
               Image($r('app.media.ic_repeat'))
                 .width(16)
                 .height(16)
@@ -613,7 +626,7 @@ export struct TaskEditorSheet {
             .layoutWeight(1)
 
             Toggle({ type: ToggleType.Switch, isOn: this.isDailyRepeat })
-              .selectedColor('#1A9E86')
+              .selectedColor($r('app.color.accent_break_fill'))
               .onChange((val: boolean) => {
                 this.isDailyRepeat = val;
               })
@@ -644,16 +657,16 @@ export struct TaskEditorSheet {
           .strokeWidth(0.5)
 
         Button(this.editingTask ? '保存修改' : '添加任务')
+          .fontColor(this.titleInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+          .backgroundColor(this.titleInput.trim().length > 0 ? $r('app.color.accent_focus_fill') : $r('app.color.surface_pill'))
+          .animation({ duration: 160, curve: Curve.FastOutSlowIn })
           .width('100%')
           .height(48)
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor(this.titleInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
-          .backgroundColor(this.titleInput.trim().length > 0 ? $r('app.color.accent_focus_fill') : $r('app.color.surface_pill'))
           .borderRadius(24)
           .enabled(this.titleInput.trim().length > 0)
           .margin({ top: 12 })
-          .animation({ duration: 160, curve: Curve.FastOutSlowIn })
           .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
           .onClick(() => {
             this.handleSave();

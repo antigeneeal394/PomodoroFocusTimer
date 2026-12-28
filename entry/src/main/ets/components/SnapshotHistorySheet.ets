@@ -72,7 +72,7 @@ export struct SnapshotHistorySheet {
       },
       secondaryButton: {
         value: '确认回滚',
-        fontColor: '#E54D3C',
+        fontColor: $r('app.color.accent_focus'),
         action: () => {
           const ok = this.controller.restoreFromSnapshot(snap.id);
           if (ok) {
@@ -95,7 +95,7 @@ export struct SnapshotHistorySheet {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#E03E3E',
+        fontColor: $r('app.color.danger'),
         action: () => {
           this.controller.deleteSnapshot(snap.id);
           this.showInlineFeedback(`已删除 ${snap.dateKey} ${snap.timeLabel} 快照`, false);
@@ -128,6 +128,7 @@ export struct SnapshotHistorySheet {
           .backgroundColor($r('app.color.accent_focus_soft'))
           .borderRadius(17)
           .padding({ left: 16, right: 16 })
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
@@ -159,14 +160,15 @@ export struct SnapshotHistorySheet {
             Row({ space: 6 }) {
               ForEach(this.frequencies, (freq: AutoSnapshotFrequency) => {
                 Button(getAutoSnapshotFrequencyLabel(freq))
+                  .fontColor(this.currentFrequency() === freq ? '#FFFFFF' : $r('app.color.text_secondary'))
+                  .backgroundColor(this.currentFrequency() === freq ? $r('app.color.accent_break_fill') : $r('app.color.surface_pill'))
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
                   .layoutWeight(1)
                   .height(36)
                   .fontSize(13)
                   .fontWeight(this.currentFrequency() === freq ? FontWeight.Medium : FontWeight.Regular)
-                  .fontColor(this.currentFrequency() === freq ? '#FFFFFF' : $r('app.color.text_secondary'))
-                  .backgroundColor(this.currentFrequency() === freq ? $r('app.color.accent_break_fill') : $r('app.color.surface_pill'))
                   .borderRadius(18)
-                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     const createdNow = this.controller.setAutoSnapshotFrequency(freq);
@@ -284,6 +286,7 @@ export struct SnapshotHistorySheet {
                       .fontColor($r('app.color.accent_focus'))
                       .backgroundColor($r('app.color.accent_focus_soft'))
                       .borderRadius(18)
+                      .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
                       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
                       .onClick(() => {
                         this.confirmRestore(snap);
@@ -297,6 +300,7 @@ export struct SnapshotHistorySheet {
                       .backgroundColor($r('app.color.danger_soft'))
                       .borderRadius(18)
                       .padding({ left: 16, right: 16 })
+                      .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
                       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                       .onClick(() => {
                         this.confirmDelete(snap);

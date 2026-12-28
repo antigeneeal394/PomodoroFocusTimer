@@ -22,6 +22,40 @@ import { ManualRecordSheet } from '../components/ManualRecordSheet';
 import { RecordEditorSheet } from '../components/RecordEditorSheet';
 
 @Component
+struct StatMetricCard {
+  @Prop label: string = '';
+  @Prop value: string = '';
+  @Prop subtitle: string = '';
+  @Prop accent: ResourceColor = $r('app.color.accent_focus');
+
+  build() {
+    Column({ space: 6 }) {
+      Text(this.label)
+        .fontSize(12)
+        .fontColor($r('app.color.text_secondary'))
+      Text(this.value)
+        .fontSize(22)
+        .minFontSize(14)
+        .maxFontSize(22)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(this.accent)
+        .fontFeature('"tnum" 1')
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      Text(this.subtitle)
+        .fontSize(11)
+        .fontColor($r('app.color.text_tertiary'))
+    }
+    .alignItems(HorizontalAlign.Start)
+    .width('100%')
+    .padding(16)
+    .borderRadius(20)
+    .backgroundColor($r('app.color.surface_card_solid'))
+    .border({ width: 0.5, color: $r('app.color.border_hairline') })
+  }
+}
+
+@Component
 export struct StatsTabContent {
   @StorageProp(StoreKeys.DATA_VERSION) @Watch('refreshStats') dataVersion: number = 0;
   @StorageProp(StoreKeys.DAILY_GOAL_MIN) @Watch('refreshStats') dailyGoalMinutes: number = 120;
@@ -134,33 +168,6 @@ export struct StatsTabContent {
     return this.controller.getCategoryById(catId);
   }
 
-  @Builder
-  metricCard(label: string, value: string, subtitle: string, accent: ResourceColor) {
-    Column({ space: 6 }) {
-      Text(label)
-        .fontSize(12)
-        .fontColor($r('app.color.text_secondary'))
-      Text(value)
-        .fontSize(22)
-        .minFontSize(14)
-        .maxFontSize(22)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(accent)
-        .fontFeature('"tnum" 1')
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(subtitle)
-        .fontSize(11)
-        .fontColor($r('app.color.text_tertiary'))
-    }
-    .alignItems(HorizontalAlign.Start)
-    .width('100%')
-    .padding(16)
-    .borderRadius(20)
-    .backgroundColor($r('app.color.surface_card_solid'))
-    .border({ width: 0.5, color: $r('app.color.border_hairline') })
-  }
-
   build() {
     Scroll() {
       Column({ space: 16 }) {
@@ -179,13 +186,13 @@ export struct StatsTabContent {
           .layoutWeight(1)
 
           Button('+ 补录专注')
-            .height(36)
+            .height(40)
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.accent_focus'))
             .backgroundColor($r('app.color.accent_focus_soft'))
-            .borderRadius(18)
-            .padding({ left: 13, right: 13 })
+            .borderRadius(20)
+            .padding({ left: 14, right: 14 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
               this.showManualRecordSheet = true;
@@ -194,6 +201,7 @@ export struct StatsTabContent {
               detents: [SheetSize.LARGE, SheetSize.MEDIUM],
               backgroundColor: $r('app.color.page_bg'),
               blurStyle: BlurStyle.Thick,
+              scrollSizeMode: ScrollSizeMode.CONTINUOUS,
               showClose: false
             })
         }
@@ -259,16 +267,26 @@ export struct StatsTabContent {
         .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
-        // 2x2 Summary Metrics
+        // 2x2 Summary Metrics (reactive @Component cards so Tabs retention always updates live)
         Column({ space: 12 }) {
           Row({ space: 12 }) {
             Column() {
-              this.metricCard('今日专注时长', this.todayMinutesText, '持续投入心流', $r('app.color.accent_focus'))
+              StatMetricCard({
+                label: '今日专注时长',
+                value: this.todayMinutesText,
+                subtitle: '持续投入心流',
+                accent: $r('app.color.accent_focus')
+              })
             }
             .layoutWeight(1)
 
             Column() {
-              this.metricCard('今日番茄数', `${this.todayPomodoros} 个`, '已完成专注轮次', $r('app.color.accent_break'))
+              StatMetricCard({
+                label: '今日番茄数',
+                value: `${this.todayPomodoros} 个`,
+                subtitle: '已完成专注轮次',
+                accent: $r('app.color.accent_break')
+              })
             }
             .layoutWeight(1)
           }
@@ -276,12 +294,22 @@ export struct StatsTabContent {
 
           Row({ space: 12 }) {
             Column() {
-              this.metricCard('连续专注天数', `${this.streakDays} 天`, '保持每日专注节奏', $r('app.color.accent_warn'))
+              StatMetricCard({
+                label: '连续专注天数',
+                value: `${this.streakDays} 天`,
+                subtitle: '保持每日专注节奏',
+                accent: $r('app.color.accent_warn')
+              })
             }
             .layoutWeight(1)
 
             Column() {
-              this.metricCard('累计番茄数', `${this.totalPomodoros} 个`, `共 ${this.totalMinutesText}`, $r('app.color.accent_countup'))
+              StatMetricCard({
+                label: '累计番茄数',
+                value: `${this.totalPomodoros} 个`,
+                subtitle: `共 ${this.totalMinutesText}`,
+                accent: $r('app.color.accent_countup')
+              })
             }
             .layoutWeight(1)
           }
@@ -675,14 +703,14 @@ export struct StatsTabContent {
                     .strokeWidth(0.5)
                 }
               }
-            }, (rec: FocusRecord) => `${rec.id}_${rec.durationMinutes}_${rec.category}_${rec.moodTag || ''}_${rec.reflectionNote || ''}_${this.dataVersion}`)
+            }, (rec: FocusRecord) => `${rec.id}_${rec.taskTitle}_${rec.durationMinutes}_${rec.category}_${rec.moodTag || ''}_${rec.reflectionNote || ''}`)
 
             if (this.totalRecordCount > 15) {
               Button(this.showAllRecords
                 ? '收起至最近 15 条'
                 : `展开更多记录（显示最近 ${Math.min(60, this.totalRecordCount)} 条）`)
                 .width('100%')
-                .height(38)
+                .height(40)
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.accent_focus'))
@@ -709,6 +737,7 @@ export struct StatsTabContent {
           detents: [SheetSize.LARGE, SheetSize.MEDIUM],
           backgroundColor: $r('app.color.page_bg'),
           blurStyle: BlurStyle.Thick,
+          scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           showClose: false,
           onDisappear: () => {
             this.editingRecord = null;

@@ -68,6 +68,7 @@ export struct SoundMixerSheet {
             .height(34)
             .padding({ left: 12, right: 12 })
             .borderRadius(17)
+            .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
               this.controller.muteAllAmbient();
@@ -82,6 +83,7 @@ export struct SoundMixerSheet {
           .height(34)
           .padding({ left: 14, right: 14 })
           .borderRadius(17)
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
@@ -119,6 +121,7 @@ export struct SoundMixerSheet {
                       top: 8,
                       bottom: 8
                     })
+                    .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
                     .onClick(() => {
                       this.controller.applySoundPreset(preset);
                     })
@@ -132,6 +135,7 @@ export struct SoundMixerSheet {
                     }
                     .width(34)
                     .height(36)
+                    .responseRegion({ x: -3, y: -2, width: 40, height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
                     .accessibilityText(`删除自定义配方 ${preset.name}`)
                     .onClick(() => {
@@ -139,14 +143,14 @@ export struct SoundMixerSheet {
                     })
                   }
                 }
-                .height(36)
-                .borderRadius(18)
                 .backgroundColor(this.dataVersion >= 0 && this.isPresetActive(preset) ? $r('app.color.accent_focus_fill') : $r('app.color.surface_card_solid'))
                 .border({
                   width: 0.5,
                   color: this.dataVersion >= 0 && this.isPresetActive(preset) ? $r('app.color.accent_focus_fill') : $r('app.color.border_hairline')
                 })
                 .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                .height(36)
+                .borderRadius(18)
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .margin({ right: 8, bottom: 8 })
               }, (preset: SoundMixPreset) => preset.id)
@@ -162,11 +166,11 @@ export struct SoundMixerSheet {
                 Row({ space: 12 }) {
                   Stack({ alignContent: Alignment.Center }) {
                     Column()
+                      .backgroundColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.surface_pill'))
+                      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
                       .width(40)
                       .height(40)
                       .borderRadius(20)
-                      .backgroundColor(this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.surface_pill'))
-                      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
 
                     Image(this.trackVolume(item.id) > 0.01 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
                       .width(18)
@@ -219,15 +223,15 @@ export struct SoundMixerSheet {
                     }
                   })
               }
-              .width('100%')
-              .padding({ left: 14, right: 14, top: 12, bottom: 8 })
-              .borderRadius(18)
-              .backgroundColor($r('app.color.surface_card_solid'))
               .border({
                 width: this.trackVolume(item.id) > 0.01 ? 1.2 : 0.5,
                 color: this.trackVolume(item.id) > 0.01 ? item.accentColor : $r('app.color.border_hairline')
               })
               .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+              .width('100%')
+              .padding({ left: 14, right: 14, top: 12, bottom: 8 })
+              .borderRadius(18)
+              .backgroundColor($r('app.color.surface_card_solid'))
             }, (item: AmbientSoundOption) => item.id)
           }
           .width('100%')

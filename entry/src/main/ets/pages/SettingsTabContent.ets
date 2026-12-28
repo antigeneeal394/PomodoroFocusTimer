@@ -18,6 +18,139 @@ import { SnapshotHistorySheet } from '../components/SnapshotHistorySheet';
 import { PrivacyInfoSheetBuilder } from '../components/PrivacyInfoSheet';
 
 @Component
+struct SettingsStepperRow {
+  @Prop title: string = '';
+  @Prop subtitle: string = '';
+  @Prop valueText: string = '';
+  @Prop canMinus: boolean = true;
+  @Prop canPlus: boolean = true;
+  @Prop showDivider: boolean = true;
+  onMinus?: () => void;
+  onPlus?: () => void;
+
+  build() {
+    Column() {
+      Row() {
+        Column({ space: 2 }) {
+          Text(this.title)
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+          Text(this.subtitle)
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        .padding({ right: 8 })
+
+        Row({ space: 6 }) {
+          Button('-')
+            .opacity(this.canMinus ? 1.0 : 0.4)
+            .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+            .width(40)
+            .height(40)
+            .padding(0)
+            .fontSize(18)
+            .fontColor($r('app.color.text_primary'))
+            .backgroundColor($r('app.color.surface_pill'))
+            .borderRadius(20)
+            .enabled(this.canMinus)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
+            .accessibilityText(`减少${this.title}`)
+            .onClick(() => {
+              if (this.onMinus) {
+                this.onMinus();
+              }
+            })
+
+          Text(this.valueText)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+            .fontFeature('"tnum" 1')
+            .width(62)
+            .maxLines(1)
+            .textAlign(TextAlign.Center)
+
+          Button('+')
+            .opacity(this.canPlus ? 1.0 : 0.4)
+            .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+            .width(40)
+            .height(40)
+            .padding(0)
+            .fontSize(18)
+            .fontColor($r('app.color.text_primary'))
+            .backgroundColor($r('app.color.surface_pill'))
+            .borderRadius(20)
+            .enabled(this.canPlus)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
+            .accessibilityText(`增加${this.title}`)
+            .onClick(() => {
+              if (this.onPlus) {
+                this.onPlus();
+              }
+            })
+        }
+      }
+      .width('100%')
+      .padding({ top: 10, bottom: 10 })
+
+      if (this.showDivider) {
+        Divider()
+          .color($r('app.color.divider_subtle'))
+          .strokeWidth(0.5)
+      }
+    }
+  }
+}
+
+@Component
+struct SettingsToggleRow {
+  @Prop title: string = '';
+  @Prop subtitle: string = '';
+  @Prop checked: boolean = false;
+  @Prop showDivider: boolean = true;
+  onToggleChange?: (val: boolean) => void;
+
+  build() {
+    Column() {
+      Row() {
+        Column({ space: 2 }) {
+          Text(this.title)
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+          Text(this.subtitle)
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        .padding({ right: 12 })
+
+        Toggle({ type: ToggleType.Switch, isOn: this.checked })
+          .selectedColor($r('app.color.accent_focus'))
+          .onChange((val: boolean) => {
+            if (this.onToggleChange) {
+              this.onToggleChange(val);
+            }
+          })
+      }
+      .width('100%')
+      .constraintSize({ minHeight: 48 })
+      .padding({ top: 12, bottom: 12 })
+
+      if (this.showDivider) {
+        Divider()
+          .color($r('app.color.divider_subtle'))
+          .strokeWidth(0.5)
+      }
+    }
+  }
+}
+
+@Component
 export struct SettingsTabContent {
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.REMINDER_STATUS) reminderStatus: string = '待检测';
@@ -78,116 +211,6 @@ export struct SettingsTabContent {
     })
   }
 
-  @Builder
-  stepperRow(
-    title: string,
-    subtitle: string,
-    valueText: string,
-    canMinus: boolean,
-    canPlus: boolean,
-    onMinus: () => void,
-    onPlus: () => void,
-    showDivider: boolean
-  ) {
-    Column() {
-      Row() {
-        Column({ space: 2 }) {
-          Text(title)
-            .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-          Text(subtitle)
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-        }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
-        .padding({ right: 8 })
-
-        Row({ space: 8 }) {
-          Button('-')
-            .width(36)
-            .height(36)
-            .padding(0)
-            .fontSize(18)
-            .fontColor($r('app.color.text_primary'))
-            .backgroundColor($r('app.color.surface_pill'))
-            .borderRadius(18)
-            .enabled(canMinus)
-            .opacity(canMinus ? 1.0 : 0.4)
-            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
-            .accessibilityText(`减少${title}`)
-            .onClick(onMinus)
-
-          Text(valueText)
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-            .fontFeature('"tnum" 1')
-            .width(64)
-            .maxLines(1)
-            .textAlign(TextAlign.Center)
-
-          Button('+')
-            .width(36)
-            .height(36)
-            .padding(0)
-            .fontSize(18)
-            .fontColor($r('app.color.text_primary'))
-            .backgroundColor($r('app.color.surface_pill'))
-            .borderRadius(18)
-            .enabled(canPlus)
-            .opacity(canPlus ? 1.0 : 0.4)
-            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
-            .accessibilityText(`增加${title}`)
-            .onClick(onPlus)
-        }
-      }
-      .width('100%')
-      .padding({ top: 12, bottom: 12 })
-
-      if (showDivider) {
-        Divider()
-          .color($r('app.color.divider_subtle'))
-          .strokeWidth(0.5)
-      }
-    }
-  }
-
-  @Builder
-  toggleRow(title: string, subtitle: string, checked: boolean, onChange: (val: boolean) => void, showDivider: boolean) {
-    Column() {
-      Row() {
-        Column({ space: 2 }) {
-          Text(title)
-            .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-          Text(subtitle)
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-        }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
-        .padding({ right: 12 })
-
-        Toggle({ type: ToggleType.Switch, isOn: checked })
-          .selectedColor($r('app.color.accent_focus'))
-          .onChange((val: boolean) => {
-            onChange(val);
-          })
-      }
-      .width('100%')
-      .padding({ top: 12, bottom: 12 })
-
-      if (showDivider) {
-        Divider()
-          .color($r('app.color.divider_subtle'))
-          .strokeWidth(0.5)
-      }
-    }
-  }
-
   build() {
     Scroll() {
       Column({ space: 16 }) {
@@ -214,78 +237,78 @@ export struct SettingsTabContent {
             .width('100%')
             .padding({ bottom: 4 })
 
-          this.stepperRow(
-            '专注时长',
-            '推荐 25 ~ 45 分钟保持高效心流',
-            `${this.currentSettings().focusMinutes} 分钟`,
-            this.currentSettings().focusMinutes > 1,
-            this.currentSettings().focusMinutes < 90,
-            () => {
+          SettingsStepperRow({
+            title: '专注时长',
+            subtitle: '推荐 25 ~ 45 分钟保持高效心流',
+            valueText: `${this.currentSettings().focusMinutes} 分钟`,
+            canMinus: this.currentSettings().focusMinutes > 1,
+            canPlus: this.currentSettings().focusMinutes < 90,
+            showDivider: true,
+            onMinus: () => {
               this.patchSettings((d: TimerSettings) => {
                 d.focusMinutes = stepFocusMinutesValue(d.focusMinutes, false);
               });
             },
-            () => {
+            onPlus: () => {
               this.patchSettings((d: TimerSettings) => {
                 d.focusMinutes = stepFocusMinutesValue(d.focusMinutes, true);
               });
-            },
-            true
-          )
+            }
+          })
 
-          this.stepperRow(
-            '休息时长',
-            '单轮专注结束后的短暂恢复时长',
-            `${this.currentSettings().breakMinutes} 分钟`,
-            this.currentSettings().breakMinutes > 1,
-            this.currentSettings().breakMinutes < 60,
-            () => {
+          SettingsStepperRow({
+            title: '休息时长',
+            subtitle: '单轮专注结束后的短暂恢复时长',
+            valueText: `${this.currentSettings().breakMinutes} 分钟`,
+            canMinus: this.currentSettings().breakMinutes > 1,
+            canPlus: this.currentSettings().breakMinutes < 60,
+            showDivider: true,
+            onMinus: () => {
               this.patchSettings((d: TimerSettings) => {
                 d.breakMinutes = stepBreakMinutesValue(d.breakMinutes, false);
               });
             },
-            () => {
+            onPlus: () => {
               this.patchSettings((d: TimerSettings) => {
                 d.breakMinutes = stepBreakMinutesValue(d.breakMinutes, true);
               });
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '每 4 轮自动长休息',
-            '完成第 4 个番茄后自动进入深度长休息，无需额外模式标签',
-            this.currentSettings().longBreakEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '每 4 轮自动长休息',
+            subtitle: '完成第 4 个番茄后自动进入深度长休息，无需额外模式标签',
+            checked: this.currentSettings().longBreakEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().longBreakEnabled) {
                 this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
                   this.patchSettings((d: TimerSettings) => { d.longBreakEnabled = val; });
                 });
               }
-            },
-            true
-          )
+            }
+          })
 
           if (this.currentSettings().longBreakEnabled) {
             Column() {
-              this.stepperRow(
-                '长休息时长',
-                '推荐 15 ~ 25 分钟充分恢复专注精力',
-                `${this.currentSettings().longBreakMinutes} 分钟`,
-                this.currentSettings().longBreakMinutes > 10,
-                this.currentSettings().longBreakMinutes < 60,
-                () => {
+              SettingsStepperRow({
+                title: '长休息时长',
+                subtitle: '推荐 15 ~ 25 分钟充分恢复专注精力',
+                valueText: `${this.currentSettings().longBreakMinutes} 分钟`,
+                canMinus: this.currentSettings().longBreakMinutes > 10,
+                canPlus: this.currentSettings().longBreakMinutes < 60,
+                showDivider: true,
+                onMinus: () => {
                   this.patchSettings((d: TimerSettings) => {
                     d.longBreakMinutes = stepLongBreakMinutesValue(d.longBreakMinutes, false);
                   });
                 },
-                () => {
+                onPlus: () => {
                   this.patchSettings((d: TimerSettings) => {
                     d.longBreakMinutes = stepLongBreakMinutesValue(d.longBreakMinutes, true);
                   });
-                },
-                true
-              )
+                }
+              })
             }
             .width('100%')
             .transition(TransitionEffect.OPACITY
@@ -293,24 +316,24 @@ export struct SettingsTabContent {
               .animation({ duration: 200, curve: Curve.FastOutSlowIn }))
           }
 
-          this.stepperRow(
-            '每日专注目标',
-            '达成目标时弹出庆祝激励（30 ~ 480 分钟）',
-            `${this.currentSettings().dailyGoalMinutes} 分钟`,
-            this.currentSettings().dailyGoalMinutes > 30,
-            this.currentSettings().dailyGoalMinutes < 480,
-            () => {
+          SettingsStepperRow({
+            title: '每日专注目标',
+            subtitle: '达成目标时弹出庆祝激励（30 ~ 480 分钟）',
+            valueText: `${this.currentSettings().dailyGoalMinutes} 分钟`,
+            canMinus: this.currentSettings().dailyGoalMinutes > 30,
+            canPlus: this.currentSettings().dailyGoalMinutes < 480,
+            showDivider: false,
+            onMinus: () => {
               this.patchSettings((d: TimerSettings) => {
                 d.dailyGoalMinutes = stepDailyGoalMinutes(d.dailyGoalMinutes, false);
               });
             },
-            () => {
+            onPlus: () => {
               this.patchSettings((d: TimerSettings) => {
                 d.dailyGoalMinutes = stepDailyGoalMinutes(d.dailyGoalMinutes, true);
               });
-            },
-            false
-          )
+            }
+          })
         }
         .width('100%')
         .padding({ left: 18, right: 18, top: 16, bottom: 8 })
@@ -334,17 +357,17 @@ export struct SettingsTabContent {
           .width('100%')
           .padding({ bottom: 4 })
 
-          this.toggleRow(
-            '默认以横屏进入全屏时钟',
-            '已内置 60 秒 OLED 防烧屏微位移保护',
-            this.currentSettings().landscapeClockEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '默认以横屏进入全屏时钟',
+            subtitle: '已内置 60 秒 OLED 防烧屏微位移保护',
+            checked: this.currentSettings().landscapeClockEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().landscapeClockEnabled) {
                 this.patchSettings((d: TimerSettings) => { d.landscapeClockEnabled = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
           // Mode Selector: Countdown vs Count-Up
           Column({ space: 8 }) {
@@ -356,16 +379,19 @@ export struct SettingsTabContent {
 
             Row({ space: 6 }) {
               Button('倒计时')
-                .layoutWeight(1)
-                .height(34)
-                .fontSize(13)
-                .fontWeight(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNTDOWN
-                  ? FontWeight.Medium : FontWeight.Regular)
                 .fontColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNTDOWN
                   ? '#FFFFFF' : $r('app.color.text_secondary'))
                 .backgroundColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNTDOWN
                   ? $r('app.color.accent_focus_fill') : $r('app.color.surface_pill'))
-                .borderRadius(17)
+                .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                .layoutWeight(1)
+                .height(36)
+                .fontSize(13)
+                .fontWeight(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNTDOWN
+                  ? FontWeight.Medium : FontWeight.Regular)
+                .borderRadius(18)
+                .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.patchSettings((d: TimerSettings) => {
                     d.landscapeClockMode = LandscapeClockMode.COUNTDOWN;
@@ -373,16 +399,19 @@ export struct SettingsTabContent {
                 })
 
               Button('正计时')
-                .layoutWeight(1)
-                .height(34)
-                .fontSize(13)
-                .fontWeight(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP
-                  ? FontWeight.Medium : FontWeight.Regular)
                 .fontColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP
                   ? '#FFFFFF' : $r('app.color.text_secondary'))
                 .backgroundColor(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP
                   ? $r('app.color.accent_countup_fill') : $r('app.color.surface_pill'))
-                .borderRadius(17)
+                .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                .layoutWeight(1)
+                .height(36)
+                .fontSize(13)
+                .fontWeight(this.currentSettings().landscapeClockMode === LandscapeClockMode.COUNT_UP
+                  ? FontWeight.Medium : FontWeight.Regular)
+                .borderRadius(18)
+                .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.patchSettings((d: TimerSettings) => {
                     d.landscapeClockMode = LandscapeClockMode.COUNT_UP;
@@ -402,30 +431,34 @@ export struct SettingsTabContent {
             Row({ space: 6 }) {
               ForEach(this.clockStyles, (st: LandscapeClockStyle) => {
                 Button(getClockStyleLabel(st))
-                  .layoutWeight(1)
-                  .height(34)
-                  .fontSize(12)
-                  .fontWeight(this.currentSettings().landscapeClockStyle === st ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.currentSettings().landscapeClockStyle === st ? '#FFFFFF' : $r('app.color.text_secondary'))
                   .backgroundColor(this.currentSettings().landscapeClockStyle === st ? $r('app.color.accent_countup_fill') : $r('app.color.surface_pill'))
-                  .borderRadius(17)
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .layoutWeight(1)
+                  .height(36)
+                  .fontSize(12)
+                  .fontWeight(this.currentSettings().landscapeClockStyle === st ? FontWeight.Medium : FontWeight.Regular)
+                  .borderRadius(18)
                   .padding({ left: 4, right: 4 })
+                  .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     this.controller.setLandscapeClockStyle(st);
                   })
-              }, (st: LandscapeClockStyle) => `${st}_${this.currentSettings().landscapeClockStyle === st}`)
+              }, (st: LandscapeClockStyle) => st)
             }
             .width('100%')
 
             Button('立即开启横屏时钟')
               .width('100%')
-              .height(40)
+              .height(42)
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.accent_countup'))
               .backgroundColor($r('app.color.accent_countup_soft'))
-              .borderRadius(20)
+              .borderRadius(21)
               .margin({ top: 4 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
               .onClick(() => {
                 this.controller.prepareLandscapeClockEntry();
                 this.getUIContext().getRouter().pushUrl({
@@ -452,101 +485,101 @@ export struct SettingsTabContent {
             .width('100%')
             .padding({ bottom: 4 })
 
-          this.toggleRow(
-            '专注严格模式',
-            `切出应用超过 ${this.currentSettings().strictAwayThresholdSec} 秒自动记录分心中断`,
-            this.currentSettings().strictModeEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '专注严格模式',
+            subtitle: `切出应用超过 ${this.currentSettings().strictAwayThresholdSec} 秒自动记录分心中断`,
+            checked: this.currentSettings().strictModeEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().strictModeEnabled) {
                 this.patchSettings((d: TimerSettings) => { d.strictModeEnabled = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '专注完成 1 秒轻复盘',
-            '结束时弹出心流状态标签，沉淀专注质量洞察',
-            this.currentSettings().reflectionPromptEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '专注完成 1 秒轻复盘',
+            subtitle: '结束时弹出心流状态标签，沉淀专注质量洞察',
+            checked: this.currentSettings().reflectionPromptEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().reflectionPromptEnabled) {
                 this.patchSettings((d: TimerSettings) => { d.reflectionPromptEnabled = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '完成提示音',
-            '专注或休息结束时播放钵音提示',
-            this.currentSettings().soundEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '完成提示音',
+            subtitle: '专注或休息结束时播放钵音提示',
+            checked: this.currentSettings().soundEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().soundEnabled) {
                 this.patchSettings((d: TimerSettings) => { d.soundEnabled = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '触感震动反馈',
-            '操作按钮与结束时刻提供清晰震动',
-            this.currentSettings().vibrationEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '触感震动反馈',
+            subtitle: '操作按钮与结束时刻提供清晰震动',
+            checked: this.currentSettings().vibrationEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().vibrationEnabled) {
                 this.patchSettings((d: TimerSettings) => { d.vibrationEnabled = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '自动开始休息',
-            '专注结束后自动启动休息倒计时',
-            this.currentSettings().autoStartBreak,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '自动开始休息',
+            subtitle: '专注结束后自动启动休息倒计时',
+            checked: this.currentSettings().autoStartBreak,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().autoStartBreak) {
                 this.patchSettings((d: TimerSettings) => { d.autoStartBreak = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '自动开始下一轮专注',
-            '休息结束后无缝进入下一番茄钟',
-            this.currentSettings().autoStartFocus,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '自动开始下一轮专注',
+            subtitle: '休息结束后无缝进入下一番茄钟',
+            checked: this.currentSettings().autoStartFocus,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().autoStartFocus) {
                 this.patchSettings((d: TimerSettings) => { d.autoStartFocus = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '专注时屏幕常亮',
-            '倒计时或正计时运行期间避免自动息屏',
-            this.currentSettings().keepScreenOn,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '专注时屏幕常亮',
+            subtitle: '倒计时或正计时运行期间避免自动息屏',
+            checked: this.currentSettings().keepScreenOn,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().keepScreenOn) {
                 this.patchSettings((d: TimerSettings) => { d.keepScreenOn = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '暂停时静音白噪音',
-            '暂停或结束专注时同步暂停背景环境音',
-            this.currentSettings().pauseSoundWithTimer,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '暂停时静音白噪音',
+            subtitle: '暂停或结束专注时同步暂停背景环境音',
+            checked: this.currentSettings().pauseSoundWithTimer,
+            showDivider: false,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().pauseSoundWithTimer) {
                 this.patchSettings((d: TimerSettings) => { d.pauseSoundWithTimer = val; });
               }
-            },
-            false
-          )
+            }
+          })
         }
         .width('100%')
         .padding({ left: 18, right: 18, top: 16, bottom: 8 })
@@ -570,42 +603,42 @@ export struct SettingsTabContent {
           .width('100%')
           .padding({ bottom: 4 })
 
-          this.toggleRow(
-            '使用时自动启动免打扰',
-            '开始专注或正计时后自动开启，暂停或休息自动恢复',
-            this.currentSettings().dndEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '使用时自动启动免打扰',
+            subtitle: '开始专注或正计时后自动开启，暂停或休息自动恢复',
+            checked: this.currentSettings().dndEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().dndEnabled) {
                 this.controller.setDndEnabled(val);
               }
-            },
-            true
-          )
+            }
+          })
 
           if (this.currentSettings().dndEnabled) {
-            this.toggleRow(
-              '隐藏顶部系统状态栏',
-              '专注期间隔绝消息图标与横幅视觉打扰',
-              this.currentSettings().dndHideStatusBar,
-              (val: boolean) => {
+            SettingsToggleRow({
+              title: '隐藏顶部系统状态栏',
+              subtitle: '专注期间隔绝消息图标与横幅视觉打扰',
+              checked: this.currentSettings().dndHideStatusBar,
+              showDivider: true,
+              onToggleChange: (val: boolean) => {
                 if (val !== this.controller.getSettings().dndHideStatusBar) {
                   this.patchSettings((d: TimerSettings) => { d.dndHideStatusBar = val; });
                 }
-              },
-              true
-            )
+              }
+            })
 
-            this.toggleRow(
-              '静默非必要交互震动',
-              '专注运行中减少按钮触感打断心流',
-              this.currentSettings().dndMuteInteractiveFeedback,
-              (val: boolean) => {
+            SettingsToggleRow({
+              title: '静默非必要交互震动',
+              subtitle: '专注运行中减少按钮触感打断心流',
+              checked: this.currentSettings().dndMuteInteractiveFeedback,
+              showDivider: true,
+              onToggleChange: (val: boolean) => {
                 if (val !== this.controller.getSettings().dndMuteInteractiveFeedback) {
                   this.patchSettings((d: TimerSettings) => { d.dndMuteInteractiveFeedback = val; });
                 }
-              },
-              true
-            )
+              }
+            })
           }
 
           Row() {
@@ -623,13 +656,15 @@ export struct SettingsTabContent {
             .padding({ right: 12 })
 
             Button('去设置')
-              .height(34)
+              .height(36)
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.accent_dnd'))
               .backgroundColor($r('app.color.accent_dnd_soft'))
-              .borderRadius(17)
+              .borderRadius(18)
               .padding({ left: 14, right: 14 })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
               .onClick(() => {
                 this.controller.openSystemDndSettings().then((ok: boolean) => {
                   if (!ok) {
@@ -658,53 +693,53 @@ export struct SettingsTabContent {
             .width('100%')
             .padding({ bottom: 4 })
 
-          this.toggleRow(
-            '翻转手机自动专注',
-            `SensorServiceKit · ${this.flipStatus}`,
-            this.currentSettings().flipToFocusEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '翻转手机自动专注',
+            subtitle: `SensorServiceKit · ${this.flipStatus}`,
+            checked: this.currentSettings().flipToFocusEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().flipToFocusEnabled) {
                 this.patchSettings((d: TimerSettings) => { d.flipToFocusEnabled = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '跨设备分布式同步',
-            `ArkData · ${this.distSyncStatus}`,
-            this.currentSettings().distributedSyncEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '跨设备分布式同步',
+            subtitle: `ArkData · ${this.distSyncStatus}`,
+            checked: this.currentSettings().distributedSyncEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().distributedSyncEnabled) {
                 this.controller.setDistributedSyncEnabled(val);
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '后台代理倒计时提醒',
-            `BackgroundTasksKit · ${this.reminderStatus}`,
-            this.currentSettings().reminderEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '后台代理倒计时提醒',
+            subtitle: `BackgroundTasksKit · ${this.reminderStatus}`,
+            checked: this.currentSettings().reminderEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().reminderEnabled) {
                 this.patchSettings((d: TimerSettings) => { d.reminderEnabled = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
-          this.toggleRow(
-            '状态栏实况窗胶囊',
-            `LiveViewKit · ${this.liveViewStatus}`,
-            this.currentSettings().liveViewEnabled,
-            (val: boolean) => {
+          SettingsToggleRow({
+            title: '状态栏实况窗胶囊',
+            subtitle: `LiveViewKit · ${this.liveViewStatus}`,
+            checked: this.currentSettings().liveViewEnabled,
+            showDivider: true,
+            onToggleChange: (val: boolean) => {
               if (val !== this.controller.getSettings().liveViewEnabled) {
                 this.patchSettings((d: TimerSettings) => { d.liveViewEnabled = val; });
               }
-            },
-            true
-          )
+            }
+          })
 
           Row() {
             Column({ space: 2 }) {
@@ -720,12 +755,14 @@ export struct SettingsTabContent {
             .layoutWeight(1)
 
             Button('立即同步')
-              .height(34)
+              .height(36)
               .fontSize(12)
               .fontColor($r('app.color.accent_focus'))
               .backgroundColor($r('app.color.accent_focus_soft'))
-              .borderRadius(17)
+              .borderRadius(18)
               .padding({ left: 12, right: 12 })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
               .onClick(() => {
                 this.controller.refreshSystemStatuses();
                 this.controller.syncWidgetsNow().then((count: number) => {
@@ -829,13 +866,15 @@ export struct SettingsTabContent {
             .layoutWeight(1)
 
             Button('管理 / 回滚')
-              .height(34)
+              .height(36)
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.accent_break'))
               .backgroundColor($r('app.color.accent_break_soft'))
-              .borderRadius(17)
+              .borderRadius(18)
               .padding({ left: 12, right: 12 })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
               .onClick(() => {
                 this.showSnapshotSheet = true;
               })
@@ -843,6 +882,7 @@ export struct SettingsTabContent {
                 detents: [SheetSize.LARGE, SheetSize.MEDIUM],
                 backgroundColor: $r('app.color.page_bg'),
                 blurStyle: BlurStyle.Thick,
+                scrollSizeMode: ScrollSizeMode.CONTINUOUS,
                 showClose: false
               })
           }
@@ -861,24 +901,26 @@ export struct SettingsTabContent {
           Row({ space: 10 }) {
             Button('导出 JSON 备份')
               .layoutWeight(1)
-              .height(40)
+              .height(42)
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.accent_focus'))
               .backgroundColor($r('app.color.accent_focus_soft'))
-              .borderRadius(20)
+              .borderRadius(21)
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
               .onClick(() => {
                 this.controller.exportJsonBackup();
               })
 
             Button('导入 JSON 恢复')
               .layoutWeight(1)
-              .height(40)
+              .height(42)
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary'))
               .backgroundColor($r('app.color.surface_pill'))
-              .borderRadius(20)
+              .borderRadius(21)
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
               .onClick(() => {
                 this.controller.importJsonBackup();
               })
@@ -887,12 +929,13 @@ export struct SettingsTabContent {
 
           Button('导出专注历史 CSV 表格')
             .width('100%')
-            .height(40)
+            .height(42)
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.accent_break'))
             .backgroundColor($r('app.color.accent_break_soft'))
-            .borderRadius(20)
+            .borderRadius(21)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
             .onClick(() => {
               this.controller.exportCsvRecords();
             })
@@ -911,9 +954,10 @@ export struct SettingsTabContent {
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
-            .backgroundColor($r('app.color.surface_card'))
+            .backgroundColor($r('app.color.surface_card_solid'))
             .borderRadius(18)
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
             .onClick(() => {
               this.getUIContext().showAlertDialog({
                 title: '恢复默认配置',
@@ -924,7 +968,7 @@ export struct SettingsTabContent {
                 },
                 secondaryButton: {
                   value: '确认恢复',
-                  fontColor: '#E54D3C',
+                  fontColor: $r('app.color.accent_focus'),
                   action: () => {
                     this.controller.resetSettingsToDefault();
                   }
@@ -938,9 +982,10 @@ export struct SettingsTabContent {
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.danger'))
-            .backgroundColor($r('app.color.surface_card'))
+            .backgroundColor($r('app.color.surface_card_solid'))
             .borderRadius(18)
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
             .onClick(() => {
               this.getUIContext().showAlertDialog({
                 title: '清空历史记录',
@@ -951,7 +996,7 @@ export struct SettingsTabContent {
                 },
                 secondaryButton: {
                   value: '清空',
-                  fontColor: '#E03E3E',
+                  fontColor: $r('app.color.danger'),
                   action: () => {
                     this.controller.clearAllRecords();
                   }
@@ -965,9 +1010,10 @@ export struct SettingsTabContent {
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
-            .backgroundColor($r('app.color.surface_card'))
+            .backgroundColor($r('app.color.surface_card_solid'))
             .borderRadius(18)
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
             .onClick(() => {
               this.showPrivacySheet = true;
             })
@@ -975,6 +1021,7 @@ export struct SettingsTabContent {
               detents: [SheetSize.LARGE, SheetSize.MEDIUM],
               backgroundColor: $r('app.color.page_bg'),
               blurStyle: BlurStyle.Thick,
+              scrollSizeMode: ScrollSizeMode.CONTINUOUS,
               showClose: false
             })
 

@@ -154,7 +154,7 @@ struct ImmersivePage {
         },
         secondaryButton: {
           value: '确认重置',
-          fontColor: '#E03E3E',
+          fontColor: $r('app.color.danger'),
           action: () => {
             this.controller.resetTimer();
             this.scheduleAutoHideControls();
@@ -185,7 +185,7 @@ struct ImmersivePage {
       },
       secondaryButton: {
         value: '提前结算',
-        fontColor: '#0F7460',
+        fontColor: $r('app.color.accent_break'),
         action: () => {
           this.controller.finishFocusEarly();
           this.scheduleAutoHideControls();
@@ -412,9 +412,9 @@ struct ImmersivePage {
   }
 
   @Builder
-  flipTileCard(value: string, unit: string, partCount: number) {
+  flipTileCard(slotIndex: number, unit: string, partCount: number) {
     Stack({ alignContent: Alignment.Center }) {
-      Text(value)
+      Text(splitClockParts(this.getDisplaySeconds())[slotIndex] || '00')
         .fontSize(this.getTileFontSize(partCount))
         .fontWeight(FontWeight.Medium)
         .fontColor('#F5FFFFFF')
@@ -469,24 +469,24 @@ struct ImmersivePage {
 
       Row({ space: 10 }) {
         if (this.getDisplaySeconds() >= 3600) {
-          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[0], '时', 3)
+          this.flipTileCard(0, '时', 3)
           Text(':')
             .fontSize(54)
             .fontWeight(FontWeight.Lighter)
             .fontColor('#73FFFFFF')
-          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[1], '分', 3)
+          this.flipTileCard(1, '分', 3)
           Text(':')
             .fontSize(54)
             .fontWeight(FontWeight.Lighter)
             .fontColor('#73FFFFFF')
-          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[2], '秒', 3)
+          this.flipTileCard(2, '秒', 3)
         } else {
-          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[0], '分', 2)
+          this.flipTileCard(0, '分', 2)
           Text(':')
             .fontSize(64)
             .fontWeight(FontWeight.Lighter)
             .fontColor('#73FFFFFF')
-          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[1], '秒', 2)
+          this.flipTileCard(1, '秒', 2)
         }
       }
       .alignItems(VerticalAlign.Center)
@@ -808,6 +808,7 @@ struct ImmersivePage {
             .backgroundColor('#24FFFFFF')
             .borderRadius(17)
             .padding({ left: 11, right: 11 })
+            .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
             .onClick(() => {
               this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -825,6 +826,7 @@ struct ImmersivePage {
               .backgroundColor('#1FFFFFFF')
               .borderRadius(17)
               .padding({ left: 11, right: 11 })
+              .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
               .onClick(() => {
                 this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
@@ -847,11 +849,12 @@ struct ImmersivePage {
                 .fontColor(this.dndEnabled ? '#E0E7FF' : '#99FFFFFF')
             }
           }
+          .backgroundColor(this.dndEnabled ? '#336366F1' : '#1AFFFFFF')
+          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
           .height(34)
           .padding({ left: 10, right: 11 })
           .borderRadius(17)
-          .backgroundColor(this.dndEnabled ? '#336366F1' : '#1AFFFFFF')
-          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
           .onClick(() => {
             this.controller.toggleDndEnabled();
@@ -869,6 +872,7 @@ struct ImmersivePage {
             .backgroundColor('#1FFFFFFF')
             .borderRadius(17)
             .padding({ left: 11, right: 11 })
+            .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
             .onClick(() => {
               this.toggleOrientation();
@@ -880,8 +884,8 @@ struct ImmersivePage {
               .height(19)
               .fillColor('#E6FFFFFF')
           }
-          .width(38)
-          .height(38)
+          .width(40)
+          .height(40)
           .backgroundColor('#1AFFFFFF')
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
           .accessibilityText('退出全屏专注')
@@ -927,12 +931,12 @@ struct ImmersivePage {
                 .fontColor('#FFFFFF')
             }
           }
+          .backgroundColor(getPhaseFillHex(this.getCurrentPhase()))
+          .animation({ duration: 200, curve: Curve.FastOutSlowIn })
           .width(132)
           .height(48)
           .borderRadius(24)
           .fontColor('#FFFFFF')
-          .backgroundColor(getPhaseFillHex(this.getCurrentPhase()))
-          .animation({ duration: 200, curve: Curve.FastOutSlowIn })
           .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.95 })
           .onClick(() => {
             this.controller.toggleStartPause();
@@ -961,11 +965,11 @@ struct ImmersivePage {
                 .height(20)
                 .fillColor(this.elapsedSeconds >= 60 ? '#FFFFFF' : '#66FFFFFF')
             }
+            .backgroundColor(this.elapsedSeconds >= 60 ? '#0F7460' : '#1AFFFFFF')
+            .animation({ duration: 200, curve: Curve.FastOutSlowIn })
             .width(48)
             .height(48)
             .fontColor('#FFFFFF')
-            .backgroundColor(this.elapsedSeconds >= 60 ? '#0F7460' : '#1AFFFFFF')
-            .animation({ duration: 200, curve: Curve.FastOutSlowIn })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
             .accessibilityText('结束并保存正计时')
             .onClick(() => {
@@ -1016,6 +1020,7 @@ struct ImmersivePage {
       detents: [SheetSize.MEDIUM, SheetSize.LARGE],
       backgroundColor: $r('app.color.page_bg'),
       blurStyle: BlurStyle.Thick,
+      scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       showClose: false,
       onDisappear: () => {
         this.scheduleAutoHideControls();

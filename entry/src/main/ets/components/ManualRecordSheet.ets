@@ -64,17 +64,18 @@ export struct ManualRecordSheet {
   @Builder
   durationPresetButton(mins: number) {
     Button(`${mins}m`)
-      .layoutWeight(1)
-      .height(34)
-      .fontSize(12)
-      .fontWeight(this.durationMinutes === mins ? FontWeight.Medium : FontWeight.Regular)
       .fontColor(this.durationMinutes === mins ? '#FFFFFF' : $r('app.color.text_secondary'))
       .backgroundColor(this.durationMinutes === mins
         ? $r('app.color.accent_focus_fill')
         : $r('app.color.surface_pill'))
+      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+      .layoutWeight(1)
+      .height(34)
+      .fontSize(12)
+      .fontWeight(this.durationMinutes === mins ? FontWeight.Medium : FontWeight.Regular)
       .borderRadius(17)
       .padding({ left: 4, right: 4 })
-      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+      .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
       .onClick(() => {
         this.durationMinutes = mins;
@@ -84,10 +85,6 @@ export struct ManualRecordSheet {
   @Builder
   moodChoiceButton(moodId: FocusMoodTag, label: string) {
     Button(label)
-      .layoutWeight(1)
-      .height(38)
-      .fontSize(13)
-      .fontWeight(this.selectedMood === moodId ? FontWeight.Medium : FontWeight.Regular)
       .fontColor(this.selectedMood === moodId ? '#FFFFFF' : $r('app.color.text_primary'))
       .backgroundColor(this.selectedMood === moodId
         ? this.getMoodFillColor(moodId)
@@ -98,8 +95,13 @@ export struct ManualRecordSheet {
           ? this.getMoodFillColor(moodId)
           : $r('app.color.border_hairline')
       })
-      .borderRadius(19)
       .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+      .layoutWeight(1)
+      .height(38)
+      .fontSize(13)
+      .fontWeight(this.selectedMood === moodId ? FontWeight.Medium : FontWeight.Regular)
+      .borderRadius(19)
+      .responseRegion({ x: 0, y: -1, width: '100%', height: 40 })
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
       .onClick(() => {
         this.selectedMood = moodId;
@@ -129,6 +131,7 @@ export struct ManualRecordSheet {
           .backgroundColor($r('app.color.surface_pill'))
           .borderRadius(17)
           .padding({ left: 14, right: 14 })
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
@@ -177,6 +180,7 @@ export struct ManualRecordSheet {
                 .borderRadius(18)
                 .enabled(this.durationMinutes > 5)
                 .opacity(this.durationMinutes > 5 ? 1.0 : 0.45)
+                .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.durationMinutes = Math.max(5, this.durationMinutes - 5);
@@ -191,6 +195,7 @@ export struct ManualRecordSheet {
                 .borderRadius(18)
                 .enabled(this.durationMinutes < 180)
                 .opacity(this.durationMinutes < 180 ? 1.0 : 0.45)
+                .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.durationMinutes = Math.min(180, this.durationMinutes + 5);
@@ -215,17 +220,18 @@ export struct ManualRecordSheet {
 
               Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
                 Button('不关联任务')
-                  .height(34)
-                  .fontSize(12)
-                  .fontWeight(this.selectedTaskId === '' ? FontWeight.Medium : FontWeight.Regular)
                   .fontColor(this.selectedTaskId === '' ? '#FFFFFF' : $r('app.color.text_secondary'))
                   .backgroundColor(this.selectedTaskId === ''
                     ? $r('app.color.accent_focus_fill')
                     : $r('app.color.surface_pill'))
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .height(34)
+                  .fontSize(12)
+                  .fontWeight(this.selectedTaskId === '' ? FontWeight.Medium : FontWeight.Regular)
                   .borderRadius(17)
                   .padding({ left: 12, right: 12 })
                   .margin({ right: 8, bottom: 8 })
-                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     this.getUIContext().animateTo({ duration: 180, curve: Curve.FastOutSlowIn }, () => {
@@ -242,16 +248,17 @@ export struct ManualRecordSheet {
                       .maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                   }
-                  .height(34)
                   .fontColor(this.selectedTaskId === task.id ? '#FFFFFF' : $r('app.color.text_primary'))
                   .backgroundColor(this.selectedTaskId === task.id
                     ? $r('app.color.accent_focus_fill')
                     : $r('app.color.surface_pill'))
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .height(34)
                   .borderRadius(17)
                   .padding({ left: 12, right: 12 })
                   .constraintSize({ maxWidth: 200 })
                   .margin({ right: 8, bottom: 8 })
-                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     this.getUIContext().animateTo({ duration: 180, curve: Curve.FastOutSlowIn }, () => {
@@ -259,7 +266,7 @@ export struct ManualRecordSheet {
                       this.selectedCategory = task.category;
                     });
                   })
-                }, (task: FocusTask) => task.id)
+                }, (task: FocusTask) => `${task.id}_${task.title}`)
               }
               .width('100%')
             }
@@ -278,22 +285,23 @@ export struct ManualRecordSheet {
               Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
                 ForEach(this.getCategories(), (cat: CategoryMeta) => {
                   Button(cat.label)
-                    .height(34)
-                    .fontSize(12)
-                    .fontWeight(this.selectedCategory === cat.id ? FontWeight.Medium : FontWeight.Regular)
                     .fontColor(this.selectedCategory === cat.id ? '#FFFFFF' : $r('app.color.text_primary'))
                     .backgroundColor(this.selectedCategory === cat.id
                       ? $r('app.color.accent_focus_fill')
                       : $r('app.color.surface_pill'))
+                    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                    .height(34)
+                    .fontSize(12)
+                    .fontWeight(this.selectedCategory === cat.id ? FontWeight.Medium : FontWeight.Regular)
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
                     .margin({ right: 8, bottom: 8 })
-                    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.selectedCategory = cat.id;
                     })
-                }, (cat: CategoryMeta) => cat.id)
+                }, (cat: CategoryMeta) => `${cat.id}_${cat.label}`)
               }
               .width('100%')
             }

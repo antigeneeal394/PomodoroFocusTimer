@@ -70,6 +70,7 @@ export struct DndControlSheet {
           .height(34)
           .padding({ left: 16, right: 16 })
           .borderRadius(17)
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
@@ -88,11 +89,11 @@ export struct DndControlSheet {
             Row({ space: 12 }) {
               Stack({ alignContent: Alignment.Center }) {
                 Column()
+                  .backgroundColor(this.dndEnabled ? $r('app.color.accent_dnd_fill') : $r('app.color.surface_pill'))
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
                   .width(38)
                   .height(38)
                   .borderRadius(19)
-                  .backgroundColor(this.dndEnabled ? $r('app.color.accent_dnd_fill') : $r('app.color.surface_pill'))
-                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
                 Image($r('app.media.ic_dnd'))
                   .width(18)
                   .height(18)
@@ -115,22 +116,22 @@ export struct DndControlSheet {
             .padding({ right: 10 })
 
             Toggle({ type: ToggleType.Switch, isOn: this.dndEnabled })
-              .selectedColor('#6366F1')
+              .selectedColor($r('app.color.accent_dnd_fill'))
               .onChange((val: boolean) => {
                 if (val !== this.controller.getSettings().dndEnabled) {
                   this.controller.setDndEnabled(val, false);
                 }
               })
           }
+          .border({
+            width: this.dndEnabled ? 1.2 : 0.5,
+            color: this.dndEnabled ? $r('app.color.accent_dnd') : $r('app.color.border_hairline')
+          })
+          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
           .width('100%')
           .padding({ left: 14, right: 14, top: 14, bottom: 14 })
           .borderRadius(18)
           .backgroundColor($r('app.color.surface_card_solid'))
-          .border({
-            width: this.dndEnabled ? 1.2 : 0.5,
-            color: this.dndEnabled ? '#4D6366F1' : $r('app.color.border_hairline')
-          })
-          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
 
           // Sub-options Card
           Column() {
@@ -149,7 +150,7 @@ export struct DndControlSheet {
               .padding({ right: 12 })
 
               Toggle({ type: ToggleType.Switch, isOn: this.currentSettings().dndHideStatusBar })
-                .selectedColor('#6366F1')
+                .selectedColor($r('app.color.accent_dnd_fill'))
                 .enabled(this.dndEnabled)
                 .onChange((val: boolean) => {
                   if (val !== this.controller.getSettings().dndHideStatusBar) {
@@ -181,7 +182,7 @@ export struct DndControlSheet {
               .padding({ right: 12 })
 
               Toggle({ type: ToggleType.Switch, isOn: this.currentSettings().dndMuteInteractiveFeedback })
-                .selectedColor('#6366F1')
+                .selectedColor($r('app.color.accent_dnd_fill'))
                 .enabled(this.dndEnabled)
                 .onChange((val: boolean) => {
                   if (val !== this.controller.getSettings().dndMuteInteractiveFeedback) {
@@ -194,13 +195,13 @@ export struct DndControlSheet {
             .width('100%')
             .padding({ top: 12, bottom: 12 })
           }
+          .opacity(this.dndEnabled ? 1.0 : 0.5)
+          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
           .width('100%')
           .padding({ left: 16, right: 16, top: 4, bottom: 4 })
           .borderRadius(18)
           .backgroundColor($r('app.color.surface_card_solid'))
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .opacity(this.dndEnabled ? 1.0 : 0.5)
-          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
 
           // System Sound & DND Companion Card
           Column({ space: 10 }) {
@@ -209,7 +210,7 @@ export struct DndControlSheet {
                 .width(8)
                 .height(8)
                 .borderRadius(4)
-                .backgroundColor(this.systemQuiet ? '#1A9E86' : '#EA580C')
+                .backgroundColor(this.systemQuiet ? $r('app.color.accent_break') : $r('app.color.accent_warn'))
               Text(this.ringerStatus)
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)

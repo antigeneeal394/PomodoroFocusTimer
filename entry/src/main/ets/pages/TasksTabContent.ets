@@ -151,13 +151,19 @@ export struct TasksTabContent {
     return this.controller.getDefaultCategoryId();
   }
 
+  private getTaskRenderKey(task: FocusTask): string {
+    const sub = computeSubtaskProgress(task.subtasks);
+    const catMeta = this.getCategoryMetaFor(task.category);
+    return `${task.id}_${task.title}_${task.note}_${task.category}_${catMeta.label}_${catMeta.color}_${normalizePriority(task.priority)}_${task.completedPomodoros}_${task.estimatedPomodoros}_${task.isCompleted}_${task.isDailyRepeat}_${sub.completed}_${sub.total}`;
+  }
+
   @Builder
-  progressDot(filled: boolean, activeColor: string) {
+  progressDot(task: FocusTask, threshold: number) {
     Column()
       .width(5)
       .height(5)
       .borderRadius(3)
-      .backgroundColor(filled ? activeColor : $r('app.color.ring_track'))
+      .backgroundColor(task.completedPomodoros >= threshold ? this.getCategoryMetaFor(task.category).color : $r('app.color.ring_track'))
   }
 
   @Builder
@@ -196,6 +202,7 @@ export struct TasksTabContent {
       .fontColor('#FFFFFF')
       .backgroundColor($r('app.color.danger_fill'))
       .borderRadius(16)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
       .accessibilityText('删除任务')
       .onClick(() => {
         this.controller.deleteTask(taskId);
@@ -229,15 +236,15 @@ export struct TasksTabContent {
       // Completion check circle with generous 40x40 touch target
       Stack({ alignContent: Alignment.Center }) {
         Column()
-          .width(22)
-          .height(22)
-          .borderRadius(11)
           .backgroundColor(task.isCompleted ? this.getCategoryMetaFor(task.category).color : Color.Transparent)
           .border({
             width: 1.8,
             color: task.isCompleted ? this.getCategoryMetaFor(task.category).color : $r('app.color.text_tertiary')
           })
           .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+          .width(22)
+          .height(22)
+          .borderRadius(11)
 
         if (task.isCompleted) {
           Image($r('app.media.ic_check'))
@@ -328,21 +335,21 @@ export struct TasksTabContent {
           }
 
           Row({ space: 4 }) {
-            this.progressDot(task.completedPomodoros >= 1, this.getCategoryMetaFor(task.category).color)
+            this.progressDot(task, 1)
             if (task.estimatedPomodoros >= 2) {
-              this.progressDot(task.completedPomodoros >= 2, this.getCategoryMetaFor(task.category).color)
+              this.progressDot(task, 2)
             }
             if (task.estimatedPomodoros >= 3) {
-              this.progressDot(task.completedPomodoros >= 3, this.getCategoryMetaFor(task.category).color)
+              this.progressDot(task, 3)
             }
             if (task.estimatedPomodoros >= 4) {
-              this.progressDot(task.completedPomodoros >= 4, this.getCategoryMetaFor(task.category).color)
+              this.progressDot(task, 4)
             }
             if (task.estimatedPomodoros >= 5) {
-              this.progressDot(task.completedPomodoros >= 5, this.getCategoryMetaFor(task.category).color)
+              this.progressDot(task, 5)
             }
             if (task.estimatedPomodoros >= 6) {
-              this.progressDot(task.completedPomodoros >= 6, this.getCategoryMetaFor(task.category).color)
+              this.progressDot(task, 6)
             }
           }
           .margin({ right: 6, top: 2, bottom: 2 })
@@ -413,7 +420,7 @@ export struct TasksTabContent {
       Blank()
     }
     .width('100%')
-    .padding({ top: 6, bottom: 6, left: 4, right: 4 })
+    .padding({ top: 6, bottom: 4 })
   }
 
   build() {
@@ -437,14 +444,14 @@ export struct TasksTabContent {
 
           // Category CRUD Manager trigger
           Button('分类')
-            .height(38)
+            .height(40)
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
             .backgroundColor($r('app.color.surface_card_solid'))
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
-            .borderRadius(19)
-            .padding({ left: 13, right: 13 })
+            .borderRadius(20)
+            .padding({ left: 14, right: 14 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
               this.showCategoryManager = true;
@@ -453,6 +460,7 @@ export struct TasksTabContent {
               detents: [SheetSize.LARGE, SheetSize.MEDIUM],
               backgroundColor: $r('app.color.page_bg'),
               blurStyle: BlurStyle.Thick,
+              scrollSizeMode: ScrollSizeMode.CONTINUOUS,
               showClose: false,
               onDisappear: () => {
                 this.ensureSelectedCategoryValid();
@@ -472,9 +480,9 @@ export struct TasksTabContent {
                 .fontColor('#FFFFFF')
             }
           }
-          .height(38)
-          .padding({ left: 13, right: 15 })
-          .borderRadius(19)
+          .height(40)
+          .padding({ left: 14, right: 16 })
+          .borderRadius(20)
           .fontColor('#FFFFFF')
           .backgroundColor($r('app.color.accent_focus_fill'))
           .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.94 })
@@ -486,6 +494,7 @@ export struct TasksTabContent {
             detents: [SheetSize.LARGE, SheetSize.MEDIUM],
             backgroundColor: $r('app.color.page_bg'),
             blurStyle: BlurStyle.Thick,
+            scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             showClose: false,
             onDisappear: () => {
               this.editingTask = null;
@@ -495,13 +504,13 @@ export struct TasksTabContent {
         .width('100%')
         .padding({ top: this.topSafeVp + 8, left: 20, right: 20 })
 
-        // Top controls wrapped in clean 20vp padded container (no calc() expressions, zero redundant blur passes)
+        // Top controls wrapped in clean 20vp padded container
         Column({ space: 10 }) {
           // One-line Inline Quick Add Bar
           Row({ space: 8 }) {
             TextInput({ placeholder: '一句快速添加任务，回车即创建...', text: this.quickAddText })
               .layoutWeight(1)
-              .height(38)
+              .height(40)
               .maxLength(60)
               .fontSize(14)
               .fontColor($r('app.color.text_primary'))
@@ -517,16 +526,17 @@ export struct TasksTabContent {
               })
 
             Button('添加')
-              .height(32)
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
               .fontColor(this.quickAddText.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
               .backgroundColor(this.quickAddText.trim().length > 0
                 ? $r('app.color.accent_focus_fill')
                 : $r('app.color.surface_pill'))
-              .borderRadius(16)
-              .padding({ left: 12, right: 12 })
               .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+              .height(34)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .borderRadius(17)
+              .padding({ left: 12, right: 12 })
+              .responseRegion({ x: -2, y: -3, width: '100%', height: 40 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
               .enabled(this.quickAddText.trim().length > 0)
               .onClick(() => {
@@ -534,7 +544,7 @@ export struct TasksTabContent {
               })
           }
           .width('100%')
-          .height(44)
+          .height(46)
           .padding({ left: 14, right: 8 })
           .borderRadius(16)
           .backgroundColor($r('app.color.surface_card_solid'))
@@ -549,7 +559,7 @@ export struct TasksTabContent {
 
             TextInput({ placeholder: '搜索任务名称或备注...', text: this.searchQuery })
               .layoutWeight(1)
-              .height(38)
+              .height(40)
               .maxLength(40)
               .fontSize(14)
               .fontColor($r('app.color.text_primary'))
@@ -569,6 +579,7 @@ export struct TasksTabContent {
                 .fontColor($r('app.color.text_secondary'))
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(17)
+                .responseRegion({ x: -3, y: -3, width: 40, height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
                 .accessibilityText('清空搜索关键词')
                 .onClick(() => {
@@ -577,7 +588,7 @@ export struct TasksTabContent {
             }
           }
           .width('100%')
-          .height(42)
+          .height(44)
           .padding({ left: 14, right: 10 })
           .borderRadius(16)
           .backgroundColor($r('app.color.surface_card_solid'))
@@ -586,14 +597,15 @@ export struct TasksTabContent {
           // Status filter segmented capsule
           Row({ space: 4 }) {
             Button(`进行中 (${this.getActiveCount()})`)
+              .fontColor(!this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+              .backgroundColor(!this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
+              .animation({ duration: 200, curve: Curve.FastOutSlowIn })
               .layoutWeight(1)
               .height(36)
               .fontSize(14)
               .fontWeight(!this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
-              .fontColor(!this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-              .backgroundColor(!this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
               .borderRadius(18)
-              .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
               .onClick(() => {
                 if (this.showCompleted) {
@@ -604,14 +616,15 @@ export struct TasksTabContent {
               })
 
             Button(`已完成 (${this.getCompletedCount()})`)
+              .fontColor(this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+              .backgroundColor(this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
+              .animation({ duration: 200, curve: Curve.FastOutSlowIn })
               .layoutWeight(1)
               .height(36)
               .fontSize(14)
               .fontWeight(this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
-              .fontColor(this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-              .backgroundColor(this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
               .borderRadius(18)
-              .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
               .onClick(() => {
                 if (!this.showCompleted) {
@@ -633,9 +646,6 @@ export struct TasksTabContent {
         Scroll() {
           Row({ space: 8 }) {
             Button(`全部 ${this.getCategoryCountInTab('all')}`)
-              .height(34)
-              .fontSize(12)
-              .fontWeight(this.getEffectiveSelectedCategory() === 'all' ? FontWeight.Medium : FontWeight.Regular)
               .fontColor(this.getEffectiveSelectedCategory() === 'all' ? '#FFFFFF' : $r('app.color.text_secondary'))
               .backgroundColor(this.getEffectiveSelectedCategory() === 'all'
                 ? $r('app.color.accent_focus_fill')
@@ -644,9 +654,13 @@ export struct TasksTabContent {
                 width: 0.5,
                 color: this.getEffectiveSelectedCategory() === 'all' ? $r('app.color.accent_focus_fill') : $r('app.color.border_hairline')
               })
-              .borderRadius(17)
-              .padding({ left: 13, right: 13 })
               .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+              .height(36)
+              .fontSize(12)
+              .fontWeight(this.getEffectiveSelectedCategory() === 'all' ? FontWeight.Medium : FontWeight.Regular)
+              .borderRadius(18)
+              .padding({ left: 13, right: 13 })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
               .onClick(() => {
                 this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -669,36 +683,39 @@ export struct TasksTabContent {
                     .maxLines(1)
                 }
               }
-              .height(34)
               .backgroundColor(this.getEffectiveSelectedCategory() === cat.id ? cat.color : $r('app.color.surface_card_solid'))
               .border({
                 width: 0.5,
                 color: this.getEffectiveSelectedCategory() === cat.id ? cat.color : $r('app.color.border_hairline')
               })
-              .borderRadius(17)
+              .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+              .height(36)
+              .borderRadius(18)
               .padding({ left: 12, right: 12 })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
               .onClick(() => {
                 this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
                   this.selectedCategory = cat.id;
                 });
               })
-            }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}_${this.getEffectiveSelectedCategory() === cat.id}_${this.getCategoryCountInTab(cat.id)}`)
+            }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}`)
 
             Button('+ 管理')
-              .height(34)
+              .height(36)
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.accent_countup'))
               .backgroundColor($r('app.color.accent_countup_soft'))
-              .borderRadius(17)
+              .borderRadius(18)
               .padding({ left: 12, right: 12 })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
               .onClick(() => {
                 this.showCategoryManager = true;
               })
           }
-          .padding({ left: 20, right: 20 })
+          .padding({ left: 20, right: 20, top: 2, bottom: 2 })
         }
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
@@ -726,11 +743,11 @@ export struct TasksTabContent {
               .fontColor($r('app.color.text_primary'))
             if (this.searchQuery.trim().length > 0) {
               Button('清除搜索关键词')
-                .height(36)
+                .height(40)
                 .fontSize(13)
                 .fontColor($r('app.color.accent_focus'))
                 .backgroundColor($r('app.color.accent_focus_soft'))
-                .borderRadius(18)
+                .borderRadius(20)
                 .padding({ left: 16, right: 16 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
@@ -746,36 +763,36 @@ export struct TasksTabContent {
           .layoutWeight(1)
           .justifyContent(FlexAlign.Center)
           .padding({ bottom: 100 })
-      } else {
-        List({ space: 10 }) {
-          if (this.getEffectiveSelectedCategory() === 'all') {
-            ForEach(this.getGroupedTasks(), (group: TaskCategoryGroup) => {
-              ListItemGroup({ header: this.groupHeaderBuilder(group), space: 10 }) {
-                ForEach(group.tasks, (task: FocusTask) => {
-                  ListItem() {
-                    this.taskCardItem(task)
-                  }
-                  .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
-                }, (task: FocusTask) => `${task.id}_${this.activeTaskId === task.id}_${this.dataVersion}`)
-              }
-            }, (group: TaskCategoryGroup) => `grp_${group.category}_${group.tasks.length}_${this.dataVersion}_${this.activeTaskId}_${this.searchQuery}`)
-          } else {
-            ForEach(this.getFilteredTasks(), (task: FocusTask) => {
-              ListItem() {
-                this.taskCardItem(task)
-              }
-              .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
-            }, (task: FocusTask) => `${task.id}_${this.activeTaskId === task.id}_${this.dataVersion}`)
+        } else {
+          List({ space: 10 }) {
+            if (this.getEffectiveSelectedCategory() === 'all') {
+              ForEach(this.getGroupedTasks(), (group: TaskCategoryGroup) => {
+                ListItemGroup({ header: this.groupHeaderBuilder(group), space: 10 }) {
+                  ForEach(group.tasks, (task: FocusTask) => {
+                    ListItem() {
+                      this.taskCardItem(task)
+                    }
+                    .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
+                  }, (task: FocusTask) => this.getTaskRenderKey(task))
+                }
+              }, (group: TaskCategoryGroup) => `grp_${group.category}_${group.label}_${group.color}_${group.tasks.length}`)
+            } else {
+              ForEach(this.getFilteredTasks(), (task: FocusTask) => {
+                ListItem() {
+                  this.taskCardItem(task)
+                }
+                .swipeAction({ end: this.swipeDeleteBuilder(task.id) })
+              }, (task: FocusTask) => this.getTaskRenderKey(task))
+            }
           }
+          .width('100%')
+          .layoutWeight(1)
+          .cachedCount(4)
+          .padding({ left: 20, right: 20 })
+          .contentEndOffset(96 + this.bottomSafeVp)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
         }
-        .width('100%')
-        .height('100%')
-        .layoutWeight(1)
-        .padding({ left: 20, right: 20 })
-        .contentEndOffset(96 + this.bottomSafeVp)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      }
       }
       .width('100%')
       .height('100%')
