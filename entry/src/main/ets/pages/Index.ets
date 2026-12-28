@@ -5,16 +5,10 @@ import { StatsTabContent } from './StatsTabContent';
 import { SettingsTabContent } from './SettingsTabContent';
 import { FocusReflectionSheet } from '../components/FocusReflectionSheet';
 
-interface NavTabItem {
-  index: number;
-  label: string;
-  icon: Resource;
-}
-
 @Entry
 @Component
 struct Index {
-  @StorageLink(StoreKeys.REQUESTED_TAB) currentIndex: number = 0;
+  @StorageLink(StoreKeys.REQUESTED_TAB) @Watch('onCurrentIndexChange') currentIndex: number = 0;
   @State showReflectionSheet: boolean = false;
   @StorageProp(StoreKeys.BANNER_MSG) bannerMessage: string = '';
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
@@ -26,12 +20,16 @@ struct Index {
   @StorageProp(StoreKeys.PENDING_REFLECTION_INT) pendingReflectionInt: number = 0;
 
   private controller: PomodoroController = PomodoroController.getInstance();
-  private readonly navItems: NavTabItem[] = [
-    { index: 0, label: '专注', icon: $r('app.media.ic_focus') },
-    { index: 1, label: '任务', icon: $r('app.media.ic_tasks') },
-    { index: 2, label: '统计', icon: $r('app.media.ic_stats') },
-    { index: 3, label: '设置', icon: $r('app.media.ic_settings') }
-  ];
+  private tabsController: TabsController = new TabsController();
+
+  pageTransition() {
+    PageTransitionEnter({ type: RouteType.Pop, duration: 220, curve: Curve.FastOutSlowIn })
+      .opacity(0.65)
+      .scale({ x: 0.98, y: 0.98 });
+    PageTransitionExit({ type: RouteType.Push, duration: 200, curve: Curve.FastOutSlowIn })
+      .opacity(0.65)
+      .scale({ x: 0.98, y: 0.98 });
+  }
 
   aboutToAppear(): void {
     try {
@@ -43,6 +41,26 @@ struct Index {
       this.currentIndex = 0;
     }
     this.showReflectionSheet = this.pendingReflectionId.length > 0;
+  }
+
+  private onCurrentIndexChange(): void {
+    const safeIndex = Math.max(0, Math.min(3, this.currentIndex));
+    if (safeIndex !== this.currentIndex) {
+      this.currentIndex = safeIndex;
+      return;
+    }
+    try {
+      this.tabsController.changeIndex(safeIndex);
+    } catch (err) {
+      // Ignore before Tabs mounts in previewer
+    }
+  }
+
+  private switchTab(targetIndex: number): void {
+    if (this.currentIndex === targetIndex) {
+      return;
+    }
+    this.currentIndex = targetIndex;
   }
 
   private onPendingReflectionChange(): void {
@@ -63,20 +81,74 @@ struct Index {
     })
   }
 
+  @Builder
+  navTabItem(index: number, label: string, icon: Resource) {
+    Column({ space: 3 }) {
+      Image(icon)
+        .width(22)
+        .height(22)
+        .fillColor(this.currentIndex === index
+          ? $r('app.color.accent_focus')
+          : $r('app.color.text_tertiary'))
+        .scale({
+          x: this.currentIndex === index ? 1.06 : 1.0,
+          y: this.currentIndex === index ? 1.06 : 1.0
+        })
+        .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+
+      Text(label)
+        .fontSize(11)
+        .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Regular)
+        .fontColor(this.currentIndex === index
+          ? $r('app.color.accent_focus')
+          : $r('app.color.text_tertiary'))
+    }
+    .layoutWeight(1)
+    .height(52)
+    .justifyContent(FlexAlign.Center)
+    .borderRadius(22)
+    .backgroundColor(this.currentIndex === index
+      ? $r('app.color.accent_focus_soft')
+      : Color.Transparent)
+    .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
+    .accessibilityGroup(true)
+    .accessibilityText(`${label}标签页${this.currentIndex === index ? '，当前选中' : ''}`)
+    .onClick(() => {
+      this.switchTab(index);
+    })
+  }
+
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // Main Tab Content Area
-      Column() {
-        if (this.currentIndex === 0) {
+      // Hardware-accelerated Tabs preserve scroll positions, Canvas, and cached stats across switches
+      Tabs({ barPosition: BarPosition.End, index: this.currentIndex, controller: this.tabsController }) {
+        TabContent() {
           FocusTabContent()
-        } else if (this.currentIndex === 1) {
+        }
+
+        TabContent() {
           TasksTabContent()
-        } else if (this.currentIndex === 2) {
+        }
+
+        TabContent() {
           StatsTabContent()
-        } else {
+        }
+
+        TabContent() {
           SettingsTabContent()
         }
       }
+      .barWidth(0)
+      .barHeight(0)
+      .scrollable(false)
+      .animationDuration(240)
+      .fadingEdge(false)
+      .onChange((index: number) => {
+        if (this.currentIndex !== index) {
+          this.currentIndex = index;
+        }
+      })
       .width('100%')
       .height('100%')
 
@@ -109,43 +181,22 @@ struct Index {
           offsetX: 0,
           offsetY: 6
         })
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
         .accessibilityGroup(true)
         .onClick(() => {
           this.controller.dismissBanner();
         })
-        .transition(TransitionEffect.OPACITY.animation({ duration: 220 }))
+        .transition(TransitionEffect.OPACITY
+          .combine(TransitionEffect.translate({ y: 12 }))
+          .animation({ duration: 220, curve: Curve.FastOutSlowIn }))
       }
 
-      // HarmonyOS Native Floating Frosted-Glass Bottom Navigation Bar
-      Row() {
-        ForEach(this.navItems, (item: NavTabItem) => {
-          Column({ space: 3 }) {
-            Image(item.icon)
-              .width(22)
-              .height(22)
-              .fillColor(this.currentIndex === item.index
-                ? $r('app.color.accent_focus')
-                : $r('app.color.text_tertiary'))
-
-            Text(item.label)
-              .fontSize(11)
-              .fontWeight(this.currentIndex === item.index ? FontWeight.Medium : FontWeight.Regular)
-              .fontColor(this.currentIndex === item.index
-                ? $r('app.color.accent_focus')
-                : $r('app.color.text_tertiary'))
-          }
-          .layoutWeight(1)
-          .height(52)
-          .justifyContent(FlexAlign.Center)
-          .borderRadius(22)
-          .backgroundColor(this.currentIndex === item.index
-            ? $r('app.color.accent_focus_soft')
-            : Color.Transparent)
-          .accessibilityGroup(true)
-          .onClick(() => {
-            this.currentIndex = item.index;
-          })
-        }, (item: NavTabItem) => `nav_${item.index}_${this.currentIndex === item.index}`)
+      // HarmonyOS Native Floating Frosted-Glass Bottom Navigation Bar (persistent nodes -> silky transitions)
+      Row({ space: 2 }) {
+        this.navTabItem(0, '专注', $r('app.media.ic_focus'))
+        this.navTabItem(1, '任务', $r('app.media.ic_tasks'))
+        this.navTabItem(2, '统计', $r('app.media.ic_stats'))
+        this.navTabItem(3, '设置', $r('app.media.ic_settings'))
       }
       .width('92%')
       .constraintSize({ maxWidth: 444 })

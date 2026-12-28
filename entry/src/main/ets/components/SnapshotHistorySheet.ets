@@ -128,6 +128,7 @@ export struct SnapshotHistorySheet {
           .backgroundColor($r('app.color.accent_focus_soft'))
           .borderRadius(17)
           .padding({ left: 16, right: 16 })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
               this.onClose();
@@ -165,6 +166,8 @@ export struct SnapshotHistorySheet {
                   .fontColor(this.currentFrequency() === freq ? '#FFFFFF' : $r('app.color.text_secondary'))
                   .backgroundColor(this.currentFrequency() === freq ? $r('app.color.accent_break_fill') : $r('app.color.surface_pill'))
                   .borderRadius(18)
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     const createdNow = this.controller.setAutoSnapshotFrequency(freq);
                     this.showInlineFeedback(
@@ -174,7 +177,7 @@ export struct SnapshotHistorySheet {
                       false
                     );
                   })
-              }, (freq: AutoSnapshotFrequency) => `${freq}_${this.currentFrequency() === freq}`)
+              }, (freq: AutoSnapshotFrequency) => freq)
             }
             .width('100%')
 
@@ -192,6 +195,7 @@ export struct SnapshotHistorySheet {
               .fontColor('#FFFFFF')
               .backgroundColor($r('app.color.accent_focus_fill'))
               .borderRadius(22)
+              .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
               .onClick(() => {
                 const created = this.controller.createManualSnapshot();
                 this.showInlineFeedback(`已保存快照：${created.dateKey} ${created.timeLabel}（${created.taskCount} 任务 · ${created.recordCount} 记录）`, false);
@@ -280,6 +284,7 @@ export struct SnapshotHistorySheet {
                       .fontColor($r('app.color.accent_focus'))
                       .backgroundColor($r('app.color.accent_focus_soft'))
                       .borderRadius(18)
+                      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
                       .onClick(() => {
                         this.confirmRestore(snap);
                       })
@@ -292,6 +297,7 @@ export struct SnapshotHistorySheet {
                       .backgroundColor($r('app.color.danger_soft'))
                       .borderRadius(18)
                       .padding({ left: 16, right: 16 })
+                      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                       .onClick(() => {
                         this.confirmDelete(snap);
                       })
@@ -303,7 +309,7 @@ export struct SnapshotHistorySheet {
                 .borderRadius(18)
                 .backgroundColor($r('app.color.surface_card_solid'))
                 .border({ width: 0.5, color: $r('app.color.border_hairline') })
-              }, (snap: SnapshotEntryMeta) => `${snap.id}_${this.dataVersion}`)
+              }, (snap: SnapshotEntryMeta) => snap.id)
             }
           }
           .width('100%')

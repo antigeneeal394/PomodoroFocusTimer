@@ -193,6 +193,7 @@ export class PomodoroController {
   private bannerTimerId: number = -1;
   private mirrorSyncTimerId: number = -1;
   private hasPendingMirrorSync: boolean = false;
+  private pendingMirrorAllowEmpty: boolean = false;
   private isDowngradeReadOnlyMode: boolean = false;
   private lastMigrationSummary: MigrationSummary | null = null;
   private dataVersion: number = 0;
@@ -531,7 +532,9 @@ export class PomodoroController {
       clearTimeout(this.mirrorSyncTimerId);
       this.mirrorSyncTimerId = -1;
     }
+    const effectiveAllowEmpty = allowEmptyOverwrite || this.pendingMirrorAllowEmpty;
     this.hasPendingMirrorSync = false;
+    this.pendingMirrorAllowEmpty = false;
     if (this.isDowngradeReadOnlyMode) {
       return;
     }
@@ -540,23 +543,26 @@ export class PomodoroController {
       this.categories,
       this.tasks,
       this.records,
-      allowEmptyOverwrite,
+      effectiveAllowEmpty,
       this.thoughts
     );
   }
 
-  private schedulePrimaryMirrorSync(): void {
+  private schedulePrimaryMirrorSync(allowEmptyOverwrite: boolean = false, delayMs: number = 360): void {
     if (this.isDowngradeReadOnlyMode) {
       return;
     }
     this.hasPendingMirrorSync = true;
+    if (allowEmptyOverwrite) {
+      this.pendingMirrorAllowEmpty = true;
+    }
     if (this.mirrorSyncTimerId !== -1) {
       clearTimeout(this.mirrorSyncTimerId);
     }
     this.mirrorSyncTimerId = setTimeout(() => {
       this.mirrorSyncTimerId = -1;
-      this.syncPrimaryMirrorNow(false);
-    }, 1200);
+      this.syncPrimaryMirrorNow(this.pendingMirrorAllowEmpty);
+    }, Math.max(120, delayMs));
   }
 
   private buildDataProtectionStatusText(): string {
@@ -908,7 +914,7 @@ export class PomodoroController {
     };
     this.categories = this.categories.concat([created]);
     this.storage.saveCategories(this.categories);
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.showBanner(`已新建分类「${label}」`);
@@ -951,7 +957,7 @@ export class PomodoroController {
     }
     this.categories = next;
     this.storage.saveCategories(this.categories);
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.showBanner(`已更新分类「${label}」`);
@@ -998,7 +1004,7 @@ export class PomodoroController {
     this.tasks = updatedTasks;
     this.storage.saveCategories(this.categories);
     this.storage.saveTasks(this.tasks);
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.syncWidgetsNow();
@@ -1595,7 +1601,7 @@ export class PomodoroController {
         actuallyCompleted = true;
       }
     }
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.dismissPendingReflection();
     this.haptic.tapLight();
     this.bumpDataVersion();
@@ -1784,7 +1790,7 @@ export class PomodoroController {
     next.customSoundPresets.unshift(preset);
     this.settings = next;
     this.storage.saveSettings(this.settings);
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.showBanner(`已保存自定义配方「${name}」`);
@@ -1797,7 +1803,7 @@ export class PomodoroController {
     next.customSoundPresets = next.customSoundPresets.filter((p: SoundMixPreset) => p.id !== presetId);
     this.settings = next;
     this.storage.saveSettings(this.settings);
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.haptic.tapLight();
     this.bumpDataVersion();
     if (target) {
@@ -2177,7 +2183,7 @@ export class PomodoroController {
       return;
     }
     this.storage.saveThoughts(this.thoughts);
-    this.syncPrimaryMirrorNow(true);
+    this.schedulePrimaryMirrorSync(true, 360);
     this.haptic.tapLight();
     AppStorage.setOrCreate<number>(StoreKeys.THOUGHT_COUNT, this.thoughts.length);
     this.bumpDataVersion();
@@ -2193,7 +2199,7 @@ export class PomodoroController {
     this.addTask(title, note, this.getDefaultCategoryId(), 1, false, TaskPriority.MEDIUM);
     this.thoughts = this.thoughts.filter((item: FocusThoughtItem) => item.id !== thoughtId);
     this.storage.saveThoughts(this.thoughts);
-    this.syncPrimaryMirrorNow(true);
+    this.schedulePrimaryMirrorSync(true, 360);
     AppStorage.setOrCreate<number>(StoreKeys.THOUGHT_COUNT, this.thoughts.length);
     this.bumpDataVersion();
     this.showBanner(`已将「${title}」转为待办任务`);
@@ -2206,7 +2212,7 @@ export class PomodoroController {
     }
     this.thoughts = [];
     this.storage.saveThoughts([]);
-    this.syncPrimaryMirrorNow(true);
+    this.schedulePrimaryMirrorSync(true, 360);
     this.haptic.tapLight();
     AppStorage.setOrCreate<number>(StoreKeys.THOUGHT_COUNT, 0);
     this.bumpDataVersion();
@@ -2295,7 +2301,7 @@ export class PomodoroController {
       this.activeTaskId = task.id;
     }
     this.storage.saveTasks(this.tasks);
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.haptic.tapLight();
     this.pushReactiveState();
     this.bumpDataVersion();
@@ -2344,7 +2350,7 @@ export class PomodoroController {
     }
     this.tasks = updated;
     this.storage.saveTasks(this.tasks);
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.pushReactiveState();
     this.bumpDataVersion();
     if (this.activeTaskId === taskId) {
@@ -2406,7 +2412,7 @@ export class PomodoroController {
     }
     this.tasks = updated;
     this.storage.saveTasks(this.tasks);
-    this.schedulePrimaryMirrorSync();
+    this.schedulePrimaryMirrorSync(false, 360);
     this.haptic.tapLight();
     this.bumpDataVersion();
     if (justCompletedAll) {
@@ -2450,7 +2456,7 @@ export class PomodoroController {
       activeChanged = true;
     }
     this.storage.saveTasks(this.tasks);
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     if (activeChanged) {
       this.persistTimerState();
       this.pushReactiveState();
@@ -2471,7 +2477,7 @@ export class PomodoroController {
       this.activeTaskId = nextOpen ? nextOpen.id : '';
     }
     this.storage.saveTasks(this.tasks);
-    this.syncPrimaryMirrorNow(true);
+    this.schedulePrimaryMirrorSync(true, 360);
     this.haptic.tapLight();
     this.pushReactiveState();
     this.bumpDataVersion();
@@ -2690,7 +2696,7 @@ export class PomodoroController {
     }
     this.records = updated;
     this.storage.saveRecords(this.records);
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.syncWidgetsNow();
@@ -2746,7 +2752,7 @@ export class PomodoroController {
       this.deferredReflectionRecord = null;
     }
 
-    this.syncPrimaryMirrorNow(true);
+    this.schedulePrimaryMirrorSync(true, 360);
     this.haptic.tapLight();
     this.bumpDataVersion();
     this.syncWidgetsNow();
@@ -2815,7 +2821,7 @@ export class PomodoroController {
       this.storage.saveTasks(this.tasks);
     }
 
-    this.syncPrimaryMirrorNow(false);
+    this.schedulePrimaryMirrorSync(false, 360);
     this.haptic.tapMedium();
     this.pushReactiveState();
     this.bumpDataVersion();

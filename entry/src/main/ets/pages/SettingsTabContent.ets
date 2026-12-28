@@ -115,6 +115,7 @@ export struct SettingsTabContent {
             .borderRadius(18)
             .enabled(canMinus)
             .opacity(canMinus ? 1.0 : 0.4)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
             .accessibilityText(`减少${title}`)
             .onClick(onMinus)
 
@@ -137,6 +138,7 @@ export struct SettingsTabContent {
             .borderRadius(18)
             .enabled(canPlus)
             .opacity(canPlus ? 1.0 : 0.4)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
             .accessibilityText(`增加${title}`)
             .onClick(onPlus)
         }
@@ -256,31 +258,39 @@ export struct SettingsTabContent {
             this.currentSettings().longBreakEnabled,
             (val: boolean) => {
               if (val !== this.controller.getSettings().longBreakEnabled) {
-                this.patchSettings((d: TimerSettings) => { d.longBreakEnabled = val; });
+                this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                  this.patchSettings((d: TimerSettings) => { d.longBreakEnabled = val; });
+                });
               }
             },
             true
           )
 
           if (this.currentSettings().longBreakEnabled) {
-            this.stepperRow(
-              '长休息时长',
-              '推荐 15 ~ 25 分钟充分恢复专注精力',
-              `${this.currentSettings().longBreakMinutes} 分钟`,
-              this.currentSettings().longBreakMinutes > 10,
-              this.currentSettings().longBreakMinutes < 60,
-              () => {
-                this.patchSettings((d: TimerSettings) => {
-                  d.longBreakMinutes = stepLongBreakMinutesValue(d.longBreakMinutes, false);
-                });
-              },
-              () => {
-                this.patchSettings((d: TimerSettings) => {
-                  d.longBreakMinutes = stepLongBreakMinutesValue(d.longBreakMinutes, true);
-                });
-              },
-              true
-            )
+            Column() {
+              this.stepperRow(
+                '长休息时长',
+                '推荐 15 ~ 25 分钟充分恢复专注精力',
+                `${this.currentSettings().longBreakMinutes} 分钟`,
+                this.currentSettings().longBreakMinutes > 10,
+                this.currentSettings().longBreakMinutes < 60,
+                () => {
+                  this.patchSettings((d: TimerSettings) => {
+                    d.longBreakMinutes = stepLongBreakMinutesValue(d.longBreakMinutes, false);
+                  });
+                },
+                () => {
+                  this.patchSettings((d: TimerSettings) => {
+                    d.longBreakMinutes = stepLongBreakMinutesValue(d.longBreakMinutes, true);
+                  });
+                },
+                true
+              )
+            }
+            .width('100%')
+            .transition(TransitionEffect.OPACITY
+              .combine(TransitionEffect.translate({ y: -4 }))
+              .animation({ duration: 200, curve: Curve.FastOutSlowIn }))
           }
 
           this.stepperRow(
@@ -305,8 +315,7 @@ export struct SettingsTabContent {
         .width('100%')
         .padding({ left: 18, right: 18, top: 16, bottom: 8 })
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Section 1.5: Landscape Desk Clock (Countdown/Count-Up + 3 Styles + OLED Burn-in)
@@ -431,8 +440,7 @@ export struct SettingsTabContent {
         .width('100%')
         .padding({ left: 18, right: 18, top: 16, bottom: 10 })
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Section 2: Focus Experience (including Strict Mode & Reflection)
@@ -543,8 +551,7 @@ export struct SettingsTabContent {
         .width('100%')
         .padding({ left: 18, right: 18, top: 16, bottom: 8 })
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Section 2.5: Focus Do Not Disturb Mode
@@ -639,8 +646,7 @@ export struct SettingsTabContent {
         .width('100%')
         .padding({ left: 18, right: 18, top: 16, bottom: 8 })
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Section 3: HarmonyOS NEXT Native Capabilities
@@ -733,8 +739,7 @@ export struct SettingsTabContent {
         .width('100%')
         .padding({ left: 18, right: 18, top: 16, bottom: 8 })
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Section 3.5: Native System Cloud Backup / Phone Clone + Local JSON/CSV Export
@@ -895,8 +900,7 @@ export struct SettingsTabContent {
         .width('100%')
         .padding(18)
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Section 4: Maintenance & Reset

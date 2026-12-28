@@ -144,6 +144,7 @@ export struct CategoryManagerSheet {
           .backgroundColor($r('app.color.accent_focus_soft'))
           .borderRadius(17)
           .padding({ left: 16, right: 16 })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
               this.onClose();
@@ -172,6 +173,7 @@ export struct CategoryManagerSheet {
                   .backgroundColor($r('app.color.surface_pill'))
                   .borderRadius(16)
                   .padding({ left: 12, right: 12 })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
                     this.resetEditor();
                   })
@@ -215,6 +217,11 @@ export struct CategoryManagerSheet {
                         width: this.selectedColor === hex ? 2.5 : 0.0,
                         color: $r('app.color.text_primary')
                       })
+                      .scale({
+                        x: this.selectedColor === hex ? 1.08 : 1.0,
+                        y: this.selectedColor === hex ? 1.08 : 1.0
+                      })
+                      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
 
                     if (this.selectedColor === hex) {
                       Image($r('app.media.ic_check'))
@@ -226,11 +233,12 @@ export struct CategoryManagerSheet {
                   .width(38)
                   .height(38)
                   .margin({ right: 6, bottom: 4 })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
                   .accessibilityText(`选择分类颜色 ${hex}`)
                   .onClick(() => {
                     this.selectedColor = hex;
                   })
-                }, (hex: string) => `${hex}_${this.selectedColor === hex}`)
+                }, (hex: string) => hex)
               }
               .width('100%')
             }
@@ -245,6 +253,8 @@ export struct CategoryManagerSheet {
               .backgroundColor(this.nameInput.trim().length > 0 ? this.selectedColor : $r('app.color.surface_pill'))
               .borderRadius(21)
               .enabled(this.nameInput.trim().length > 0)
+              .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+              .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
               .onClick(() => {
                 this.handleSubmit();
               })
@@ -291,6 +301,7 @@ export struct CategoryManagerSheet {
                 .fontColor($r('app.color.text_secondary'))
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(17)
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
                 .accessibilityText('清空分类搜索')
                 .onClick(() => {
                   this.searchQuery = '';
@@ -342,6 +353,7 @@ export struct CategoryManagerSheet {
                     .backgroundColor(cat.softBg)
                     .borderRadius(17)
                     .padding({ left: 12, right: 12 })
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.startEdit(cat);
                     })
@@ -354,6 +366,7 @@ export struct CategoryManagerSheet {
                     .backgroundColor(this.allCategories().length > 1 ? $r('app.color.danger_soft') : $r('app.color.surface_pill'))
                     .borderRadius(17)
                     .padding({ left: 12, right: 12 })
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.confirmDelete(cat);
                     })
@@ -366,7 +379,8 @@ export struct CategoryManagerSheet {
                   width: this.editingId === cat.id ? 1.5 : 0.5,
                   color: this.editingId === cat.id ? cat.color : $r('app.color.border_hairline')
                 })
-              }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}_${this.dataVersion}_${this.editingId === cat.id}`)
+                .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+              }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}_${this.dataVersion}`)
             }
           }
           .width('100%')

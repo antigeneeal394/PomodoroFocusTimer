@@ -78,6 +78,39 @@ export struct FocusReflectionSheet {
     }
   }
 
+  @Builder
+  moodCard(mood: MoodMeta) {
+    Column({ space: 6 }) {
+      Column()
+        .width(10)
+        .height(10)
+        .borderRadius(5)
+        .backgroundColor(this.selectedMood === mood.id ? '#FFFFFF' : mood.color)
+
+      Text(mood.label)
+        .fontSize(13)
+        .fontWeight(this.selectedMood === mood.id ? FontWeight.Bold : FontWeight.Medium)
+        .fontColor(this.selectedMood === mood.id ? '#FFFFFF' : $r('app.color.text_primary'))
+        .maxLines(1)
+    }
+    .layoutWeight(1)
+    .height(68)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .borderRadius(18)
+    .backgroundColor(this.selectedMood === mood.id ? this.getMoodSelectedBg(mood.id) : $r('app.color.surface_card_solid'))
+    .border({
+      width: this.selectedMood === mood.id ? 1.5 : 0.5,
+      color: this.selectedMood === mood.id ? this.getMoodSelectedBg(mood.id) : $r('app.color.border_hairline')
+    })
+    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+    .accessibilityGroup(true)
+    .onClick(() => {
+      this.selectedMood = mood.id;
+    })
+  }
+
   build() {
     Column() {
       // Sticky Header
@@ -103,6 +136,7 @@ export struct FocusReflectionSheet {
           .backgroundColor($r('app.color.surface_pill'))
           .borderRadius(18)
           .padding({ left: 14, right: 14 })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             this.handleSkip();
           })
@@ -149,7 +183,7 @@ export struct FocusReflectionSheet {
             .backgroundColor($r('app.color.accent_warn_soft'))
           }
 
-          // Mood Tag Picker
+          // Mood Tag Picker (persistent nodes -> silky color/border transition)
           Column({ space: 10 }) {
             Text('刚才的专注状态如何？')
               .fontSize(13)
@@ -158,35 +192,9 @@ export struct FocusReflectionSheet {
               .width('100%')
 
             Row({ space: 10 }) {
-              ForEach(MOOD_LIST, (mood: MoodMeta) => {
-                Column({ space: 6 }) {
-                  Column()
-                    .width(10)
-                    .height(10)
-                    .borderRadius(5)
-                    .backgroundColor(this.selectedMood === mood.id ? '#FFFFFF' : mood.color)
-
-                  Text(mood.label)
-                    .fontSize(13)
-                    .fontWeight(this.selectedMood === mood.id ? FontWeight.Bold : FontWeight.Medium)
-                    .fontColor(this.selectedMood === mood.id ? '#FFFFFF' : $r('app.color.text_primary'))
-                    .maxLines(1)
-                }
-                .layoutWeight(1)
-                .height(68)
-                .justifyContent(FlexAlign.Center)
-                .alignItems(HorizontalAlign.Center)
-                .borderRadius(18)
-                .backgroundColor(this.selectedMood === mood.id ? this.getMoodSelectedBg(mood.id) : $r('app.color.surface_card_solid'))
-                .border({
-                  width: this.selectedMood === mood.id ? 1.5 : 0.5,
-                  color: this.selectedMood === mood.id ? this.getMoodSelectedBg(mood.id) : $r('app.color.border_hairline')
-                })
-                .accessibilityGroup(true)
-                .onClick(() => {
-                  this.selectedMood = mood.id;
-                })
-              }, (mood: MoodMeta) => `${mood.id}_${this.selectedMood === mood.id}`)
+              this.moodCard(MOOD_LIST[0])
+              this.moodCard(MOOD_LIST[1])
+              this.moodCard(MOOD_LIST[2])
             }
             .width('100%')
           }
@@ -278,8 +286,11 @@ export struct FocusReflectionSheet {
                     .backgroundColor($r('app.color.accent_break_soft'))
                     .borderRadius(15)
                     .padding({ left: 10, right: 10 })
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
                     .onClick(() => {
-                      this.controller.convertThoughtToTask(thought.id);
+                      this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                        this.controller.convertThoughtToTask(thought.id);
+                      });
                     })
 
                   Button('×')
@@ -290,9 +301,12 @@ export struct FocusReflectionSheet {
                     .fontColor($r('app.color.text_secondary'))
                     .backgroundColor($r('app.color.surface_pill'))
                     .borderRadius(15)
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
                     .accessibilityText(`清除闪念 ${thought.content}`)
                     .onClick(() => {
-                      this.controller.dismissThought(thought.id);
+                      this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                        this.controller.dismissThought(thought.id);
+                      });
                     })
                 }
                 .width('100%')
@@ -333,6 +347,7 @@ export struct FocusReflectionSheet {
           .backgroundColor($r('app.color.accent_focus_fill'))
           .borderRadius(24)
           .margin({ top: 12 })
+          .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
           .onClick(() => {
             this.handleSave();
           })

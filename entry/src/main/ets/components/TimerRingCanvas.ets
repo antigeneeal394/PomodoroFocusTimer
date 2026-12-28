@@ -1,5 +1,26 @@
 import { formatSeconds, getPhaseEndHex, getPhaseAccentHex, getPhaseLabel, TimerPhase } from '../model/PomodoroModels';
 
+interface DialTickVector {
+  cos: number;
+  sin: number;
+  isMajor: boolean;
+}
+
+function buildDialTickVectors(): DialTickVector[] {
+  const vectors: DialTickVector[] = [];
+  for (let i = 0; i < 60; i++) {
+    const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
+    vectors.push({
+      cos: Math.cos(angle),
+      sin: Math.sin(angle),
+      isMajor: i % 5 === 0
+    });
+  }
+  return vectors;
+}
+
+const DIAL_TICK_VECTORS: DialTickVector[] = buildDialTickVectors();
+
 @Component
 export struct TimerRingCanvas {
   @Prop @Watch('drawDial') progress: number = 0;
@@ -40,30 +61,33 @@ export struct TimerRingCanvas {
 
     this.ctx.clearRect(0, 0, size, size);
 
-    // 1. Subtle 60-tick precision watch dial on outer perimeter
-    for (let i = 0; i < 60; i++) {
-      const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
-      const isMajor = i % 5 === 0;
-      const tickLen = isMajor ? 7.0 : 3.5;
-      const r1 = outerTickR - tickLen;
-      const r2 = outerTickR;
-      const x1 = cx + Math.cos(angle) * r1;
-      const y1 = cy + Math.sin(angle) * r1;
-      const x2 = cx + Math.cos(angle) * r2;
-      const y2 = cy + Math.sin(angle) * r2;
-
-      this.ctx.beginPath();
-      this.ctx.moveTo(x1, y1);
-      this.ctx.lineTo(x2, y2);
-      this.ctx.lineWidth = isMajor ? 1.6 : 1.0;
-      this.ctx.lineCap = 'round';
-      if (this.isDark) {
-        this.ctx.strokeStyle = isMajor ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.11)';
-      } else {
-        this.ctx.strokeStyle = isMajor ? 'rgba(17,20,26,0.22)' : 'rgba(17,20,26,0.09)';
+    // 1. Batched 60-tick precision watch dial (2 stroke calls total instead of 60 per second!)
+    this.ctx.lineCap = 'round';
+    const majorInnerR = outerTickR - 7.0;
+    this.ctx.beginPath();
+    for (let i = 0; i < DIAL_TICK_VECTORS.length; i++) {
+      const v = DIAL_TICK_VECTORS[i];
+      if (v.isMajor) {
+        this.ctx.moveTo(cx + v.cos * majorInnerR, cy + v.sin * majorInnerR);
+        this.ctx.lineTo(cx + v.cos * outerTickR, cy + v.sin * outerTickR);
       }
-      this.ctx.stroke();
     }
+    this.ctx.lineWidth = 1.6;
+    this.ctx.strokeStyle = this.isDark ? 'rgba(255,255,255,0.28)' : 'rgba(17,20,26,0.22)';
+    this.ctx.stroke();
+
+    const minorInnerR = outerTickR - 3.5;
+    this.ctx.beginPath();
+    for (let i = 0; i < DIAL_TICK_VECTORS.length; i++) {
+      const v = DIAL_TICK_VECTORS[i];
+      if (!v.isMajor) {
+        this.ctx.moveTo(cx + v.cos * minorInnerR, cy + v.sin * minorInnerR);
+        this.ctx.lineTo(cx + v.cos * outerTickR, cy + v.sin * outerTickR);
+      }
+    }
+    this.ctx.lineWidth = 1.0;
+    this.ctx.strokeStyle = this.isDark ? 'rgba(255,255,255,0.11)' : 'rgba(17,20,26,0.09)';
+    this.ctx.stroke();
 
     // 2. Soft recessed background track ring
     this.ctx.beginPath();

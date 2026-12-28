@@ -135,6 +135,7 @@ export struct BreathingGuideCard {
         .backgroundColor($r('app.color.surface_pill'))
         .borderRadius(16)
         .padding({ left: 11, right: 11 })
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
         .onClick(() => {
           if (this.onClose) {
             this.onClose();
@@ -144,8 +145,7 @@ export struct BreathingGuideCard {
     .width('100%')
     .padding({ left: 14, right: 14, top: 12, bottom: 12 })
     .borderRadius(20)
-    .backgroundColor($r('app.color.surface_card'))
-    .backgroundBlurStyle(BlurStyle.Thin)
+    .backgroundColor($r('app.color.surface_card_solid'))
     .border({ width: 0.8, color: $r('app.color.accent_break') })
   }
 }

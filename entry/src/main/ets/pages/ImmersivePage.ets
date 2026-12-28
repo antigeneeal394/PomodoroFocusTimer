@@ -24,17 +24,18 @@ interface OffsetPoint {
   y: number;
 }
 
-interface FlipClockTileItem {
-  slotKey: string;
-  value: string;
-  unit: string;
-  showColon: boolean;
-  partCount: number;
-}
-
 @Entry
 @Component
 struct ImmersivePage {
+  pageTransition() {
+    PageTransitionEnter({ type: RouteType.Push, duration: 240, curve: Curve.FastOutSlowIn })
+      .opacity(0)
+      .scale({ x: 0.96, y: 0.96 });
+    PageTransitionExit({ type: RouteType.Pop, duration: 200, curve: Curve.FastOutSlowIn })
+      .opacity(0)
+      .scale({ x: 0.96, y: 0.96 });
+  }
+
   @StorageProp(StoreKeys.PHASE) phase: string = TimerPhase.FOCUS;
   @StorageProp(StoreKeys.RUNNING) isRunning: boolean = false;
   @StorageProp(StoreKeys.IS_LONG_BREAK) isLongBreak: boolean = false;
@@ -410,21 +411,32 @@ struct ImmersivePage {
     .constraintSize({ maxWidth: '92%' })
   }
 
-  private getFlipClockTiles(): FlipClockTileItem[] {
-    const parts = splitClockParts(this.getDisplaySeconds());
-    const count = parts.length;
-    const units = count > 2 ? ['时', '分', '秒'] : ['分', '秒'];
-    const result: FlipClockTileItem[] = [];
-    for (let i = 0; i < count; i++) {
-      result.push({
-        slotKey: `tile_${count}_${units[i]}`,
-        value: parts[i],
-        unit: units[i],
-        showColon: i > 0,
-        partCount: count
-      });
+  @Builder
+  flipTileCard(value: string, unit: string, partCount: number) {
+    Stack({ alignContent: Alignment.Center }) {
+      Text(value)
+        .fontSize(this.getTileFontSize(partCount))
+        .fontWeight(FontWeight.Medium)
+        .fontColor('#F5FFFFFF')
+        .fontFeature('"tnum" 1')
+        .letterSpacing(2)
+
+      Divider()
+        .color('#14000000')
+        .strokeWidth(1.5)
+        .width('100%')
+
+      Text(unit)
+        .fontSize(10)
+        .fontColor('#59FFFFFF')
+        .position({ x: '100%', y: '100%' })
+        .markAnchor({ x: 20, y: 20 })
     }
-    return result;
+    .width(this.getTileWidth(partCount))
+    .height(this.getTileHeight(partCount))
+    .borderRadius(22)
+    .backgroundColor('#14FFFFFF')
+    .border({ width: 0.8, color: '#1FFFFFFF' })
   }
 
   // Style 1: FLIP (Classic Flip-Clock Frosted Tiles)
@@ -456,41 +468,26 @@ struct ImmersivePage {
       .backgroundColor('#14FFFFFF')
 
       Row({ space: 10 }) {
-        ForEach(this.getFlipClockTiles(), (tile: FlipClockTileItem) => {
-          Row({ space: 10 }) {
-            if (tile.showColon) {
-              Text(':')
-                .fontSize(tile.partCount > 2 ? 54 : 64)
-                .fontWeight(FontWeight.Lighter)
-                .fontColor('#73FFFFFF')
-            }
-            Stack({ alignContent: Alignment.Center }) {
-              Text(tile.value)
-                .fontSize(this.getTileFontSize(tile.partCount))
-                .fontWeight(FontWeight.Medium)
-                .fontColor('#F5FFFFFF')
-                .fontFeature('"tnum" 1')
-                .letterSpacing(2)
-
-              Divider()
-                .color('#14000000')
-                .strokeWidth(1.5)
-                .width('100%')
-
-              Text(tile.unit)
-                .fontSize(10)
-                .fontColor('#59FFFFFF')
-                .position({ x: '100%', y: '100%' })
-                .markAnchor({ x: 20, y: 20 })
-            }
-            .width(this.getTileWidth(tile.partCount))
-            .height(this.getTileHeight(tile.partCount))
-            .borderRadius(22)
-            .backgroundColor('#14FFFFFF')
-            .border({ width: 0.8, color: '#1FFFFFFF' })
-          }
-          .alignItems(VerticalAlign.Center)
-        }, (tile: FlipClockTileItem) => `${tile.slotKey}_${this.viewportWidth}_${this.viewportHeight}`)
+        if (this.getDisplaySeconds() >= 3600) {
+          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[0], '时', 3)
+          Text(':')
+            .fontSize(54)
+            .fontWeight(FontWeight.Lighter)
+            .fontColor('#73FFFFFF')
+          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[1], '分', 3)
+          Text(':')
+            .fontSize(54)
+            .fontWeight(FontWeight.Lighter)
+            .fontColor('#73FFFFFF')
+          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[2], '秒', 3)
+        } else {
+          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[0], '分', 2)
+          Text(':')
+            .fontSize(64)
+            .fontWeight(FontWeight.Lighter)
+            .fontColor('#73FFFFFF')
+          this.flipTileCard(splitClockParts(this.getDisplaySeconds())[1], '秒', 2)
+        }
       }
       .alignItems(VerticalAlign.Center)
 
@@ -762,16 +759,23 @@ struct ImmersivePage {
           this.toggleControlsVisibility();
         })
 
-      // Ambient breathing halo behind clock (non-interactive)
+      // Ambient breathing halo behind clock (GPU-friendly radialGradient, zero dynamic Gaussian blur overhead)
       Column()
-        .width(this.isLandscapeLayout ? 380 : 300)
-        .height(this.isLandscapeLayout ? 240 : 300)
-        .borderRadius(160)
-        .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
+        .width(this.isLandscapeLayout ? 480 : 380)
+        .height(this.isLandscapeLayout ? 320 : 380)
+        .borderRadius(240)
+        .radialGradient({
+          center: ['50%', '50%'],
+          radius: this.isLandscapeLayout ? 230 : 190,
+          colors: [
+            [getPhaseAccentHex(this.getCurrentPhase()), 0.0],
+            [getPhaseAccentHex(this.getCurrentPhase()), 0.22],
+            ['#00000000', 1.0]
+          ]
+        })
         .opacity(this.getCurrentClockStyle() === LandscapeClockStyle.AURORA && this.isLandscapeLayout
-          ? (this.isRunning ? 0.22 : 0.12)
-          : (this.isRunning ? 0.14 : 0.07))
-        .blur(85)
+          ? (this.isRunning ? 0.28 : 0.14)
+          : (this.isRunning ? 0.18 : 0.09))
         .scale({ x: this.breathScale, y: this.breathScale })
         .hitTestBehavior(HitTestMode.None)
 
@@ -804,8 +808,11 @@ struct ImmersivePage {
             .backgroundColor('#24FFFFFF')
             .borderRadius(17)
             .padding({ left: 11, right: 11 })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
             .onClick(() => {
-              this.toggleClockCountMode();
+              this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                this.toggleClockCountMode();
+              });
             })
 
           // Landscape style cycle pill (shown in landscape where horizontal space is ample)
@@ -818,8 +825,11 @@ struct ImmersivePage {
               .backgroundColor('#1FFFFFFF')
               .borderRadius(17)
               .padding({ left: 11, right: 11 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
               .onClick(() => {
-                this.controller.cycleLandscapeClockStyle();
+                this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+                  this.controller.cycleLandscapeClockStyle();
+                });
                 this.scheduleAutoHideControls();
               })
           }
@@ -841,6 +851,8 @@ struct ImmersivePage {
           .padding({ left: 10, right: 11 })
           .borderRadius(17)
           .backgroundColor(this.dndEnabled ? '#336366F1' : '#1AFFFFFF')
+          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
           .onClick(() => {
             this.controller.toggleDndEnabled();
             this.scheduleAutoHideControls();
@@ -857,6 +869,7 @@ struct ImmersivePage {
             .backgroundColor('#1FFFFFFF')
             .borderRadius(17)
             .padding({ left: 11, right: 11 })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
             .onClick(() => {
               this.toggleOrientation();
             })
@@ -870,6 +883,7 @@ struct ImmersivePage {
           .width(38)
           .height(38)
           .backgroundColor('#1AFFFFFF')
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
           .accessibilityText('退出全屏专注')
           .onClick(() => {
             this.getUIContext().getRouter().back();
@@ -879,7 +893,9 @@ struct ImmersivePage {
         .padding({ left: 16, right: 16 })
         .position({ x: 0, y: this.isLandscapeLayout ? 14 : Math.max(24, this.topSafeVp + 8) })
         .hitTestBehavior(HitTestMode.Transparent)
-        .transition(TransitionEffect.OPACITY.animation({ duration: 240 }))
+        .transition(TransitionEffect.OPACITY
+          .combine(TransitionEffect.translate({ y: -10 }))
+          .animation({ duration: 220, curve: Curve.FastOutSlowIn }))
 
         // Bottom immersive transport controls
         Row({ space: 14 }) {
@@ -892,6 +908,7 @@ struct ImmersivePage {
           .width(48)
           .height(48)
           .backgroundColor('#1AFFFFFF')
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
           .accessibilityText('打开白噪音混音台')
           .onClick(() => {
             this.clearHideTimer();
@@ -915,6 +932,8 @@ struct ImmersivePage {
           .borderRadius(24)
           .fontColor('#FFFFFF')
           .backgroundColor(getPhaseFillHex(this.getCurrentPhase()))
+          .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+          .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.95 })
           .onClick(() => {
             this.controller.toggleStartPause();
             this.scheduleAutoHideControls();
@@ -929,6 +948,7 @@ struct ImmersivePage {
           .width(48)
           .height(48)
           .backgroundColor('#1AFFFFFF')
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
           .accessibilityText('重置当前计时')
           .onClick(() => {
             this.handleResetRequest();
@@ -945,6 +965,8 @@ struct ImmersivePage {
             .height(48)
             .fontColor('#FFFFFF')
             .backgroundColor(this.elapsedSeconds >= 60 ? '#0F7460' : '#1AFFFFFF')
+            .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
             .accessibilityText('结束并保存正计时')
             .onClick(() => {
               this.controller.finishCountUpSession();
@@ -961,6 +983,7 @@ struct ImmersivePage {
             .height(48)
             .fontColor('#FFFFFF')
             .backgroundColor('#0F7460')
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
             .accessibilityText('提前完成并保存专注')
             .onClick(() => {
               this.handleEarlyFinishRequest();
@@ -973,7 +996,9 @@ struct ImmersivePage {
         .position({ x: 0, y: '100%' })
         .markAnchor({ x: 0, y: '100%' })
         .hitTestBehavior(HitTestMode.Transparent)
-        .transition(TransitionEffect.OPACITY.animation({ duration: 240 }))
+        .transition(TransitionEffect.OPACITY
+          .combine(TransitionEffect.translate({ y: 12 }))
+          .animation({ duration: 220, curve: Curve.FastOutSlowIn }))
       }
     }
     .width('100%')

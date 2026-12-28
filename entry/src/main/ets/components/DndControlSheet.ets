@@ -70,6 +70,7 @@ export struct DndControlSheet {
           .height(34)
           .padding({ left: 16, right: 16 })
           .borderRadius(17)
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
               this.onClose();
@@ -91,6 +92,7 @@ export struct DndControlSheet {
                   .height(38)
                   .borderRadius(19)
                   .backgroundColor(this.dndEnabled ? $r('app.color.accent_dnd_fill') : $r('app.color.surface_pill'))
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
                 Image($r('app.media.ic_dnd'))
                   .width(18)
                   .height(18)
@@ -128,6 +130,7 @@ export struct DndControlSheet {
             width: this.dndEnabled ? 1.2 : 0.5,
             color: this.dndEnabled ? '#4D6366F1' : $r('app.color.border_hairline')
           })
+          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
 
           // Sub-options Card
           Column() {
@@ -197,6 +200,7 @@ export struct DndControlSheet {
           .backgroundColor($r('app.color.surface_card_solid'))
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
           .opacity(this.dndEnabled ? 1.0 : 0.5)
+          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
 
           // System Sound & DND Companion Card
           Column({ space: 10 }) {
@@ -228,6 +232,7 @@ export struct DndControlSheet {
               .fontColor($r('app.color.accent_dnd'))
               .backgroundColor($r('app.color.accent_dnd_soft'))
               .borderRadius(21)
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
               .onClick(() => {
                 this.inlineTip = '';
                 this.controller.openSystemDndSettings().then((ok: boolean) => {

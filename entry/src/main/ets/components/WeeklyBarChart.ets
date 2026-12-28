@@ -147,8 +147,12 @@ export struct WeeklyBarChart {
             .backgroundColor(this.rangeDays === 7 ? $r('app.color.accent_focus_fill') : Color.Transparent)
             .borderRadius(16)
             .padding({ left: 11, right: 11 })
+            .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
             .onClick(() => {
-              this.switchRange(7);
+              this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                this.switchRange(7);
+              });
             })
 
           Button('30天')
@@ -159,8 +163,12 @@ export struct WeeklyBarChart {
             .backgroundColor(this.rangeDays === 30 ? $r('app.color.accent_focus_fill') : Color.Transparent)
             .borderRadius(16)
             .padding({ left: 11, right: 11 })
+            .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
             .onClick(() => {
-              this.switchRange(30);
+              this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                this.switchRange(30);
+              });
             })
         }
         .padding(3)
@@ -215,7 +223,7 @@ export struct WeeklyBarChart {
                         ? [['#80E54D3C', 0.0], ['#4DE54D3C', 1.0]]
                         : [['#1A8E95A3', 0.0], ['#1A8E95A3', 1.0]])
                   })
-                  .animation({ duration: 240, curve: Curve.EaseOut })
+                  .animation({ duration: 220, curve: Curve.FastOutSlowIn })
               }
               .height(116)
               .justifyContent(FlexAlign.End)
@@ -227,6 +235,7 @@ export struct WeeklyBarChart {
             }
             .layoutWeight(1)
             .alignItems(HorizontalAlign.Center)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
               this.selectedIndex = index;
             })
@@ -273,6 +282,7 @@ export struct WeeklyBarChart {
               }
               .width(30)
               .alignItems(HorizontalAlign.Center)
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
               .onClick(() => {
                 this.selectedIndex = index;
               })
@@ -288,8 +298,7 @@ export struct WeeklyBarChart {
     .width('100%')
     .padding(18)
     .borderRadius(24)
-    .backgroundColor($r('app.color.surface_card'))
-    .backgroundBlurStyle(BlurStyle.Thin)
+    .backgroundColor($r('app.color.surface_card_solid'))
     .border({ width: 0.5, color: $r('app.color.border_hairline') })
   }
 }

@@ -57,8 +57,11 @@ export struct QuickCaptureSheet {
             .backgroundColor($r('app.color.danger_soft'))
             .borderRadius(17)
             .padding({ left: 12, right: 12 })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
-              this.controller.clearAllThoughts();
+              this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                this.controller.clearAllThoughts();
+              });
             })
         }
 
@@ -70,6 +73,7 @@ export struct QuickCaptureSheet {
           .backgroundColor($r('app.color.accent_focus_soft'))
           .borderRadius(17)
           .padding({ left: 14, right: 14 })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
               this.onClose();
@@ -109,6 +113,8 @@ export struct QuickCaptureSheet {
               : $r('app.color.surface_pill'))
             .borderRadius(17)
             .padding({ left: 14, right: 14 })
+            .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .enabled(this.thoughtInput.trim().length > 0)
             .onClick(() => {
               this.handleCapture();
@@ -183,8 +189,11 @@ export struct QuickCaptureSheet {
                     .backgroundColor($r('app.color.surface_pill'))
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
-                      this.controller.dismissThought(item.id);
+                      this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                        this.controller.dismissThought(item.id);
+                      });
                     })
 
                   Button('转为任务')
@@ -195,8 +204,11 @@ export struct QuickCaptureSheet {
                     .backgroundColor($r('app.color.accent_break_soft'))
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
-                      this.controller.convertThoughtToTask(item.id);
+                      this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                        this.controller.convertThoughtToTask(item.id);
+                      });
                     })
                 }
                 .width('100%')

@@ -1,9 +1,7 @@
 import {
   CategoryMeta,
   FocusMoodTag,
-  FocusTask,
-  MOOD_LIST,
-  MoodMeta
+  FocusTask
 } from '../model/PomodoroModels';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
@@ -20,7 +18,6 @@ export struct ManualRecordSheet {
   @State noteInput: string = '';
 
   private controller: PomodoroController = PomodoroController.getInstance();
-  private readonly quickDurations: number[] = [15, 25, 45, 60, 90];
 
   aboutToAppear(): void {
     this.selectedCategory = this.controller.getDefaultCategoryId();
@@ -64,6 +61,51 @@ export struct ManualRecordSheet {
     }
   }
 
+  @Builder
+  durationPresetButton(mins: number) {
+    Button(`${mins}m`)
+      .layoutWeight(1)
+      .height(34)
+      .fontSize(12)
+      .fontWeight(this.durationMinutes === mins ? FontWeight.Medium : FontWeight.Regular)
+      .fontColor(this.durationMinutes === mins ? '#FFFFFF' : $r('app.color.text_secondary'))
+      .backgroundColor(this.durationMinutes === mins
+        ? $r('app.color.accent_focus_fill')
+        : $r('app.color.surface_pill'))
+      .borderRadius(17)
+      .padding({ left: 4, right: 4 })
+      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+      .onClick(() => {
+        this.durationMinutes = mins;
+      })
+  }
+
+  @Builder
+  moodChoiceButton(moodId: FocusMoodTag, label: string) {
+    Button(label)
+      .layoutWeight(1)
+      .height(38)
+      .fontSize(13)
+      .fontWeight(this.selectedMood === moodId ? FontWeight.Medium : FontWeight.Regular)
+      .fontColor(this.selectedMood === moodId ? '#FFFFFF' : $r('app.color.text_primary'))
+      .backgroundColor(this.selectedMood === moodId
+        ? this.getMoodFillColor(moodId)
+        : $r('app.color.surface_card_solid'))
+      .border({
+        width: 0.5,
+        color: this.selectedMood === moodId
+          ? this.getMoodFillColor(moodId)
+          : $r('app.color.border_hairline')
+      })
+      .borderRadius(19)
+      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+      .onClick(() => {
+        this.selectedMood = moodId;
+      })
+  }
+
   build() {
     Column() {
       // Sticky Header
@@ -87,6 +129,7 @@ export struct ManualRecordSheet {
           .backgroundColor($r('app.color.surface_pill'))
           .borderRadius(17)
           .padding({ left: 14, right: 14 })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
             if (this.onClose) {
               this.onClose();
@@ -116,22 +159,11 @@ export struct ManualRecordSheet {
             .width('100%')
 
             Row({ space: 8 }) {
-              ForEach(this.quickDurations, (mins: number) => {
-                Button(`${mins}m`)
-                  .layoutWeight(1)
-                  .height(34)
-                  .fontSize(12)
-                  .fontWeight(this.durationMinutes === mins ? FontWeight.Medium : FontWeight.Regular)
-                  .fontColor(this.durationMinutes === mins ? '#FFFFFF' : $r('app.color.text_secondary'))
-                  .backgroundColor(this.durationMinutes === mins
-                    ? $r('app.color.accent_focus_fill')
-                    : $r('app.color.surface_pill'))
-                  .borderRadius(17)
-                  .padding({ left: 4, right: 4 })
-                  .onClick(() => {
-                    this.durationMinutes = mins;
-                  })
-              }, (mins: number) => `md_${mins}_${this.durationMinutes === mins}`)
+              this.durationPresetButton(15)
+              this.durationPresetButton(25)
+              this.durationPresetButton(45)
+              this.durationPresetButton(60)
+              this.durationPresetButton(90)
             }
             .width('100%')
 
@@ -145,6 +177,7 @@ export struct ManualRecordSheet {
                 .borderRadius(18)
                 .enabled(this.durationMinutes > 5)
                 .opacity(this.durationMinutes > 5 ? 1.0 : 0.45)
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.durationMinutes = Math.max(5, this.durationMinutes - 5);
                 })
@@ -158,6 +191,7 @@ export struct ManualRecordSheet {
                 .borderRadius(18)
                 .enabled(this.durationMinutes < 180)
                 .opacity(this.durationMinutes < 180 ? 1.0 : 0.45)
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.durationMinutes = Math.min(180, this.durationMinutes + 5);
                 })
@@ -191,8 +225,12 @@ export struct ManualRecordSheet {
                   .borderRadius(17)
                   .padding({ left: 12, right: 12 })
                   .margin({ right: 8, bottom: 8 })
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
-                    this.selectedTaskId = '';
+                    this.getUIContext().animateTo({ duration: 180, curve: Curve.FastOutSlowIn }, () => {
+                      this.selectedTaskId = '';
+                    });
                   })
 
                 ForEach(this.getOpenTasks().slice(0, 8), (task: FocusTask) => {
@@ -213,11 +251,15 @@ export struct ManualRecordSheet {
                   .padding({ left: 12, right: 12 })
                   .constraintSize({ maxWidth: 200 })
                   .margin({ right: 8, bottom: 8 })
+                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
-                    this.selectedTaskId = task.id;
-                    this.selectedCategory = task.category;
+                    this.getUIContext().animateTo({ duration: 180, curve: Curve.FastOutSlowIn }, () => {
+                      this.selectedTaskId = task.id;
+                      this.selectedCategory = task.category;
+                    });
                   })
-                }, (task: FocusTask) => `mt_${task.id}_${this.selectedTaskId === task.id}`)
+                }, (task: FocusTask) => task.id)
               }
               .width('100%')
             }
@@ -246,10 +288,12 @@ export struct ManualRecordSheet {
                     .borderRadius(17)
                     .padding({ left: 13, right: 13 })
                     .margin({ right: 8, bottom: 8 })
+                    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                     .onClick(() => {
                       this.selectedCategory = cat.id;
                     })
-                }, (cat: CategoryMeta) => `mc_${cat.id}_${this.selectedCategory === cat.id}`)
+                }, (cat: CategoryMeta) => cat.id)
               }
               .width('100%')
             }
@@ -265,27 +309,9 @@ export struct ManualRecordSheet {
               .width('100%')
 
             Row({ space: 8 }) {
-              ForEach(MOOD_LIST, (mood: MoodMeta) => {
-                Button(mood.label)
-                  .layoutWeight(1)
-                  .height(38)
-                  .fontSize(13)
-                  .fontWeight(this.selectedMood === mood.id ? FontWeight.Medium : FontWeight.Regular)
-                  .fontColor(this.selectedMood === mood.id ? '#FFFFFF' : $r('app.color.text_primary'))
-                  .backgroundColor(this.selectedMood === mood.id
-                    ? this.getMoodFillColor(mood.id)
-                    : $r('app.color.surface_card_solid'))
-                  .border({
-                    width: 0.5,
-                    color: this.selectedMood === mood.id
-                      ? this.getMoodFillColor(mood.id)
-                      : $r('app.color.border_hairline')
-                  })
-                  .borderRadius(19)
-                  .onClick(() => {
-                    this.selectedMood = mood.id;
-                  })
-              }, (mood: MoodMeta) => `mm_${mood.id}_${this.selectedMood === mood.id}`)
+              this.moodChoiceButton(FocusMoodTag.FLOW, '心流沉浸')
+              this.moodChoiceButton(FocusMoodTag.STEADY, '平稳完成')
+              this.moodChoiceButton(FocusMoodTag.DISTRACTED, '略微走神')
             }
             .width('100%')
           }
@@ -344,6 +370,7 @@ export struct ManualRecordSheet {
           .backgroundColor($r('app.color.accent_focus_fill'))
           .borderRadius(24)
           .margin({ top: 12 })
+          .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
           .onClick(() => {
             this.handleSave();
           })

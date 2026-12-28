@@ -3,6 +3,7 @@ import {
   FocusTask,
   formatMinutesReadable,
   normalizePriority,
+  SubtaskProgress,
   TaskPlanSummary,
   TaskPriority
 } from '../model/PomodoroModels';
@@ -206,6 +207,23 @@ export struct TasksTabContent {
   }
 
   @Builder
+  subtaskProgressBadge(progress: SubtaskProgress) {
+    Text(`步骤 ${progress.completed}/${progress.total}`)
+      .fontSize(10)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(progress.allDone
+        ? $r('app.color.accent_break')
+        : $r('app.color.accent_countup'))
+      .fontFeature('"tnum" 1')
+      .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+      .borderRadius(8)
+      .backgroundColor(progress.allDone
+        ? $r('app.color.accent_break_soft')
+        : $r('app.color.accent_countup_soft'))
+      .margin({ right: 6, top: 2, bottom: 2 })
+  }
+
+  @Builder
   taskCardItem(task: FocusTask) {
     Row({ space: 6 }) {
       // Completion check circle with generous 40x40 touch target
@@ -219,6 +237,7 @@ export struct TasksTabContent {
             width: 1.8,
             color: task.isCompleted ? this.getCategoryMetaFor(task.category).color : $r('app.color.text_tertiary')
           })
+          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
 
         if (task.isCompleted) {
           Image($r('app.media.ic_check'))
@@ -229,10 +248,13 @@ export struct TasksTabContent {
       }
       .width(40)
       .height(40)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
       .accessibilityGroup(true)
       .accessibilityText(task.isCompleted ? '取消完成任务' : '标记任务已完成')
       .onClick(() => {
-        this.controller.toggleTaskCompleted(task.id);
+        this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+          this.controller.toggleTaskCompleted(task.id);
+        });
       })
 
       // Task body (full vertical hit region for editing)
@@ -302,19 +324,7 @@ export struct TasksTabContent {
           }
 
           if (task.subtasks && task.subtasks.length > 0) {
-            Text(`步骤 ${computeSubtaskProgress(task.subtasks).completed}/${computeSubtaskProgress(task.subtasks).total}`)
-              .fontSize(10)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(computeSubtaskProgress(task.subtasks).allDone
-                ? $r('app.color.accent_break')
-                : $r('app.color.accent_countup'))
-              .fontFeature('"tnum" 1')
-              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-              .borderRadius(8)
-              .backgroundColor(computeSubtaskProgress(task.subtasks).allDone
-                ? $r('app.color.accent_break_soft')
-                : $r('app.color.accent_countup_soft'))
-              .margin({ right: 6, top: 2, bottom: 2 })
+            this.subtaskProgressBadge(computeSubtaskProgress(task.subtasks))
           }
 
           Row({ space: 4 }) {
@@ -348,6 +358,7 @@ export struct TasksTabContent {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .padding({ top: 14, bottom: 14, right: 6 })
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
       .accessibilityGroup(true)
       .onClick(() => {
         this.editingTask = task;
@@ -365,6 +376,7 @@ export struct TasksTabContent {
         .width(40)
         .height(40)
         .backgroundColor(this.getCategoryMetaFor(task.category).softBg)
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
         .accessibilityText(`开始专注任务 ${task.title}`)
         .onClick(() => {
           this.controller.startFocusForTask(task.id);
@@ -374,8 +386,7 @@ export struct TasksTabContent {
     .width('100%')
     .padding({ left: 8, right: 12 })
     .borderRadius(20)
-    .backgroundColor($r('app.color.surface_card'))
-    .backgroundBlurStyle(BlurStyle.Thin)
+    .backgroundColor($r('app.color.surface_card_solid'))
     .border({
       width: this.activeTaskId === task.id && !task.isCompleted ? 1.2 : 0.5,
       color: this.activeTaskId === task.id && !task.isCompleted
@@ -409,303 +420,332 @@ export struct TasksTabContent {
     Stack({ alignContent: Alignment.Top }) {
       Column({ space: 10 }) {
         // Header
-      Row({ space: 8 }) {
-        Column({ space: 3 }) {
-          Text('任务清单')
-            .fontSize(24)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary'))
-          Text(this.getPlanHeaderSummaryText())
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
+        Row({ space: 8 }) {
+          Column({ space: 3 }) {
+            Text('任务清单')
+              .fontSize(24)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Text(this.getPlanHeaderSummaryText())
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
 
-        // Category CRUD Manager trigger
-        Button('分类')
+          // Category CRUD Manager trigger
+          Button('分类')
+            .height(38)
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+            .backgroundColor($r('app.color.surface_card_solid'))
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .borderRadius(19)
+            .padding({ left: 13, right: 13 })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+            .onClick(() => {
+              this.showCategoryManager = true;
+            })
+            .bindSheet($$this.showCategoryManager, this.categoryManagerBuilder(), {
+              detents: [SheetSize.LARGE, SheetSize.MEDIUM],
+              backgroundColor: $r('app.color.page_bg'),
+              blurStyle: BlurStyle.Thick,
+              showClose: false,
+              onDisappear: () => {
+                this.ensureSelectedCategoryValid();
+              }
+            })
+
+          // New Task trigger
+          Button() {
+            Row({ space: 5 }) {
+              Image($r('app.media.ic_add'))
+                .width(16)
+                .height(16)
+                .fillColor('#FFFFFF')
+              Text('新建')
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#FFFFFF')
+            }
+          }
           .height(38)
-          .fontSize(13)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
-          .backgroundColor($r('app.color.surface_card'))
-          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .padding({ left: 13, right: 15 })
           .borderRadius(19)
-          .padding({ left: 13, right: 13 })
+          .fontColor('#FFFFFF')
+          .backgroundColor($r('app.color.accent_focus_fill'))
+          .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.94 })
           .onClick(() => {
-            this.showCategoryManager = true;
+            this.editingTask = null;
+            this.showEditorSheet = true;
           })
-          .bindSheet($$this.showCategoryManager, this.categoryManagerBuilder(), {
+          .bindSheet($$this.showEditorSheet, this.editorSheetBuilder(), {
             detents: [SheetSize.LARGE, SheetSize.MEDIUM],
             backgroundColor: $r('app.color.page_bg'),
             blurStyle: BlurStyle.Thick,
             showClose: false,
             onDisappear: () => {
-              this.ensureSelectedCategoryValid();
+              this.editingTask = null;
             }
           })
-
-        // New Task trigger
-        Button() {
-          Row({ space: 5 }) {
-            Image($r('app.media.ic_add'))
-              .width(16)
-              .height(16)
-              .fillColor('#FFFFFF')
-            Text('新建')
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor('#FFFFFF')
-          }
-        }
-        .height(38)
-        .padding({ left: 13, right: 15 })
-        .borderRadius(19)
-        .fontColor('#FFFFFF')
-        .backgroundColor($r('app.color.accent_focus_fill'))
-        .onClick(() => {
-          this.editingTask = null;
-          this.showEditorSheet = true;
-        })
-        .bindSheet($$this.showEditorSheet, this.editorSheetBuilder(), {
-          detents: [SheetSize.LARGE, SheetSize.MEDIUM],
-          backgroundColor: $r('app.color.page_bg'),
-          blurStyle: BlurStyle.Thick,
-          showClose: false,
-          onDisappear: () => {
-            this.editingTask = null;
-          }
-        })
-      }
-      .width('100%')
-      .padding({ top: this.topSafeVp + 8, left: 20, right: 20 })
-
-      // One-line Inline Quick Add Bar (inspired by TickTick / Pomodoro To-Do)
-      Row({ space: 8 }) {
-        TextInput({ placeholder: '一句快速添加任务，回车即创建...', text: this.quickAddText })
-          .layoutWeight(1)
-          .height(38)
-          .maxLength(60)
-          .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
-          .placeholderColor($r('app.color.text_tertiary'))
-          .backgroundColor(Color.Transparent)
-          .padding({ left: 2, right: 4 })
-          .enterKeyType(EnterKeyType.Done)
-          .onChange((val: string) => {
-            this.quickAddText = val;
-          })
-          .onSubmit(() => {
-            this.submitQuickAddTask();
-          })
-
-        Button('添加')
-          .height(32)
-          .fontSize(12)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.quickAddText.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
-          .backgroundColor(this.quickAddText.trim().length > 0
-            ? $r('app.color.accent_focus_fill')
-            : $r('app.color.surface_pill'))
-          .borderRadius(16)
-          .padding({ left: 12, right: 12 })
-          .enabled(this.quickAddText.trim().length > 0)
-          .onClick(() => {
-            this.submitQuickAddTask();
-          })
-      }
-      .width('calc(100% - 40vp)')
-      .height(44)
-      .padding({ left: 14, right: 8 })
-      .borderRadius(16)
-      .backgroundColor($r('app.color.surface_card'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .border({ width: 0.5, color: $r('app.color.border_hairline') })
-
-      // Compact Search Bar
-      Row({ space: 8 }) {
-        Image($r('app.media.ic_search'))
-          .width(16)
-          .height(16)
-          .fillColor($r('app.color.text_tertiary'))
-
-        TextInput({ placeholder: '搜索任务名称或备注...', text: this.searchQuery })
-          .layoutWeight(1)
-          .height(38)
-          .maxLength(40)
-          .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
-          .placeholderColor($r('app.color.text_tertiary'))
-          .backgroundColor(Color.Transparent)
-          .padding({ left: 0, right: 4 })
-          .onChange((val: string) => {
-            this.searchQuery = val;
-          })
-
-        if (this.searchQuery.length > 0) {
-          Button('×')
-            .width(34)
-            .height(34)
-            .padding(0)
-            .fontSize(16)
-            .fontColor($r('app.color.text_secondary'))
-            .backgroundColor($r('app.color.surface_pill'))
-            .borderRadius(17)
-            .accessibilityText('清空搜索关键词')
-            .onClick(() => {
-              this.searchQuery = '';
-            })
-        }
-      }
-      .width('calc(100% - 40vp)')
-      .height(42)
-      .padding({ left: 14, right: 10 })
-      .borderRadius(16)
-      .backgroundColor($r('app.color.surface_card'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .border({ width: 0.5, color: $r('app.color.border_hairline') })
-
-      // Status filter segmented capsule
-      Row({ space: 4 }) {
-        Button(`进行中 (${this.getActiveCount()})`)
-          .layoutWeight(1)
-          .height(36)
-          .fontSize(14)
-          .fontWeight(!this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
-          .fontColor(!this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-          .backgroundColor(!this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
-          .borderRadius(18)
-          .onClick(() => {
-            this.showCompleted = false;
-          })
-
-        Button(`已完成 (${this.getCompletedCount()})`)
-          .layoutWeight(1)
-          .height(36)
-          .fontSize(14)
-          .fontWeight(this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
-          .fontColor(this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-          .backgroundColor(this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
-          .borderRadius(18)
-          .onClick(() => {
-            this.showCompleted = true;
-          })
-      }
-      .width('calc(100% - 40vp)')
-      .padding(4)
-      .borderRadius(22)
-      .backgroundColor($r('app.color.surface_pill'))
-
-      // Dynamic Horizontal Category Filter Strip + Manage pill
-      Scroll() {
-        Row({ space: 8 }) {
-          Button(`全部 ${this.getCategoryCountInTab('all')}`)
-            .height(34)
-            .fontSize(12)
-            .fontWeight(this.getEffectiveSelectedCategory() === 'all' ? FontWeight.Medium : FontWeight.Regular)
-            .fontColor(this.getEffectiveSelectedCategory() === 'all' ? '#FFFFFF' : $r('app.color.text_secondary'))
-            .backgroundColor(this.getEffectiveSelectedCategory() === 'all'
-              ? $r('app.color.accent_focus_fill')
-              : $r('app.color.surface_card'))
-            .border({
-              width: 0.5,
-              color: this.getEffectiveSelectedCategory() === 'all' ? $r('app.color.accent_focus_fill') : $r('app.color.border_hairline')
-            })
-            .borderRadius(17)
-            .padding({ left: 13, right: 13 })
-            .onClick(() => {
-              this.selectedCategory = 'all';
-            })
-
-          ForEach(this.getCategories(), (cat: CategoryMeta) => {
-            Button() {
-              Row({ space: 6 }) {
-                Column()
-                  .width(7)
-                  .height(7)
-                  .borderRadius(4)
-                  .backgroundColor(this.getEffectiveSelectedCategory() === cat.id ? '#FFFFFF' : cat.color)
-                Text(`${cat.label} ${this.getCategoryCountInTab(cat.id)}`)
-                  .fontSize(12)
-                  .fontWeight(this.getEffectiveSelectedCategory() === cat.id ? FontWeight.Medium : FontWeight.Regular)
-                  .fontColor(this.getEffectiveSelectedCategory() === cat.id ? '#FFFFFF' : $r('app.color.text_secondary'))
-                  .maxLines(1)
-              }
-            }
-            .height(34)
-            .backgroundColor(this.getEffectiveSelectedCategory() === cat.id ? cat.color : $r('app.color.surface_card'))
-            .border({
-              width: 0.5,
-              color: this.getEffectiveSelectedCategory() === cat.id ? cat.color : $r('app.color.border_hairline')
-            })
-            .borderRadius(17)
-            .padding({ left: 12, right: 12 })
-            .onClick(() => {
-              this.selectedCategory = cat.id;
-            })
-          }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}_${this.getEffectiveSelectedCategory() === cat.id}_${this.getCategoryCountInTab(cat.id)}`)
-
-          Button('+ 管理')
-            .height(34)
-            .fontSize(12)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.accent_countup'))
-            .backgroundColor($r('app.color.accent_countup_soft'))
-            .borderRadius(17)
-            .padding({ left: 12, right: 12 })
-            .onClick(() => {
-              this.showCategoryManager = true;
-            })
-        }
-        .padding({ left: 20, right: 20 })
-      }
-      .scrollable(ScrollDirection.Horizontal)
-      .scrollBar(BarState.Off)
-      .width('100%')
-
-      // Task List (Grouped by category when viewing All, flat list when filtered)
-      if (this.getFilteredTasks().length === 0) {
-        Column({ space: 12 }) {
-          Stack({ alignContent: Alignment.Center }) {
-            Column()
-              .width(68)
-              .height(68)
-              .borderRadius(34)
-              .backgroundColor($r('app.color.surface_pill'))
-            Image(this.searchQuery.trim().length > 0 ? $r('app.media.ic_search') : $r('app.media.ic_tasks'))
-              .width(30)
-              .height(30)
-              .fillColor($r('app.color.text_tertiary'))
-          }
-          Text(this.searchQuery.trim().length > 0
-            ? `未找到匹配「${this.searchQuery.trim()}」的任务`
-            : (this.showCompleted ? '该分类下暂无已完成任务' : '该分类下暂无待办任务'))
-            .fontSize(16)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-          if (this.searchQuery.trim().length > 0) {
-            Button('清除搜索关键词')
-              .height(36)
-              .fontSize(13)
-              .fontColor($r('app.color.accent_focus'))
-              .backgroundColor($r('app.color.accent_focus_soft'))
-              .borderRadius(18)
-              .padding({ left: 16, right: 16 })
-              .onClick(() => {
-                this.searchQuery = '';
-              })
-          } else {
-            Text(this.showCompleted ? '完成任务后点击勾选即可归档到这里' : '点击右上角“新建”，规划下一个专注目标')
-              .fontSize(13)
-              .fontColor($r('app.color.text_secondary'))
-          }
         }
         .width('100%')
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-        .padding({ bottom: 100 })
+        .padding({ top: this.topSafeVp + 8, left: 20, right: 20 })
+
+        // Top controls wrapped in clean 20vp padded container (no calc() expressions, zero redundant blur passes)
+        Column({ space: 10 }) {
+          // One-line Inline Quick Add Bar
+          Row({ space: 8 }) {
+            TextInput({ placeholder: '一句快速添加任务，回车即创建...', text: this.quickAddText })
+              .layoutWeight(1)
+              .height(38)
+              .maxLength(60)
+              .fontSize(14)
+              .fontColor($r('app.color.text_primary'))
+              .placeholderColor($r('app.color.text_tertiary'))
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 2, right: 4 })
+              .enterKeyType(EnterKeyType.Done)
+              .onChange((val: string) => {
+                this.quickAddText = val;
+              })
+              .onSubmit(() => {
+                this.submitQuickAddTask();
+              })
+
+            Button('添加')
+              .height(32)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.quickAddText.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+              .backgroundColor(this.quickAddText.trim().length > 0
+                ? $r('app.color.accent_focus_fill')
+                : $r('app.color.surface_pill'))
+              .borderRadius(16)
+              .padding({ left: 12, right: 12 })
+              .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+              .enabled(this.quickAddText.trim().length > 0)
+              .onClick(() => {
+                this.submitQuickAddTask();
+              })
+          }
+          .width('100%')
+          .height(44)
+          .padding({ left: 14, right: 8 })
+          .borderRadius(16)
+          .backgroundColor($r('app.color.surface_card_solid'))
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+          // Compact Search Bar
+          Row({ space: 8 }) {
+            Image($r('app.media.ic_search'))
+              .width(16)
+              .height(16)
+              .fillColor($r('app.color.text_tertiary'))
+
+            TextInput({ placeholder: '搜索任务名称或备注...', text: this.searchQuery })
+              .layoutWeight(1)
+              .height(38)
+              .maxLength(40)
+              .fontSize(14)
+              .fontColor($r('app.color.text_primary'))
+              .placeholderColor($r('app.color.text_tertiary'))
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 4 })
+              .onChange((val: string) => {
+                this.searchQuery = val;
+              })
+
+            if (this.searchQuery.length > 0) {
+              Button('×')
+                .width(34)
+                .height(34)
+                .padding(0)
+                .fontSize(16)
+                .fontColor($r('app.color.text_secondary'))
+                .backgroundColor($r('app.color.surface_pill'))
+                .borderRadius(17)
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
+                .accessibilityText('清空搜索关键词')
+                .onClick(() => {
+                  this.searchQuery = '';
+                })
+            }
+          }
+          .width('100%')
+          .height(42)
+          .padding({ left: 14, right: 10 })
+          .borderRadius(16)
+          .backgroundColor($r('app.color.surface_card_solid'))
+          .border({ width: 0.5, color: $r('app.color.border_hairline') })
+
+          // Status filter segmented capsule
+          Row({ space: 4 }) {
+            Button(`进行中 (${this.getActiveCount()})`)
+              .layoutWeight(1)
+              .height(36)
+              .fontSize(14)
+              .fontWeight(!this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
+              .fontColor(!this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+              .backgroundColor(!this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
+              .borderRadius(18)
+              .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
+              .onClick(() => {
+                if (this.showCompleted) {
+                  this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                    this.showCompleted = false;
+                  });
+                }
+              })
+
+            Button(`已完成 (${this.getCompletedCount()})`)
+              .layoutWeight(1)
+              .height(36)
+              .fontSize(14)
+              .fontWeight(this.showCompleted ? FontWeight.Medium : FontWeight.Regular)
+              .fontColor(this.showCompleted ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+              .backgroundColor(this.showCompleted ? $r('app.color.surface_card_solid') : Color.Transparent)
+              .borderRadius(18)
+              .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
+              .onClick(() => {
+                if (!this.showCompleted) {
+                  this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                    this.showCompleted = true;
+                  });
+                }
+              })
+          }
+          .width('100%')
+          .padding(4)
+          .borderRadius(22)
+          .backgroundColor($r('app.color.surface_pill'))
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20 })
+
+        // Dynamic Horizontal Category Filter Strip + Manage pill
+        Scroll() {
+          Row({ space: 8 }) {
+            Button(`全部 ${this.getCategoryCountInTab('all')}`)
+              .height(34)
+              .fontSize(12)
+              .fontWeight(this.getEffectiveSelectedCategory() === 'all' ? FontWeight.Medium : FontWeight.Regular)
+              .fontColor(this.getEffectiveSelectedCategory() === 'all' ? '#FFFFFF' : $r('app.color.text_secondary'))
+              .backgroundColor(this.getEffectiveSelectedCategory() === 'all'
+                ? $r('app.color.accent_focus_fill')
+                : $r('app.color.surface_card_solid'))
+              .border({
+                width: 0.5,
+                color: this.getEffectiveSelectedCategory() === 'all' ? $r('app.color.accent_focus_fill') : $r('app.color.border_hairline')
+              })
+              .borderRadius(17)
+              .padding({ left: 13, right: 13 })
+              .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+              .onClick(() => {
+                this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                  this.selectedCategory = 'all';
+                });
+              })
+
+            ForEach(this.getCategories(), (cat: CategoryMeta) => {
+              Button() {
+                Row({ space: 6 }) {
+                  Column()
+                    .width(7)
+                    .height(7)
+                    .borderRadius(4)
+                    .backgroundColor(this.getEffectiveSelectedCategory() === cat.id ? '#FFFFFF' : cat.color)
+                  Text(`${cat.label} ${this.getCategoryCountInTab(cat.id)}`)
+                    .fontSize(12)
+                    .fontWeight(this.getEffectiveSelectedCategory() === cat.id ? FontWeight.Medium : FontWeight.Regular)
+                    .fontColor(this.getEffectiveSelectedCategory() === cat.id ? '#FFFFFF' : $r('app.color.text_secondary'))
+                    .maxLines(1)
+                }
+              }
+              .height(34)
+              .backgroundColor(this.getEffectiveSelectedCategory() === cat.id ? cat.color : $r('app.color.surface_card_solid'))
+              .border({
+                width: 0.5,
+                color: this.getEffectiveSelectedCategory() === cat.id ? cat.color : $r('app.color.border_hairline')
+              })
+              .borderRadius(17)
+              .padding({ left: 12, right: 12 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+              .onClick(() => {
+                this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                  this.selectedCategory = cat.id;
+                });
+              })
+            }, (cat: CategoryMeta) => `${cat.id}_${cat.label}_${cat.color}_${this.getEffectiveSelectedCategory() === cat.id}_${this.getCategoryCountInTab(cat.id)}`)
+
+            Button('+ 管理')
+              .height(34)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.accent_countup'))
+              .backgroundColor($r('app.color.accent_countup_soft'))
+              .borderRadius(17)
+              .padding({ left: 12, right: 12 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+              .onClick(() => {
+                this.showCategoryManager = true;
+              })
+          }
+          .padding({ left: 20, right: 20 })
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
+        .width('100%')
+
+        // Task List (Grouped by category when viewing All, flat list when filtered)
+        if (this.getFilteredTasks().length === 0) {
+          Column({ space: 12 }) {
+            Stack({ alignContent: Alignment.Center }) {
+              Column()
+                .width(68)
+                .height(68)
+                .borderRadius(34)
+                .backgroundColor($r('app.color.surface_pill'))
+              Image(this.searchQuery.trim().length > 0 ? $r('app.media.ic_search') : $r('app.media.ic_tasks'))
+                .width(30)
+                .height(30)
+                .fillColor($r('app.color.text_tertiary'))
+            }
+            Text(this.searchQuery.trim().length > 0
+              ? `未找到匹配「${this.searchQuery.trim()}」的任务`
+              : (this.showCompleted ? '该分类下暂无已完成任务' : '该分类下暂无待办任务'))
+              .fontSize(16)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+            if (this.searchQuery.trim().length > 0) {
+              Button('清除搜索关键词')
+                .height(36)
+                .fontSize(13)
+                .fontColor($r('app.color.accent_focus'))
+                .backgroundColor($r('app.color.accent_focus_soft'))
+                .borderRadius(18)
+                .padding({ left: 16, right: 16 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+                .onClick(() => {
+                  this.searchQuery = '';
+                })
+            } else {
+              Text(this.showCompleted ? '完成任务后点击勾选即可归档到这里' : '点击右上角“新建”，规划下一个专注目标')
+                .fontSize(13)
+                .fontColor($r('app.color.text_secondary'))
+            }
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+          .padding({ bottom: 100 })
       } else {
         List({ space: 10 }) {
           if (this.getEffectiveSelectedCategory() === 'all') {

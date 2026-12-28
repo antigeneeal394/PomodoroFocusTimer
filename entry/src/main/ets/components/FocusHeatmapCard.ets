@@ -111,6 +111,7 @@ export struct FocusHeatmapCard {
                   width: this.getEffectiveIndex() === cellIdx ? 1.5 : 0.0,
                   color: $r('app.color.text_primary')
                 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.88 })
                 .onClick(() => {
                   this.selectedIndex = cellIdx;
                 })
@@ -124,8 +125,7 @@ export struct FocusHeatmapCard {
     .width('100%')
     .padding(18)
     .borderRadius(24)
-    .backgroundColor($r('app.color.surface_card'))
-    .backgroundBlurStyle(BlurStyle.Thin)
+    .backgroundColor($r('app.color.surface_card_solid'))
     .border({ width: 0.5, color: $r('app.color.border_hairline') })
   }
 }

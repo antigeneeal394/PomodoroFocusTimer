@@ -157,8 +157,7 @@ export struct StatsTabContent {
     .width('100%')
     .padding(16)
     .borderRadius(20)
-    .backgroundColor($r('app.color.surface_card'))
-    .backgroundBlurStyle(BlurStyle.Thin)
+    .backgroundColor($r('app.color.surface_card_solid'))
     .border({ width: 0.5, color: $r('app.color.border_hairline') })
   }
 
@@ -187,6 +186,7 @@ export struct StatsTabContent {
             .backgroundColor($r('app.color.accent_focus_soft'))
             .borderRadius(18)
             .padding({ left: 13, right: 13 })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
               this.showManualRecordSheet = true;
             })
@@ -256,8 +256,7 @@ export struct StatsTabContent {
         .width('100%')
         .padding(18)
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // 2x2 Summary Metrics
@@ -367,8 +366,7 @@ export struct StatsTabContent {
         .width('100%')
         .padding(18)
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Focus Achievement Milestone Badges Wall (inspired by Forest & Pomodoro To-Do)
@@ -440,8 +438,7 @@ export struct StatsTabContent {
         .width('100%')
         .padding({ left: 18, right: 18, top: 18, bottom: 8 })
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Focus Quality & Interruption Insights Card
@@ -523,8 +520,7 @@ export struct StatsTabContent {
         .width('100%')
         .padding(18)
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
         // Category Breakdown Card
@@ -569,8 +565,7 @@ export struct StatsTabContent {
           .width('100%')
           .padding(18)
           .borderRadius(24)
-          .backgroundColor($r('app.color.surface_card'))
-          .backgroundBlurStyle(BlurStyle.Thin)
+          .backgroundColor($r('app.color.surface_card_solid'))
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
         }
 
@@ -666,6 +661,7 @@ export struct StatsTabContent {
                 .width('100%')
                 .alignItems(VerticalAlign.Center)
                 .padding({ top: 10, bottom: 10 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
                 .accessibilityGroup(true)
                 .accessibilityText(`编辑专注记录 ${rec.taskTitle}，${rec.durationMinutes} 分钟`)
                 .onClick(() => {
@@ -693,9 +689,12 @@ export struct StatsTabContent {
                 .backgroundColor($r('app.color.accent_focus_soft'))
                 .borderRadius(14)
                 .margin({ top: 4 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
                 .onClick(() => {
-                  this.showAllRecords = !this.showAllRecords;
-                  this.refreshStats();
+                  this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+                    this.showAllRecords = !this.showAllRecords;
+                    this.refreshStats();
+                  });
                 })
             }
           }
@@ -703,8 +702,7 @@ export struct StatsTabContent {
         .width('100%')
         .padding(18)
         .borderRadius(24)
-        .backgroundColor($r('app.color.surface_card'))
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .backgroundColor($r('app.color.surface_card_solid'))
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
         .margin({ bottom: 96 + this.bottomSafeVp })
         .bindSheet($$this.showRecordEditor, this.recordEditorSheetBuilder(), {

@@ -40,6 +40,7 @@ export function TaskPickerSheetBuilder(params: TaskPickerSheetParams) {
         .height(34)
         .padding({ left: 14, right: 14 })
         .borderRadius(17)
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
         .onClick(() => {
           params.onClose();
         })
@@ -83,6 +84,7 @@ export function TaskPickerSheetBuilder(params: TaskPickerSheetParams) {
           width: params.activeTaskId === '' ? 1.5 : 0.5,
           color: params.activeTaskId === '' ? $r('app.color.accent_focus') : $r('app.color.border_hairline')
         })
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
         .onClick(() => {
           PomodoroController.getInstance().selectActiveTask('');
           params.onClose();
@@ -150,6 +152,7 @@ export function TaskPickerSheetBuilder(params: TaskPickerSheetParams) {
             width: params.activeTaskId === task.id ? 1.5 : 0.5,
             color: params.activeTaskId === task.id ? $r('app.color.accent_focus') : $r('app.color.border_hairline')
           })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
           .onClick(() => {
             PomodoroController.getInstance().selectActiveTask(task.id);
             params.onClose();

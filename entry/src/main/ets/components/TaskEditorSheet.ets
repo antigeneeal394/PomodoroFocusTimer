@@ -285,9 +285,12 @@ export struct TaskEditorSheet {
                       .fontColor($r('app.color.text_secondary'))
                       .backgroundColor($r('app.color.surface_pill'))
                       .borderRadius(15)
+                      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
                       .accessibilityText(`移除步骤 ${sub.title}`)
                       .onClick(() => {
-                        this.handleRemoveSubtask(sub.id);
+                        this.getUIContext().animateTo({ duration: 180, curve: Curve.FastOutSlowIn }, () => {
+                          this.handleRemoveSubtask(sub.id);
+                        });
                       })
                   }
                   .width('100%')
@@ -331,9 +334,13 @@ export struct TaskEditorSheet {
                     : $r('app.color.surface_pill'))
                   .borderRadius(12)
                   .padding({ left: 14, right: 14 })
+                  .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .enabled(this.newSubtaskInput.trim().length > 0)
                   .onClick(() => {
-                    this.handleAddSubtask();
+                    this.getUIContext().animateTo({ duration: 180, curve: Curve.FastOutSlowIn }, () => {
+                      this.handleAddSubtask();
+                    });
                   })
               }
               .width('100%')
@@ -358,9 +365,12 @@ export struct TaskEditorSheet {
                 .backgroundColor($r('app.color.accent_countup_soft'))
                 .borderRadius(16)
                 .padding({ left: 12, right: 12 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
-                  this.showQuickAddCategory = !this.showQuickAddCategory;
-                  this.categoryErrorTip = '';
+                  this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                    this.showQuickAddCategory = !this.showQuickAddCategory;
+                    this.categoryErrorTip = '';
+                  });
                 })
             }
             .width('100%')
@@ -534,6 +544,7 @@ export struct TaskEditorSheet {
                 .borderRadius(18)
                 .enabled(this.estimatedPomodoros > 1)
                 .opacity(this.estimatedPomodoros > 1 ? 1.0 : 0.4)
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
                 .accessibilityText('减少预计番茄数')
                 .onClick(() => {
                   if (this.estimatedPomodoros > 1) {
@@ -559,6 +570,7 @@ export struct TaskEditorSheet {
                 .borderRadius(18)
                 .enabled(this.estimatedPomodoros < 16)
                 .opacity(this.estimatedPomodoros < 16 ? 1.0 : 0.4)
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
                 .accessibilityText('增加预计番茄数')
                 .onClick(() => {
                   if (this.estimatedPomodoros < 16) {
@@ -581,6 +593,7 @@ export struct TaskEditorSheet {
                 .height(34)
                 .borderRadius(17)
                 .backgroundColor(this.isDailyRepeat ? $r('app.color.accent_break_soft') : $r('app.color.surface_pill'))
+                .animation({ duration: 180, curve: Curve.FastOutSlowIn })
               Image($r('app.media.ic_repeat'))
                 .width(16)
                 .height(16)
@@ -640,6 +653,8 @@ export struct TaskEditorSheet {
           .borderRadius(24)
           .enabled(this.titleInput.trim().length > 0)
           .margin({ top: 12 })
+          .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+          .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
           .onClick(() => {
             this.handleSave();
           })
