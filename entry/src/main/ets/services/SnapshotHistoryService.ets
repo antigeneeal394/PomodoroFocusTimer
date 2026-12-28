@@ -6,6 +6,7 @@ import {
   CategoryMeta,
   FocusRecord,
   FocusTask,
+  FocusThoughtItem,
   formatDateKey,
   formatTimeHMS,
   SNAPSHOT_TRIGGER_AUTO,
@@ -65,7 +66,8 @@ export class SnapshotHistoryService {
     tasks: FocusTask[],
     records: FocusRecord[],
     trigger: string,
-    maxKeep: number
+    maxKeep: number,
+    thoughts: FocusThoughtItem[] = []
   ): SnapshotEntryMeta {
     const now = new Date();
     const nowMs = now.getTime();
@@ -75,7 +77,7 @@ export class SnapshotHistoryService {
     const fileName = `${id}.json`;
 
     const appVer = storage.getCurrentAppVersion();
-    const archive: BackupArchive = buildCleanBackupArchive(settings, categories, tasks, records, appVer);
+    const archive: BackupArchive = buildCleanBackupArchive(settings, categories, tasks, records, appVer, thoughts);
 
     const jsonText = JSON.stringify(archive);
     this.memoryPayloads.set(fileName, jsonText);

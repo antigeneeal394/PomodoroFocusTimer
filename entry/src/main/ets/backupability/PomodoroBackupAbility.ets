@@ -113,10 +113,11 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     const categories = storage.loadCategories();
     const tasks = storage.loadTasks();
     const records = storage.loadRecords();
+    const thoughts = storage.loadThoughts();
     this.progressPercent = 45;
 
     // Build portable JSON snapshot for Phone Clone & Cloud Backup synchronously so even sync onBackup() completes before return
-    const archive = buildCleanBackupArchive(settings, categories, tasks, records, storage.getCurrentAppVersion());
+    const archive = buildCleanBackupArchive(settings, categories, tasks, records, storage.getCurrentAppVersion(), thoughts);
     const snapshotDir = this.getPrimarySnapshotDir();
     ensureDirectorySafe(snapshotDir);
     writeFileAtomically(this.getPrimarySnapshotPath(), JSON.stringify(archive));
@@ -206,6 +207,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     const localCategories = storage.loadCategories();
     const localTasks = storage.loadTasks();
     const localRecords = storage.loadRecords();
+    const localThoughts = storage.loadThoughts();
     this.progressPercent = 40;
 
     const snapshotPath = this.resolveRestoredSnapshotPath();
@@ -216,12 +218,13 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
           const parsed = JSON.parse(rawText) as Partial<BackupArchive>;
           const sanitized = sanitizeRestoredBackupArchive(parsed, localSettings, localCategories);
           if (sanitized) {
-            const merged = mergeRestoredBackupData(localCategories, localTasks, localRecords, sanitized);
+            const merged = mergeRestoredBackupData(localCategories, localTasks, localRecords, sanitized, localThoughts);
             const normalizedSettings = storage.normalizeSettings(merged.settings);
             storage.saveSettings(normalizedSettings);
             storage.saveCategories(merged.categories);
             storage.saveTasks(merged.tasks);
             storage.saveRecords(merged.records);
+            storage.saveThoughts(merged.thoughts);
             hilog.info(
               DOMAIN,
               TAG,
@@ -238,6 +241,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
       storage.saveCategories(localCategories);
       storage.saveTasks(localTasks);
       storage.saveRecords(localRecords);
+      storage.saveThoughts(localThoughts);
     }
     this.progressPercent = 80;
 
@@ -246,9 +250,10 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     const finalCategories = storage.loadCategories();
     const finalTasks = storage.loadTasks();
     const finalRecords = storage.loadRecords();
+    const finalThoughts = storage.loadThoughts();
     const appVer = storage.getCurrentAppVersion();
     const nowLabel = this.formatNowLabel();
-    storage.writePrimaryMirror(finalSettings, finalCategories, finalTasks, finalRecords, true);
+    storage.writePrimaryMirror(finalSettings, finalCategories, finalTasks, finalRecords, true, finalThoughts);
     storage.saveVersionTracking(CURRENT_DATA_SCHEMA_VERSION, appVer.versionCode, appVer.versionName, nowLabel);
 
     // Sync rolling local snapshot history files & prune missing index entries

@@ -15,6 +15,7 @@ import {
   createDefaultSettings,
   FocusRecord,
   FocusTask,
+  FocusThoughtItem,
   LandscapeClockMode,
   LandscapeClockStyle,
   normalizeAutoSnapshotFrequency,
@@ -34,6 +35,7 @@ import {
   resilientParseCategories,
   resilientParseRecords,
   resilientParseTasks,
+  resilientParseThoughts,
   SanitizedBackupData,
   sanitizeRestoredBackupArchive
 } from '../model/PomodoroAnalytics';
@@ -53,6 +55,7 @@ const KEY_SETTINGS_LEGACY_V1 = 'timer_settings_v1';
 const KEY_TASKS = 'focus_tasks_v1';
 const KEY_CATEGORIES = 'task_categories_v1';
 const KEY_RECORDS = 'focus_records_v1';
+const KEY_THOUGHTS = 'focus_thoughts_v1';
 const KEY_TIMER_STATE = 'timer_state_v2';
 const KEY_TIMER_STATE_LEGACY_V1 = 'timer_state_v1';
 const KEY_FORM_IDS = 'widget_form_ids_v1';
@@ -89,6 +92,8 @@ interface LegacyTimerSettings {
   focusMinutes?: number;
   breakMinutes?: number;
   shortBreakMinutes?: number;
+  longBreakEnabled?: boolean;
+  longBreakMinutes?: number;
   dailyGoalMinutes?: number;
   autoStartBreak?: boolean;
   autoStartFocus?: boolean;
@@ -220,6 +225,7 @@ export class StorageService {
       || this.readString(KEY_CATEGORIES, '').length > 0
       || this.readString(KEY_TASKS, '').length > 0
       || this.readString(KEY_RECORDS, '').length > 0
+      || this.readString(KEY_THOUGHTS, '').length > 0
       || this.readString(KEY_DATA_SCHEMA_VER, '').length > 0;
   }
 
@@ -285,6 +291,12 @@ export class StorageService {
       breakMinutes: typeof src.breakMinutes === 'number' && !isNaN(src.breakMinutes)
         ? Math.max(1, Math.min(60, Math.round(src.breakMinutes)))
         : defaults.breakMinutes,
+      longBreakEnabled: typeof src.longBreakEnabled === 'boolean'
+        ? src.longBreakEnabled
+        : defaults.longBreakEnabled,
+      longBreakMinutes: typeof src.longBreakMinutes === 'number' && !isNaN(src.longBreakMinutes)
+        ? Math.max(10, Math.min(60, Math.round(src.longBreakMinutes)))
+        : defaults.longBreakMinutes,
       dailyGoalMinutes: typeof src.dailyGoalMinutes === 'number' && !isNaN(src.dailyGoalMinutes)
         ? Math.max(15, Math.min(480, Math.round(src.dailyGoalMinutes)))
         : defaults.dailyGoalMinutes,
@@ -362,6 +374,12 @@ export class StorageService {
         ? Math.max(1, Math.min(90, Math.round(parsed.focusMinutes)))
         : defaults.focusMinutes,
       breakMinutes: migratedBreak,
+      longBreakEnabled: typeof parsed.longBreakEnabled === 'boolean'
+        ? parsed.longBreakEnabled
+        : defaults.longBreakEnabled,
+      longBreakMinutes: typeof parsed.longBreakMinutes === 'number' && !isNaN(parsed.longBreakMinutes)
+        ? Math.max(10, Math.min(60, Math.round(parsed.longBreakMinutes)))
+        : defaults.longBreakMinutes,
       dailyGoalMinutes: typeof parsed.dailyGoalMinutes === 'number' && !isNaN(parsed.dailyGoalMinutes)
         ? Math.max(15, Math.min(480, Math.round(parsed.dailyGoalMinutes)))
         : defaults.dailyGoalMinutes,
@@ -532,10 +550,33 @@ export class StorageService {
     this.writeString(KEY_RECORDS, JSON.stringify(records));
   }
 
+  loadThoughtsDetailed(): ResilientParseResult<FocusThoughtItem> {
+    const raw = this.readString(KEY_THOUGHTS, '');
+    if (!raw) {
+      return { items: [], corrupted: false, droppedCount: 0, repairedCount: 0 };
+    }
+    const res = resilientParseThoughts(raw);
+    if (res.corrupted) {
+      hilog.warn(DOMAIN, TAG, 'thoughts storage corrupted; preserving raw string in quarantine');
+      this.quarantineCorruptedRaw('thoughts', raw);
+      return res;
+    }
+    return res;
+  }
+
+  loadThoughts(): FocusThoughtItem[] {
+    return this.loadThoughtsDetailed().items;
+  }
+
+  saveThoughts(thoughts: FocusThoughtItem[]): void {
+    this.writeString(KEY_THOUGHTS, JSON.stringify(thoughts));
+  }
+
   loadTimerState(defaultFocusMinutes: number): PersistedTimerState {
     const fallback: PersistedTimerState = {
       phase: TimerPhase.FOCUS,
       isRunning: false,
+      isLongBreak: false,
       remainingSeconds: defaultFocusMinutes * 60,
       totalSeconds: defaultFocusMinutes * 60,
       targetEndTimeMs: 0,
@@ -553,6 +594,7 @@ export class StorageService {
       return {
         phase: normalized,
         isRunning: typeof parsed.isRunning === 'boolean' ? parsed.isRunning : false,
+        isLongBreak: parsed.isLongBreak === true,
         remainingSeconds: typeof parsed.remainingSeconds === 'number' && !isNaN(parsed.remainingSeconds)
           ? parsed.remainingSeconds : fallback.remainingSeconds,
         totalSeconds: typeof parsed.totalSeconds === 'number' && !isNaN(parsed.totalSeconds)
@@ -621,7 +663,8 @@ export class StorageService {
         settings: normalizedSettings,
         categories: sanitized.categories,
         tasks: sanitized.tasks,
-        records: sanitized.records
+        records: sanitized.records,
+        thoughts: sanitized.thoughts
       };
     } catch (err) {
       return null;
@@ -633,21 +676,23 @@ export class StorageService {
     categories: CategoryMeta[],
     tasks: FocusTask[],
     records: FocusRecord[],
-    allowEmptyOverwrite: boolean = false
+    allowEmptyOverwrite: boolean = false,
+    thoughts: FocusThoughtItem[] = []
   ): boolean {
     const appVer = this.getCurrentAppVersion();
-    const archive = buildCleanBackupArchive(settings, categories, tasks, records, appVer);
+    const archive = buildCleanBackupArchive(settings, categories, tasks, records, appVer, thoughts);
     const mirrorDir = this.getMirrorDir();
     const mirrorPath = this.getPrimaryMirrorPath();
 
     // Guardrail: never overwrite an existing non-empty real-data mirror with an incidental empty Debug state
     if (!allowEmptyOverwrite && archive.tasks.length === 0 && archive.records.length === 0
+      && (!archive.thoughts || archive.thoughts.length === 0)
       && (!archive.categories || archive.categories.length === 5)) {
       const existingRaw = mirrorPath.length > 0 ? readFileUtf8Safe(mirrorPath) : this.memoryMirrorJson;
       if (existingRaw.length > 0) {
         const existingData = this.parseArchiveText(existingRaw, settings, categories);
         if (existingData && (existingData.tasks.length > 0 || existingData.records.length > 0
-          || existingData.categories.length !== 5)) {
+          || existingData.thoughts.length > 0 || existingData.categories.length !== 5)) {
           hilog.info(DOMAIN, TAG, 'Skipped empty mirror overwrite to protect existing real user mirror');
           return false;
         }

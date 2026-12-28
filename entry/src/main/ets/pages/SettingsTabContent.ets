@@ -10,7 +10,8 @@ import {
 import {
   stepBreakMinutesValue,
   stepDailyGoalMinutes,
-  stepFocusMinutesValue
+  stepFocusMinutesValue,
+  stepLongBreakMinutesValue
 } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { SnapshotHistorySheet } from '../components/SnapshotHistorySheet';
@@ -232,7 +233,7 @@ export struct SettingsTabContent {
 
           this.stepperRow(
             '休息时长',
-            '专注结束后的统一恢复休息时长',
+            '单轮专注结束后的短暂恢复时长',
             `${this.currentSettings().breakMinutes} 分钟`,
             this.currentSettings().breakMinutes > 1,
             this.currentSettings().breakMinutes < 60,
@@ -248,6 +249,39 @@ export struct SettingsTabContent {
             },
             true
           )
+
+          this.toggleRow(
+            '每 4 轮自动长休息',
+            '完成第 4 个番茄后自动进入深度长休息，无需额外模式标签',
+            this.currentSettings().longBreakEnabled,
+            (val: boolean) => {
+              if (val !== this.controller.getSettings().longBreakEnabled) {
+                this.patchSettings((d: TimerSettings) => { d.longBreakEnabled = val; });
+              }
+            },
+            true
+          )
+
+          if (this.currentSettings().longBreakEnabled) {
+            this.stepperRow(
+              '长休息时长',
+              '推荐 15 ~ 25 分钟充分恢复专注精力',
+              `${this.currentSettings().longBreakMinutes} 分钟`,
+              this.currentSettings().longBreakMinutes > 10,
+              this.currentSettings().longBreakMinutes < 60,
+              () => {
+                this.patchSettings((d: TimerSettings) => {
+                  d.longBreakMinutes = stepLongBreakMinutesValue(d.longBreakMinutes, false);
+                });
+              },
+              () => {
+                this.patchSettings((d: TimerSettings) => {
+                  d.longBreakMinutes = stepLongBreakMinutesValue(d.longBreakMinutes, true);
+                });
+              },
+              true
+            )
+          }
 
           this.stepperRow(
             '每日专注目标',

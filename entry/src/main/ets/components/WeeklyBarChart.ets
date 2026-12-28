@@ -1,9 +1,16 @@
-import { DailyStat } from '../model/PomodoroModels';
+import { DailyStat, formatMinutesReadable, WeekComparisonSummary } from '../model/PomodoroModels';
 
 @Component
 export struct WeeklyBarChart {
   @Prop stats: DailyStat[] = [];
   @Prop monthStats: DailyStat[] = [];
+  @Prop weekComparison: WeekComparisonSummary = {
+    thisWeekMinutes: 0,
+    lastWeekMinutes: 0,
+    deltaMinutes: 0,
+    deltaPercent: 0,
+    hasLastWeekData: false
+  };
   @State rangeDays: number = 7;
   @State selectedIndex: number = 6;
   private monthScroller: Scroller = new Scroller();
@@ -67,6 +74,34 @@ export struct WeeklyBarChart {
     return list[idx];
   }
 
+  private getRangeTotalMinutes(): number {
+    const list = this.activeStats();
+    let sum = 0;
+    for (let i = 0; i < list.length; i++) {
+      sum += list[i].totalMinutes;
+    }
+    return sum;
+  }
+
+  private getComparisonBadgeText(): string {
+    if (this.rangeDays === 30) {
+      return `近 30 天共 ${formatMinutesReadable(this.getRangeTotalMinutes())}`;
+    }
+    const base = `近 7 天 ${formatMinutesReadable(this.weekComparison.thisWeekMinutes)}`;
+    if (!this.weekComparison.hasLastWeekData) {
+      return base;
+    }
+    const sign = this.weekComparison.deltaPercent >= 0 ? '+' : '';
+    return `${base} · 较前 7 天 ${sign}${this.weekComparison.deltaPercent}%`;
+  }
+
+  private isComparisonPositive(): boolean {
+    if (this.rangeDays === 30 || !this.weekComparison.hasLastWeekData) {
+      return true;
+    }
+    return this.weekComparison.deltaMinutes >= 0;
+  }
+
   private switchRange(days: number): void {
     if (this.rangeDays === days) {
       return;
@@ -84,7 +119,7 @@ export struct WeeklyBarChart {
   }
 
   build() {
-    Column({ space: 14 }) {
+    Column({ space: 12 }) {
       Row({ space: 8 }) {
         Column({ space: 2 }) {
           Text(this.rangeDays === 30 ? '近 30 日专注趋势' : '近 7 日专注趋势')
@@ -133,6 +168,27 @@ export struct WeeklyBarChart {
         .backgroundColor($r('app.color.surface_pill'))
       }
       .width('100%')
+
+      // Compact Period Summary & Week-over-Week Comparison Strip
+      Row({ space: 6 }) {
+        Column()
+          .width(6)
+          .height(6)
+          .borderRadius(3)
+          .backgroundColor(this.isComparisonPositive() ? $r('app.color.accent_break') : $r('app.color.accent_warn'))
+        Text(this.getComparisonBadgeText())
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.isComparisonPositive() ? $r('app.color.accent_break') : $r('app.color.accent_warn'))
+          .fontFeature('"tnum" 1')
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+      .borderRadius(12)
+      .backgroundColor(this.isComparisonPositive() ? $r('app.color.accent_break_soft') : $r('app.color.accent_warn_soft'))
 
       if (this.rangeDays === 7) {
         Row({ space: 8 }) {

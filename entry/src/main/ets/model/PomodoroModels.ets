@@ -28,7 +28,7 @@ export enum AutoSnapshotFrequency {
   EVERY_3_DAYS = 'every_3_days'
 }
 
-export const CURRENT_DATA_SCHEMA_VERSION: number = 4;
+export const CURRENT_DATA_SCHEMA_VERSION: number = 5;
 export const SNAPSHOT_TRIGGER_AUTO: string = '自动快照';
 export const SNAPSHOT_TRIGGER_MANUAL: string = '手动快照';
 export const SNAPSHOT_TRIGGER_PRE_UPGRADE: string = '升级前快照';
@@ -99,6 +99,33 @@ export enum TaskPriority {
   LOW = 'low'
 }
 
+export interface TaskSubtask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+export interface SubtaskProgress {
+  total: number;
+  completed: number;
+  allDone: boolean;
+}
+
+export interface FocusThoughtItem {
+  id: string;
+  content: string;
+  createdAt: number;
+  taskId?: string;
+}
+
+export interface WeekComparisonSummary {
+  thisWeekMinutes: number;
+  lastWeekMinutes: number;
+  deltaMinutes: number;
+  deltaPercent: number;
+  hasLastWeekData: boolean;
+}
+
 export interface PriorityMeta {
   id: TaskPriority;
   label: string;
@@ -163,6 +190,8 @@ export interface SoundMixPreset {
 export interface TimerSettings {
   focusMinutes: number;
   breakMinutes: number;
+  longBreakEnabled: boolean;
+  longBreakMinutes: number;
   dailyGoalMinutes: number;
   autoStartBreak: boolean;
   autoStartFocus: boolean;
@@ -197,6 +226,7 @@ export interface FocusTask {
   note: string;
   category: string;
   priority?: TaskPriority;
+  subtasks?: TaskSubtask[];
   estimatedPomodoros: number;
   completedPomodoros: number;
   isCompleted: boolean;
@@ -221,6 +251,7 @@ export interface FocusRecord {
 export interface PersistedTimerState {
   phase: TimerPhase;
   isRunning: boolean;
+  isLongBreak?: boolean;
   remainingSeconds: number;
   totalSeconds: number;
   targetEndTimeMs: number;
@@ -311,6 +342,7 @@ export interface BackupArchive {
   categories?: CategoryMeta[];
   tasks: FocusTask[];
   records: FocusRecord[];
+  thoughts?: FocusThoughtItem[];
 }
 
 export const AMBIENT_SOUNDS: AmbientSoundOption[] = [
@@ -531,10 +563,43 @@ export function clonePresets(presets: SoundMixPreset[]): SoundMixPreset[] {
   return result;
 }
 
+export function cloneSubtasks(subtasks?: TaskSubtask[]): TaskSubtask[] {
+  if (!subtasks || subtasks.length === 0) {
+    return [];
+  }
+  const result: TaskSubtask[] = [];
+  for (let i = 0; i < subtasks.length; i++) {
+    result.push({
+      id: subtasks[i].id,
+      title: subtasks[i].title,
+      done: subtasks[i].done === true
+    });
+  }
+  return result;
+}
+
+export function cloneThoughts(thoughts?: FocusThoughtItem[]): FocusThoughtItem[] {
+  if (!thoughts || thoughts.length === 0) {
+    return [];
+  }
+  const result: FocusThoughtItem[] = [];
+  for (let i = 0; i < thoughts.length; i++) {
+    result.push({
+      id: thoughts[i].id,
+      content: thoughts[i].content,
+      createdAt: thoughts[i].createdAt,
+      taskId: thoughts[i].taskId
+    });
+  }
+  return result;
+}
+
 export function createDefaultSettings(): TimerSettings {
   return {
     focusMinutes: 25,
     breakMinutes: 5,
+    longBreakEnabled: true,
+    longBreakMinutes: 15,
     dailyGoalMinutes: 120,
     autoStartBreak: false,
     autoStartFocus: false,
@@ -568,6 +633,8 @@ export function cloneSettings(src: TimerSettings): TimerSettings {
   return {
     focusMinutes: src.focusMinutes,
     breakMinutes: src.breakMinutes,
+    longBreakEnabled: src.longBreakEnabled,
+    longBreakMinutes: src.longBreakMinutes,
     dailyGoalMinutes: src.dailyGoalMinutes,
     autoStartBreak: src.autoStartBreak,
     autoStartFocus: src.autoStartFocus,
@@ -832,20 +899,27 @@ export function getWeekdayShort(date: Date): string {
   return `周${labels[date.getDay()]}`;
 }
 
+const sharedFormatDate: Date = new Date();
+
 export function formatTimeHM(timestampMs: number): string {
-  const d = new Date(timestampMs);
-  const h = d.getHours();
-  const m = d.getMinutes();
+  sharedFormatDate.setTime(timestampMs);
+  const h = sharedFormatDate.getHours();
+  const m = sharedFormatDate.getMinutes();
   const hStr = h < 10 ? `0${h}` : `${h}`;
   const mStr = m < 10 ? `0${m}` : `${m}`;
   return `${hStr}:${mStr}`;
 }
 
+export function formatEstimatedEndTime(remainingSeconds: number, nowMs: number = Date.now()): string {
+  const safeSec = Math.max(0, Math.round(remainingSeconds));
+  return formatTimeHM(nowMs + safeSec * 1000);
+}
+
 export function formatTimeHMS(timestampMs: number): string {
-  const d = new Date(timestampMs);
-  const h = d.getHours();
-  const m = d.getMinutes();
-  const s = d.getSeconds();
+  sharedFormatDate.setTime(timestampMs);
+  const h = sharedFormatDate.getHours();
+  const m = sharedFormatDate.getMinutes();
+  const s = sharedFormatDate.getSeconds();
   const hStr = h < 10 ? `0${h}` : `${h}`;
   const mStr = m < 10 ? `0${m}` : `${m}`;
   const sStr = s < 10 ? `0${s}` : `${s}`;

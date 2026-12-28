@@ -1,4 +1,5 @@
 import {
+  formatEstimatedEndTime,
   formatSeconds,
   formatTimeHMS,
   getClockStyleLabel,
@@ -36,6 +37,7 @@ interface FlipClockTileItem {
 struct ImmersivePage {
   @StorageProp(StoreKeys.PHASE) phase: string = TimerPhase.FOCUS;
   @StorageProp(StoreKeys.RUNNING) isRunning: boolean = false;
+  @StorageProp(StoreKeys.IS_LONG_BREAK) isLongBreak: boolean = false;
   @StorageProp(StoreKeys.REMAINING_SEC) remainingSeconds: number = 1500;
   @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
   @StorageProp(StoreKeys.ELAPSED_SEC) elapsedSeconds: number = 0;
@@ -88,6 +90,25 @@ struct ImmersivePage {
     return TimerPhase.FOCUS;
   }
 
+  private getActivePhaseDisplayLabel(): string {
+    const cur = this.getCurrentPhase();
+    if (cur === TimerPhase.BREAK && this.isLongBreak) {
+      return '长休息中';
+    }
+    return getPhaseLabel(cur);
+  }
+
+  private getFocusElapsedSeconds(): number {
+    if (this.getCurrentPhase() !== TimerPhase.FOCUS) {
+      return 0;
+    }
+    return Math.max(0, this.totalSeconds - this.remainingSeconds);
+  }
+
+  private canFinishFocusEarly(): boolean {
+    return this.getCurrentPhase() === TimerPhase.FOCUS && this.getFocusElapsedSeconds() >= 60;
+  }
+
   private getCurrentClockStyle(): LandscapeClockStyle {
     if (this.landscapeStyle === LandscapeClockStyle.DUAL) {
       return LandscapeClockStyle.DUAL;
@@ -111,6 +132,65 @@ struct ImmersivePage {
     }
     const elapsed = Math.max(0, this.totalSeconds - this.remainingSeconds);
     return Math.min(100, Math.round((elapsed / this.totalSeconds) * 100));
+  }
+
+  private handleResetRequest(): void {
+    const cur = this.getCurrentPhase();
+    const activeElapsed = cur === TimerPhase.COUNT_UP
+      ? this.elapsedSeconds
+      : (cur === TimerPhase.FOCUS ? this.getFocusElapsedSeconds() : 0);
+    if (activeElapsed >= 60) {
+      this.clearHideTimer();
+      const mins = Math.max(1, Math.round(activeElapsed / 60));
+      this.getUIContext().showAlertDialog({
+        title: '重置当前专注？',
+        message: `当前已专注约 ${mins} 分钟，重置将清空本轮进度不计入统计。`,
+        primaryButton: {
+          value: '继续专注',
+          action: () => {
+            this.scheduleAutoHideControls();
+          }
+        },
+        secondaryButton: {
+          value: '确认重置',
+          fontColor: '#E03E3E',
+          action: () => {
+            this.controller.resetTimer();
+            this.scheduleAutoHideControls();
+          }
+        }
+      });
+      return;
+    }
+    this.controller.resetTimer();
+    this.scheduleAutoHideControls();
+  }
+
+  private handleEarlyFinishRequest(): void {
+    const elapsedSec = this.getFocusElapsedSeconds();
+    if (elapsedSec < 60) {
+      return;
+    }
+    this.clearHideTimer();
+    const mins = Math.max(1, Math.round(elapsedSec / 60));
+    this.getUIContext().showAlertDialog({
+      title: '提前完成本次专注？',
+      message: `已专注 ${mins} 分钟，确认后将计入统计并进入休息阶段。`,
+      primaryButton: {
+        value: '继续专注',
+        action: () => {
+          this.scheduleAutoHideControls();
+        }
+      },
+      secondaryButton: {
+        value: '提前结算',
+        fontColor: '#0F7460',
+        action: () => {
+          this.controller.finishFocusEarly();
+          this.scheduleAutoHideControls();
+        }
+      }
+    });
   }
 
   private updateWallClock(): void {
@@ -288,7 +368,15 @@ struct ImmersivePage {
         .fontColor('#80FFFFFF')
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .constraintSize({ maxWidth: Math.max(140, Math.min(260, Math.floor(this.viewportWidth * 0.45))) })
+        .constraintSize({ maxWidth: Math.max(120, Math.min(240, Math.floor(this.viewportWidth * 0.40))) })
+
+      if (this.isRunning && this.getCurrentPhase() !== TimerPhase.COUNT_UP && this.remainingSeconds > 0) {
+        Text(`预计 ${formatEstimatedEndTime(this.remainingSeconds)} 结束`)
+          .fontSize(11)
+          .fontColor('#99FFFFFF')
+          .fontFeature('"tnum" 1')
+          .maxLines(1)
+      }
 
       if (this.dndActive) {
         Row({ space: 4 }) {
@@ -319,7 +407,7 @@ struct ImmersivePage {
       }
     }
     .justifyContent(FlexAlign.Center)
-    .constraintSize({ maxWidth: '90%' })
+    .constraintSize({ maxWidth: '92%' })
   }
 
   private getFlipClockTiles(): FlipClockTileItem[] {
@@ -349,7 +437,7 @@ struct ImmersivePage {
           .height(7)
           .borderRadius(4)
           .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
-        Text(this.getCurrentPhase() === TimerPhase.COUNT_UP ? '横屏正计时' : `${getPhaseLabel(this.getCurrentPhase())} · 倒计时`)
+        Text(this.getCurrentPhase() === TimerPhase.COUNT_UP ? '横屏正计时' : `${this.getActivePhaseDisplayLabel()} · 倒计时`)
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor('#B3FFFFFF')
@@ -458,7 +546,7 @@ struct ImmersivePage {
             .height(7)
             .borderRadius(4)
             .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
-          Text(getPhaseLabel(this.getCurrentPhase()))
+          Text(this.getActivePhaseDisplayLabel())
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
             .fontColor('#CCFFFFFF')
@@ -484,9 +572,12 @@ struct ImmersivePage {
           .color(getPhaseAccentHex(this.getCurrentPhase()))
           .backgroundColor('#1AFFFFFF')
 
-        Text(this.activeTaskTitle ? this.activeTaskTitle : '双显桌面时钟')
+        Text(this.isRunning && this.getCurrentPhase() !== TimerPhase.COUNT_UP && this.remainingSeconds > 0
+          ? `${this.activeTaskTitle ? `${this.activeTaskTitle} · ` : ''}预计 ${formatEstimatedEndTime(this.remainingSeconds)} 结束`
+          : (this.activeTaskTitle ? this.activeTaskTitle : '双显桌面时钟'))
           .fontSize(12)
           .fontColor('#80FFFFFF')
+          .fontFeature('"tnum" 1')
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
@@ -508,7 +599,7 @@ struct ImmersivePage {
     Column({ space: 12 }) {
       Text(this.getCurrentPhase() === TimerPhase.COUNT_UP
         ? `AURORA · 正计时心流 · ${this.wallClockTime}`
-        : `AURORA · ${getPhaseLabel(this.getCurrentPhase())} · ${this.wallClockTime}`)
+        : `AURORA · ${this.getActivePhaseDisplayLabel()} · ${this.wallClockTime}`)
         .fontSize(12)
         .fontWeight(FontWeight.Medium)
         .fontColor(getPhaseEndHex(this.getCurrentPhase()))
@@ -584,7 +675,7 @@ struct ImmersivePage {
           .height(7)
           .borderRadius(4)
           .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
-        Text(getPhaseLabel(this.getCurrentPhase()))
+        Text(this.getActivePhaseDisplayLabel())
           .fontSize(13)
           .fontWeight(FontWeight.Medium)
           .fontColor('#B3FFFFFF')
@@ -616,6 +707,13 @@ struct ImmersivePage {
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .padding({ left: 32, right: 32 })
+
+      if (this.isRunning && this.getCurrentPhase() !== TimerPhase.COUNT_UP && this.remainingSeconds > 0) {
+        Text(`预计 ${formatEstimatedEndTime(this.remainingSeconds)} 结束`)
+          .fontSize(12)
+          .fontColor('#99FFFFFF')
+          .fontFeature('"tnum" 1')
+      }
 
       if (this.dndActive || this.soundActiveCount > 0) {
         Row({ space: 14 }) {
@@ -833,8 +931,7 @@ struct ImmersivePage {
           .backgroundColor('#1AFFFFFF')
           .accessibilityText('重置当前计时')
           .onClick(() => {
-            this.controller.resetTimer();
-            this.scheduleAutoHideControls();
+            this.handleResetRequest();
           })
 
           if (this.getCurrentPhase() === TimerPhase.COUNT_UP) {
@@ -852,6 +949,21 @@ struct ImmersivePage {
             .onClick(() => {
               this.controller.finishCountUpSession();
               this.scheduleAutoHideControls();
+            })
+          } else if (this.canFinishFocusEarly()) {
+            Button({ type: ButtonType.Circle }) {
+              Image($r('app.media.ic_check'))
+                .width(20)
+                .height(20)
+                .fillColor('#FFFFFF')
+            }
+            .width(48)
+            .height(48)
+            .fontColor('#FFFFFF')
+            .backgroundColor('#0F7460')
+            .accessibilityText('提前完成并保存专注')
+            .onClick(() => {
+              this.handleEarlyFinishRequest();
             })
           }
         }

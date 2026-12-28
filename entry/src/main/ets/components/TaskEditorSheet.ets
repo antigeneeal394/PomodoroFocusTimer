@@ -1,12 +1,14 @@
 import {
   CATEGORY_COLOR_PALETTE,
   CategoryMeta,
+  cloneSubtasks,
   FocusTask,
   normalizePriority,
   PRIORITY_LIST,
   PriorityMeta,
   TaskCategory,
-  TaskPriority
+  TaskPriority,
+  TaskSubtask
 } from '../model/PomodoroModels';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
@@ -25,6 +27,8 @@ export struct TaskEditorSheet {
   @State selectedPriority: TaskPriority = TaskPriority.MEDIUM;
   @State estimatedPomodoros: number = 2;
   @State isDailyRepeat: boolean = false;
+  @State subtasks: TaskSubtask[] = [];
+  @State newSubtaskInput: string = '';
 
   // Inline quick-add category inside editor (avoids nested bindSheet stacking issues)
   @State showQuickAddCategory: boolean = false;
@@ -44,17 +48,55 @@ export struct TaskEditorSheet {
       this.selectedPriority = normalizePriority(this.editingTask.priority);
       this.estimatedPomodoros = this.editingTask.estimatedPomodoros;
       this.isDailyRepeat = this.editingTask.isDailyRepeat === true;
+      this.subtasks = cloneSubtasks(this.editingTask.subtasks);
     } else {
       const validDefault = cats.some((c: CategoryMeta) => c.id === this.defaultCategory);
       this.selectedCategory = validDefault ? this.defaultCategory : fallbackId;
       this.selectedPriority = TaskPriority.MEDIUM;
       this.isDailyRepeat = false;
+      this.subtasks = [];
     }
   }
 
   private getCategories(): CategoryMeta[] {
     const _v = this.dataVersion;
     return _v >= 0 ? this.controller.getCategories() : [];
+  }
+
+  private handleAddSubtask(): void {
+    const trimmed = this.newSubtaskInput.trim();
+    if (!trimmed || this.subtasks.length >= 12) {
+      return;
+    }
+    const item: TaskSubtask = {
+      id: `sub_${Date.now()}_${this.subtasks.length}`,
+      title: trimmed.length > 50 ? trimmed.substring(0, 50) : trimmed,
+      done: false
+    };
+    this.subtasks = this.subtasks.concat([item]);
+    this.newSubtaskInput = '';
+    try {
+      this.getUIContext().getFocusController().clearFocus();
+    } catch (err) {
+      // Ignore in previewer
+    }
+  }
+
+  private handleToggleSubtask(subId: string): void {
+    const next: TaskSubtask[] = [];
+    for (let i = 0; i < this.subtasks.length; i++) {
+      const s = this.subtasks[i];
+      next.push({
+        id: s.id,
+        title: s.title,
+        done: s.id === subId ? !s.done : s.done
+      });
+    }
+    this.subtasks = next;
+  }
+
+  private handleRemoveSubtask(subId: string): void {
+    this.subtasks = this.subtasks.filter((s: TaskSubtask) => s.id !== subId);
   }
 
   private handleQuickAddCategory(): void {
@@ -87,7 +129,8 @@ export struct TaskEditorSheet {
         this.selectedCategory,
         this.estimatedPomodoros,
         this.isDailyRepeat,
-        this.selectedPriority
+        this.selectedPriority,
+        this.subtasks
       );
     } else {
       this.controller.addTask(
@@ -96,7 +139,8 @@ export struct TaskEditorSheet {
         this.selectedCategory,
         this.estimatedPomodoros,
         this.isDailyRepeat,
-        this.selectedPriority
+        this.selectedPriority,
+        this.subtasks
       );
     }
     if (this.onClose) {
@@ -174,6 +218,126 @@ export struct TaskEditorSheet {
               .onChange((val: string) => {
                 this.noteInput = val;
               })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+
+          // Subtasks Checklist (Optional, up to 12 items)
+          Column({ space: 8 }) {
+            Row() {
+              Text('子步骤清单（可选）')
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+              Blank()
+              Text(`${this.subtasks.length}/12`)
+                .fontSize(11)
+                .fontColor($r('app.color.text_tertiary'))
+                .fontFeature('"tnum" 1')
+            }
+            .width('100%')
+
+            if (this.subtasks.length > 0) {
+              Column({ space: 6 }) {
+                ForEach(this.subtasks, (sub: TaskSubtask) => {
+                  Row({ space: 8 }) {
+                    Stack({ alignContent: Alignment.Center }) {
+                      Column()
+                        .width(18)
+                        .height(18)
+                        .borderRadius(9)
+                        .backgroundColor(sub.done ? $r('app.color.accent_break_fill') : Color.Transparent)
+                        .border({
+                          width: 1.5,
+                          color: sub.done ? $r('app.color.accent_break_fill') : $r('app.color.text_tertiary')
+                        })
+                      if (sub.done) {
+                        Image($r('app.media.ic_check'))
+                          .width(10)
+                          .height(10)
+                          .fillColor('#FFFFFF')
+                      }
+                    }
+                    .width(34)
+                    .height(34)
+                    .accessibilityGroup(true)
+                    .accessibilityText(sub.done ? `取消完成步骤 ${sub.title}` : `完成步骤 ${sub.title}`)
+                    .onClick(() => {
+                      this.handleToggleSubtask(sub.id);
+                    })
+
+                    Text(sub.title)
+                      .fontSize(14)
+                      .fontColor(sub.done ? $r('app.color.text_tertiary') : $r('app.color.text_primary'))
+                      .decoration({ type: sub.done ? TextDecorationType.LineThrough : TextDecorationType.None })
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .layoutWeight(1)
+                      .onClick(() => {
+                        this.handleToggleSubtask(sub.id);
+                      })
+
+                    Button('×')
+                      .width(30)
+                      .height(30)
+                      .padding(0)
+                      .fontSize(15)
+                      .fontColor($r('app.color.text_secondary'))
+                      .backgroundColor($r('app.color.surface_pill'))
+                      .borderRadius(15)
+                      .accessibilityText(`移除步骤 ${sub.title}`)
+                      .onClick(() => {
+                        this.handleRemoveSubtask(sub.id);
+                      })
+                  }
+                  .width('100%')
+                  .padding({ left: 6, right: 8, top: 4, bottom: 4 })
+                  .borderRadius(12)
+                  .backgroundColor($r('app.color.surface_card_solid'))
+                  .border({ width: 0.5, color: $r('app.color.border_hairline') })
+                }, (sub: TaskSubtask) => `${sub.id}_${sub.done}_${sub.title}`)
+              }
+              .width('100%')
+            }
+
+            if (this.subtasks.length < 12) {
+              Row({ space: 8 }) {
+                TextInput({ placeholder: '添加一个子步骤，回车即创建...', text: this.newSubtaskInput })
+                  .layoutWeight(1)
+                  .height(40)
+                  .maxLength(50)
+                  .fontSize(13)
+                  .fontColor($r('app.color.text_primary'))
+                  .placeholderColor($r('app.color.text_tertiary'))
+                  .backgroundColor($r('app.color.surface_card_solid'))
+                  .border({ width: 0.5, color: $r('app.color.border_hairline') })
+                  .borderRadius(12)
+                  .padding({ left: 12, right: 12 })
+                  .enterKeyType(EnterKeyType.Done)
+                  .onChange((val: string) => {
+                    this.newSubtaskInput = val;
+                  })
+                  .onSubmit(() => {
+                    this.handleAddSubtask();
+                  })
+
+                Button('添加')
+                  .height(40)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.newSubtaskInput.trim().length > 0 ? '#FFFFFF' : $r('app.color.text_tertiary'))
+                  .backgroundColor(this.newSubtaskInput.trim().length > 0
+                    ? $r('app.color.accent_countup_fill')
+                    : $r('app.color.surface_pill'))
+                  .borderRadius(12)
+                  .padding({ left: 14, right: 14 })
+                  .enabled(this.newSubtaskInput.trim().length > 0)
+                  .onClick(() => {
+                    this.handleAddSubtask();
+                  })
+              }
+              .width('100%')
+            }
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)

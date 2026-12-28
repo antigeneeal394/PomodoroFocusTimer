@@ -6,6 +6,7 @@ export struct TimerRingCanvas {
   @Prop @Watch('drawDial') phase: string = TimerPhase.FOCUS;
   @Prop @Watch('drawDial') isDark: boolean = false;
   @Prop @Watch('drawDial') isRunning: boolean = false;
+  @Prop isLongBreak: boolean = false;
   @Prop displaySeconds: number = 1500;
   @Prop captionText: string = '';
   @Prop @Watch('drawDial') dialSize: number = 248;
@@ -115,16 +116,17 @@ export struct TimerRingCanvas {
 
   private getStatusBadgeText(): string {
     const cur = this.getCurrentPhase();
+    const baseLabel = cur === TimerPhase.BREAK && this.isLongBreak ? '长休息中' : getPhaseLabel(cur);
     if (this.isRunning) {
-      return getPhaseLabel(cur);
+      return baseLabel;
     }
     if (cur === TimerPhase.COUNT_UP) {
       return this.displaySeconds > 0 ? '正计时 · 已暂停' : '正计时 · 待开始';
     }
     if (this.progress > 0.0001) {
-      return `${getPhaseLabel(cur)} · 已暂停`;
+      return `${baseLabel} · 已暂停`;
     }
-    return `${getPhaseLabel(cur)} · 待开始`;
+    return `${baseLabel} · 待开始`;
   }
 
   private getTimeFontSize(): number {

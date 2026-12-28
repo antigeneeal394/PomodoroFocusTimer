@@ -7,6 +7,7 @@ import {
   TaskPriority
 } from '../model/PomodoroModels';
 import {
+  computeSubtaskProgress,
   filterTasksByQuery,
   groupTasksByCategory,
   sortTasksByPriority,
@@ -298,6 +299,22 @@ export struct TasksTabContent {
             .borderRadius(8)
             .backgroundColor($r('app.color.accent_break_soft'))
             .margin({ right: 6, top: 2, bottom: 2 })
+          }
+
+          if (task.subtasks && task.subtasks.length > 0) {
+            Text(`步骤 ${computeSubtaskProgress(task.subtasks).completed}/${computeSubtaskProgress(task.subtasks).total}`)
+              .fontSize(10)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(computeSubtaskProgress(task.subtasks).allDone
+                ? $r('app.color.accent_break')
+                : $r('app.color.accent_countup'))
+              .fontFeature('"tnum" 1')
+              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+              .borderRadius(8)
+              .backgroundColor(computeSubtaskProgress(task.subtasks).allDone
+                ? $r('app.color.accent_break_soft')
+                : $r('app.color.accent_countup_soft'))
+              .margin({ right: 6, top: 2, bottom: 2 })
           }
 
           Row({ space: 4 }) {

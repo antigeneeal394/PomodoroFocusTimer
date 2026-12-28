@@ -1,4 +1,4 @@
-import { FocusMoodTag, MOOD_LIST, MoodMeta } from '../model/PomodoroModels';
+import { FocusMoodTag, FocusThoughtItem, MOOD_LIST, MoodMeta } from '../model/PomodoroModels';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
 @Component
@@ -8,6 +8,7 @@ export struct FocusReflectionSheet {
   @Prop durationMinutes: number = 25;
   @Prop taskTitle: string = '自由专注';
   @Prop interruptions: number = 0;
+  @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   onClose?: () => void;
 
@@ -40,6 +41,16 @@ export struct FocusReflectionSheet {
     if (this.onClose) {
       this.onClose();
     }
+  }
+
+  private getPendingThoughts(): FocusThoughtItem[] {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getThoughts().slice(0, 3) : [];
+  }
+
+  private getPendingThoughtTotal(): number {
+    const _v = this.dataVersion;
+    return _v >= 0 ? this.controller.getThoughts().length : 0;
   }
 
   private getMoodSelectedBg(moodId: FocusMoodTag): ResourceColor {
@@ -230,6 +241,65 @@ export struct FocusReflectionSheet {
             }
             .width('100%')
             .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+            .borderRadius(16)
+            .backgroundColor($r('app.color.surface_card_solid'))
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          }
+
+          // Inline Captured Thoughts Triage (closes the Pomodoro interruption-capture loop cleanly)
+          if (this.getPendingThoughtTotal() > 0) {
+            Column({ space: 10 }) {
+              Row() {
+                Text(`待整理闪念（${this.getPendingThoughtTotal()} 条）`)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.accent_warn'))
+                Blank()
+                Text('一键转为任务或清除')
+                  .fontSize(11)
+                  .fontColor($r('app.color.text_tertiary'))
+              }
+              .width('100%')
+
+              ForEach(this.getPendingThoughts(), (thought: FocusThoughtItem) => {
+                Row({ space: 8 }) {
+                  Text(thought.content)
+                    .fontSize(13)
+                    .fontColor($r('app.color.text_primary'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .layoutWeight(1)
+
+                  Button('转任务')
+                    .height(30)
+                    .fontSize(11)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.accent_break'))
+                    .backgroundColor($r('app.color.accent_break_soft'))
+                    .borderRadius(15)
+                    .padding({ left: 10, right: 10 })
+                    .onClick(() => {
+                      this.controller.convertThoughtToTask(thought.id);
+                    })
+
+                  Button('×')
+                    .width(30)
+                    .height(30)
+                    .padding(0)
+                    .fontSize(14)
+                    .fontColor($r('app.color.text_secondary'))
+                    .backgroundColor($r('app.color.surface_pill'))
+                    .borderRadius(15)
+                    .accessibilityText(`清除闪念 ${thought.content}`)
+                    .onClick(() => {
+                      this.controller.dismissThought(thought.id);
+                    })
+                }
+                .width('100%')
+              }, (thought: FocusThoughtItem) => `rt_${thought.id}_${this.dataVersion}`)
+            }
+            .width('100%')
+            .padding(14)
             .borderRadius(16)
             .backgroundColor($r('app.color.surface_card_solid'))
             .border({ width: 0.5, color: $r('app.color.border_hairline') })

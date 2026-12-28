@@ -7,6 +7,7 @@ import {
   CURRENT_DATA_SCHEMA_VERSION,
   FocusRecord,
   FocusTask,
+  FocusThoughtItem,
   getTodayDateKey,
   TimerSettings
 } from '../model/PomodoroModels';
@@ -29,7 +30,8 @@ export class BackupService {
     settings: TimerSettings,
     categories: CategoryMeta[],
     tasks: FocusTask[],
-    records: FocusRecord[]
+    records: FocusRecord[],
+    thoughts: FocusThoughtItem[] = []
   ): Promise<BackupOpResult> {
     if (!context) {
       return { success: false, message: '当前预览环境不支持文件选择器导出' };
@@ -52,7 +54,8 @@ export class BackupService {
         settings: settings,
         categories: categories,
         tasks: tasks,
-        records: records
+        records: records,
+        thoughts: thoughts
       };
       let file: fileIo.File | null = null;
       try {
@@ -116,7 +119,8 @@ export class BackupService {
         settings: parsed.settings,
         categories: Array.isArray(parsed.categories) ? parsed.categories : undefined,
         tasks: parsed.tasks,
-        records: parsed.records
+        records: parsed.records,
+        thoughts: Array.isArray(parsed.thoughts) ? parsed.thoughts : undefined
       };
       return {
         success: true,

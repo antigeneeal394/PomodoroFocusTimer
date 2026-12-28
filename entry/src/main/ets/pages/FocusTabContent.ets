@@ -1,25 +1,30 @@
 import {
   FOCUS_SCENE_PRESETS,
   FocusScenePreset,
+  formatEstimatedEndTime,
   getPhaseAccentHex,
   getPhaseFillHex,
   getPhaseTabLabel,
   getTimeGreeting,
   MINDFUL_QUOTES,
+  SubtaskProgress,
+  TaskSubtask,
   TimerPhase
 } from '../model/PomodoroModels';
-import { DailyGoalProgress } from '../model/PomodoroAnalytics';
+import { computeSubtaskProgress, DailyGoalProgress } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { TimerRingCanvas } from '../components/TimerRingCanvas';
 import { SoundMixerSheet } from '../components/SoundMixerSheet';
 import { TaskPickerSheetBuilder } from '../components/TaskPickerSheet';
 import { DndControlSheet } from '../components/DndControlSheet';
 import { BreathingGuideCard } from '../components/BreathingGuideCard';
+import { QuickCaptureSheet } from '../components/QuickCaptureSheet';
 
 @Component
 export struct FocusTabContent {
   @StorageProp(StoreKeys.PHASE) phase: string = TimerPhase.FOCUS;
   @StorageProp(StoreKeys.RUNNING) isRunning: boolean = false;
+  @StorageProp(StoreKeys.IS_LONG_BREAK) isLongBreak: boolean = false;
   @StorageProp(StoreKeys.REMAINING_SEC) remainingSeconds: number = 1500;
   @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
   @StorageProp(StoreKeys.ELAPSED_SEC) elapsedSeconds: number = 0;
@@ -28,6 +33,7 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.SOUND_MIX_LABEL) soundMixLabel: string = '静音';
   @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) soundActiveCount: number = 0;
   @StorageProp(StoreKeys.DAILY_GOAL_MIN) dailyGoalMinutes: number = 120;
+  @StorageProp(StoreKeys.THOUGHT_COUNT) thoughtCount: number = 0;
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
@@ -39,7 +45,9 @@ export struct FocusTabContent {
   @State showSoundSheet: boolean = false;
   @State showTaskPicker: boolean = false;
   @State showDndSheet: boolean = false;
+  @State showQuickCapture: boolean = false;
   @State showBreathingGuide: boolean = false;
+  @State subtasksExpanded: boolean = false;
   @State quoteIndex: number = 0;
   @State dialSize: number = 244;
 
@@ -69,6 +77,33 @@ export struct FocusTabContent {
     return this.getCurrentPhase() === TimerPhase.COUNT_UP ? this.elapsedSeconds : this.remainingSeconds;
   }
 
+  private getFocusElapsedSeconds(): number {
+    if (this.getCurrentPhase() !== TimerPhase.FOCUS) {
+      return 0;
+    }
+    return Math.max(0, this.totalSeconds - this.remainingSeconds);
+  }
+
+  private canFinishFocusEarly(): boolean {
+    return this.getCurrentPhase() === TimerPhase.FOCUS && this.getFocusElapsedSeconds() >= 60;
+  }
+
+  private getActiveTaskSubtasks(): TaskSubtask[] {
+    const _v = this.dataVersion;
+    if (_v < 0 || !this.activeTaskId) {
+      return [];
+    }
+    const task = this.controller.getActiveTask();
+    if (!task || !task.subtasks || task.subtasks.length === 0) {
+      return [];
+    }
+    return task.subtasks;
+  }
+
+  private getActiveSubtaskProgress(): SubtaskProgress {
+    return computeSubtaskProgress(this.getActiveTaskSubtasks());
+  }
+
   private getProgress(): number {
     if (this.getCurrentPhase() === TimerPhase.COUNT_UP) {
       if (this.elapsedSeconds <= 0) {
@@ -96,8 +131,15 @@ export struct FocusTabContent {
   private getDialCaption(): string {
     const _v = this.dataVersion;
     const cur = this.getCurrentPhase();
+    if (this.isRunning && cur !== TimerPhase.COUNT_UP && this.remainingSeconds > 0) {
+      const endHM = formatEstimatedEndTime(this.remainingSeconds);
+      if (cur === TimerPhase.BREAK && this.isLongBreak) {
+        return `4 轮长休息 · 预计 ${endHM} 结束`;
+      }
+      return `预计 ${endHM} 结束`;
+    }
     if (cur === TimerPhase.BREAK) {
-      return '放松双眼与肩颈，恢复专注能量';
+      return this.isLongBreak ? '已完成 4 轮周期 · 享受长休息恢复精力' : '放松双眼与肩颈，恢复专注能量';
     }
     if (cur === TimerPhase.COUNT_UP) {
       return this.elapsedSeconds >= 60 ? '点击右下角 ✓ 即可结束并入账' : '正计时满 1 分钟可计入专注统计';
@@ -106,11 +148,65 @@ export struct FocusTabContent {
     return todayCount > 0 ? `今日已完成 ${todayCount} 个番茄` : '开启今天第一段深度专注';
   }
 
+  private handleResetRequest(): void {
+    const cur = this.getCurrentPhase();
+    const activeElapsed = cur === TimerPhase.COUNT_UP
+      ? this.elapsedSeconds
+      : (cur === TimerPhase.FOCUS ? this.getFocusElapsedSeconds() : 0);
+    if (activeElapsed >= 60) {
+      const mins = Math.max(1, Math.round(activeElapsed / 60));
+      const saveHint = cur === TimerPhase.COUNT_UP
+        ? '如已完成，可点击右下角 ✓ 结束并入账。'
+        : '如已完成，可点击「提前完成」保存时长。';
+      this.getUIContext().showAlertDialog({
+        title: '重置当前专注？',
+        message: `当前已专注约 ${mins} 分钟，重置将清空本轮进度且不计入统计。${saveHint}`,
+        primaryButton: {
+          value: '继续专注',
+          action: () => {}
+        },
+        secondaryButton: {
+          value: '确认重置',
+          fontColor: '#E03E3E',
+          action: () => {
+            this.controller.resetTimer();
+          }
+        }
+      });
+      return;
+    }
+    this.controller.resetTimer();
+  }
+
+  private handleEarlyFinishRequest(): void {
+    const elapsedSec = this.getFocusElapsedSeconds();
+    if (elapsedSec < 60) {
+      this.controller.showBanner('专注满 1 分钟才可提前计入统计');
+      return;
+    }
+    const mins = Math.max(1, Math.round(elapsedSec / 60));
+    this.getUIContext().showAlertDialog({
+      title: '提前完成本次专注？',
+      message: `已专注 ${mins} 分钟，确认后将计入今日统计与任务进度，并进入休息阶段。`,
+      primaryButton: {
+        value: '继续专注',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: '提前结算',
+        fontColor: '#0F7460',
+        action: () => {
+          this.controller.finishFocusEarly();
+        }
+      }
+    });
+  }
+
   private getPrimaryButtonText(): string {
     const cur = this.getCurrentPhase();
     if (this.isRunning) {
       if (cur === TimerPhase.BREAK) {
-        return '暂停休息';
+        return this.isLongBreak ? '暂停长休息' : '暂停休息';
       }
       if (cur === TimerPhase.COUNT_UP) {
         return '暂停计时';
@@ -121,6 +217,9 @@ export struct FocusTabContent {
       return this.elapsedSeconds > 0 ? '继续正计时' : '开始正计时';
     }
     if (cur === TimerPhase.BREAK) {
+      if (this.isLongBreak) {
+        return this.remainingSeconds < this.totalSeconds ? '继续长休息' : '开始长休息';
+      }
       return this.remainingSeconds < this.totalSeconds ? '继续休息' : '开始休息';
     }
     return this.remainingSeconds < this.totalSeconds ? '继续专注' : '开始专注';
@@ -207,6 +306,15 @@ export struct FocusTabContent {
     DndControlSheet({
       onClose: () => {
         this.showDndSheet = false;
+      }
+    })
+  }
+
+  @Builder
+  quickCaptureBuilder() {
+    QuickCaptureSheet({
+      onClose: () => {
+        this.showQuickCapture = false;
       }
     })
   }
@@ -414,36 +522,132 @@ export struct FocusTabContent {
           .opacity(this.isRunning ? 0.88 : 1.0)
           .animation({ duration: 300, curve: Curve.EaseInOut })
 
-          // Bound task selector pill
-          Row({ space: 10 }) {
-            Column()
-              .width(8)
-              .height(8)
-              .borderRadius(4)
-              .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
+          // Bound task selector card + optional inline subtask checklist (sibling click targets, zero bubbling)
+          Column({ space: 0 }) {
+            Row({ space: 6 }) {
+              Row({ space: 10 }) {
+                Column()
+                  .width(8)
+                  .height(8)
+                  .borderRadius(4)
+                  .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
 
-            Text(this.activeTaskTitle ? this.activeTaskTitle : '点击关联一个专注任务')
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.activeTaskTitle ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text(this.activeTaskTitle ? this.activeTaskTitle : '点击关联一个专注任务')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.activeTaskTitle ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
+
+                Image($r('app.media.ic_chevron_right'))
+                  .width(16)
+                  .height(16)
+                  .fillColor($r('app.color.text_tertiary'))
+              }
               .layoutWeight(1)
+              .padding({
+                left: 16,
+                right: this.getActiveSubtaskProgress().total > 0 ? 6 : 14,
+                top: 11,
+                bottom: 11
+              })
+              .accessibilityText(this.activeTaskTitle ? `当前专注任务 ${this.activeTaskTitle}，点击切换` : '点击关联一个专注任务')
+              .onClick(() => {
+                this.showTaskPicker = true;
+              })
 
-            Image($r('app.media.ic_chevron_right'))
-              .width(16)
-              .height(16)
-              .fillColor($r('app.color.text_tertiary'))
+              if (this.getActiveSubtaskProgress().total > 0) {
+                Button() {
+                  Row({ space: 4 }) {
+                    Text(`步骤 ${this.getActiveSubtaskProgress().completed}/${this.getActiveSubtaskProgress().total}`)
+                      .fontSize(11)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.getActiveSubtaskProgress().allDone
+                        ? $r('app.color.accent_break')
+                        : $r('app.color.accent_focus'))
+                      .fontFeature('"tnum" 1')
+                      .maxLines(1)
+                    Text(this.subtasksExpanded ? '▴' : '▾')
+                      .fontSize(10)
+                      .fontColor(this.getActiveSubtaskProgress().allDone
+                        ? $r('app.color.accent_break')
+                        : $r('app.color.accent_focus'))
+                  }
+                }
+                .height(30)
+                .padding({ left: 10, right: 10 })
+                .margin({ right: 10 })
+                .borderRadius(15)
+                .backgroundColor(this.getActiveSubtaskProgress().allDone
+                  ? $r('app.color.accent_break_soft')
+                  : $r('app.color.accent_focus_soft'))
+                .accessibilityText(this.subtasksExpanded ? '收起子任务清单' : '展开子任务清单')
+                .onClick(() => {
+                  this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                    this.subtasksExpanded = !this.subtasksExpanded;
+                  });
+                })
+              }
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
+            if (this.subtasksExpanded && this.getActiveTaskSubtasks().length > 0) {
+              Divider()
+                .color($r('app.color.divider_subtle'))
+                .strokeWidth(0.5)
+                .margin({ left: 16, right: 16 })
+
+              Column({ space: 2 }) {
+                ForEach(this.getActiveTaskSubtasks(), (sub: TaskSubtask) => {
+                  Row({ space: 10 }) {
+                    Stack({ alignContent: Alignment.Center }) {
+                      Column()
+                        .width(18)
+                        .height(18)
+                        .borderRadius(9)
+                        .backgroundColor(sub.done ? $r('app.color.accent_break_fill') : Color.Transparent)
+                        .border({
+                          width: 1.5,
+                          color: sub.done ? $r('app.color.accent_break_fill') : $r('app.color.text_tertiary')
+                        })
+                      if (sub.done) {
+                        Image($r('app.media.ic_check'))
+                          .width(10)
+                          .height(10)
+                          .fillColor('#FFFFFF')
+                      }
+                    }
+
+                    Text(sub.title)
+                      .fontSize(13)
+                      .fontColor(sub.done ? $r('app.color.text_tertiary') : $r('app.color.text_primary'))
+                      .decoration({ type: sub.done ? TextDecorationType.LineThrough : TextDecorationType.None })
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .layoutWeight(1)
+                  }
+                  .width('100%')
+                  .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+                  .accessibilityGroup(true)
+                  .accessibilityText(`${sub.title}，${sub.done ? '已完成' : '未完成'}`)
+                  .onClick(() => {
+                    if (this.activeTaskId) {
+                      this.controller.toggleTaskSubtask(this.activeTaskId, sub.id);
+                    }
+                  })
+                }, (sub: TaskSubtask) => `${this.activeTaskId}_${sub.id}_${sub.done}_${this.dataVersion}`)
+              }
+              .width('100%')
+              .padding({ top: 4, bottom: 8 })
+            }
           }
           .width('100%')
-          .padding({ left: 16, right: 14, top: 11, bottom: 11 })
           .borderRadius(20)
           .backgroundColor($r('app.color.surface_card'))
           .backgroundBlurStyle(BlurStyle.Thin)
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .onClick(() => {
-            this.showTaskPicker = true;
-          })
           .bindSheet($$this.showTaskPicker, this.taskPickerBuilder(), {
             detents: [SheetSize.MEDIUM, SheetSize.LARGE],
             backgroundColor: $r('app.color.page_bg'),
@@ -483,6 +687,7 @@ export struct FocusTabContent {
               phase: this.phase,
               isDark: this.isDark,
               isRunning: this.isRunning,
+              isLongBreak: this.isLongBreak,
               displaySeconds: this.getDisplaySeconds(),
               captionText: this.getDialCaption(),
               dialSize: this.dialSize
@@ -490,51 +695,69 @@ export struct FocusTabContent {
 
             // Contextual pills row inside dial card (scene presets when idle & untouched)
             if (!this.isRunning && this.getCurrentPhase() === TimerPhase.FOCUS && this.remainingSeconds === this.totalSeconds) {
-              Row({ space: 6 }) {
-                ForEach(FOCUS_SCENE_PRESETS, (scene: FocusScenePreset) => {
-                  Button() {
-                    Column({ space: 1 }) {
-                      Text(scene.label)
-                        .fontSize(11)
-                        .minFontSize(9)
-                        .maxFontSize(11)
-                        .fontWeight(this.getFocusMinutes() === scene.minutes ? FontWeight.Bold : FontWeight.Medium)
-                        .fontColor(this.getFocusMinutes() === scene.minutes
-                          ? $r('app.color.accent_focus')
-                          : $r('app.color.text_primary'))
-                        .maxLines(1)
-                      Text(`${scene.minutes}分钟`)
-                        .fontSize(10)
-                        .minFontSize(8)
-                        .maxFontSize(10)
-                        .fontColor(this.getFocusMinutes() === scene.minutes
-                          ? $r('app.color.accent_focus')
-                          : $r('app.color.text_tertiary'))
-                        .fontFeature('"tnum" 1')
-                        .maxLines(1)
+              Column({ space: 8 }) {
+                Row({ space: 6 }) {
+                  ForEach(FOCUS_SCENE_PRESETS, (scene: FocusScenePreset) => {
+                    Button() {
+                      Column({ space: 1 }) {
+                        Text(scene.label)
+                          .fontSize(11)
+                          .minFontSize(9)
+                          .maxFontSize(11)
+                          .fontWeight(this.getFocusMinutes() === scene.minutes ? FontWeight.Bold : FontWeight.Medium)
+                          .fontColor(this.getFocusMinutes() === scene.minutes
+                            ? $r('app.color.accent_focus')
+                            : $r('app.color.text_primary'))
+                          .maxLines(1)
+                        Text(`${scene.minutes}分钟`)
+                          .fontSize(10)
+                          .minFontSize(8)
+                          .maxFontSize(10)
+                          .fontColor(this.getFocusMinutes() === scene.minutes
+                            ? $r('app.color.accent_focus')
+                            : $r('app.color.text_tertiary'))
+                          .fontFeature('"tnum" 1')
+                          .maxLines(1)
+                      }
+                      .alignItems(HorizontalAlign.Center)
                     }
-                    .alignItems(HorizontalAlign.Center)
-                  }
-                  .layoutWeight(1)
-                  .height(42)
-                  .fontColor(this.getFocusMinutes() === scene.minutes
-                    ? $r('app.color.accent_focus')
-                    : $r('app.color.text_primary'))
-                  .backgroundColor(this.getFocusMinutes() === scene.minutes
-                    ? $r('app.color.accent_focus_soft')
-                    : $r('app.color.surface_pill'))
-                  .border({
-                    width: this.getFocusMinutes() === scene.minutes ? 1.0 : 0.0,
-                    color: $r('app.color.accent_focus')
-                  })
-                  .borderRadius(16)
-                  .padding({ left: 4, right: 4 })
-                  .onClick(() => {
-                    this.controller.applyQuickFocusMinutes(scene.minutes);
-                  })
-                }, (scene: FocusScenePreset) => `scene_${scene.id}_${this.getFocusMinutes() === scene.minutes}`)
+                    .layoutWeight(1)
+                    .height(42)
+                    .fontColor(this.getFocusMinutes() === scene.minutes
+                      ? $r('app.color.accent_focus')
+                      : $r('app.color.text_primary'))
+                    .backgroundColor(this.getFocusMinutes() === scene.minutes
+                      ? $r('app.color.accent_focus_soft')
+                      : $r('app.color.surface_pill'))
+                    .border({
+                      width: this.getFocusMinutes() === scene.minutes ? 1.0 : 0.0,
+                      color: $r('app.color.accent_focus')
+                    })
+                    .borderRadius(16)
+                    .padding({ left: 4, right: 4 })
+                    .onClick(() => {
+                      this.controller.applyQuickFocusMinutes(scene.minutes);
+                    })
+                  }, (scene: FocusScenePreset) => `scene_${scene.id}_${this.getFocusMinutes() === scene.minutes}`)
+                }
+                .width('100%')
+
+                if (this.thoughtCount > 0) {
+                  Button(`闪念暂存箱 · ${this.thoughtCount} 条待整理`)
+                    .height(32)
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.accent_focus'))
+                    .backgroundColor($r('app.color.accent_focus_soft'))
+                    .borderRadius(16)
+                    .padding({ left: 14, right: 14 })
+                    .onClick(() => {
+                      this.showQuickCapture = true;
+                    })
+                }
               }
               .width('100%')
+              .alignItems(HorizontalAlign.Center)
             } else {
               Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
                 if (this.getCurrentPhase() === TimerPhase.BREAK) {
@@ -549,6 +772,37 @@ export struct FocusTabContent {
                     .margin({ left: 4, right: 4, top: 2, bottom: 2 })
                     .onClick(() => {
                       this.showBreathingGuide = !this.showBreathingGuide;
+                    })
+                }
+
+                if (this.canFinishFocusEarly()) {
+                  Button('提前完成')
+                    .height(34)
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.accent_break'))
+                    .backgroundColor($r('app.color.accent_break_soft'))
+                    .borderRadius(17)
+                    .padding({ left: 13, right: 13 })
+                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                    .onClick(() => {
+                      this.handleEarlyFinishRequest();
+                    })
+                }
+
+                if (this.getCurrentPhase() !== TimerPhase.BREAK || this.thoughtCount > 0) {
+                  Button(this.thoughtCount > 0 ? `闪念 · ${this.thoughtCount}` : '记闪念')
+                    .height(34)
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(this.thoughtCount > 0 ? $r('app.color.accent_focus') : $r('app.color.text_secondary'))
+                    .backgroundColor(this.thoughtCount > 0 ? $r('app.color.accent_focus_soft') : $r('app.color.surface_pill'))
+                    .borderRadius(17)
+                    .padding({ left: 13, right: 13 })
+                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+                    .accessibilityText('打开闪念暂存箱')
+                    .onClick(() => {
+                      this.showQuickCapture = true;
                     })
                 }
 
@@ -639,6 +893,12 @@ export struct FocusTabContent {
             color: this.isRunning ? getPhaseAccentHex(this.getCurrentPhase()) : $r('app.color.border_hairline')
           })
           .alignItems(HorizontalAlign.Center)
+          .bindSheet($$this.showQuickCapture, this.quickCaptureBuilder(), {
+            detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+            backgroundColor: $r('app.color.page_bg'),
+            blurStyle: BlurStyle.Thick,
+            showClose: false
+          })
 
           // Break-phase 4-4-6 mindful breathing companion card (inspired by Tide)
           if (this.getCurrentPhase() === TimerPhase.BREAK && this.showBreathingGuide) {
@@ -665,7 +925,7 @@ export struct FocusTabContent {
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
             .accessibilityText('重置计时器')
             .onClick(() => {
-              this.controller.resetTimer();
+              this.handleResetRequest();
             })
 
             // Play / Pause Hero Pill

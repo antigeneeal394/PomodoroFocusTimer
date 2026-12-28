@@ -8,12 +8,14 @@ import {
   CategoryStat,
   cloneCategories,
   cloneSettings,
+  cloneThoughts,
   CURRENT_DATA_SCHEMA_VERSION,
   DailyStat,
   FocusBadgeItem,
   FocusMoodTag,
   FocusRecord,
   FocusTask,
+  FocusThoughtItem,
   formatDateKey,
   formatTimeHM,
   getCategoryMeta,
@@ -28,13 +30,15 @@ import {
   ResilientParseResult,
   SNAPSHOT_TRIGGER_PRE_UPGRADE,
   SnapshotEntryMeta,
+  SubtaskProgress,
   TaskPlanSummary,
-  TaskPriority,
+  TaskSubtask,
   TimeOfDaySummary,
   TimerPhase,
   TimerSettings,
   TimeSlotStat,
-  UpgradeEvaluation
+  UpgradeEvaluation,
+  WeekComparisonSummary
 } from './PomodoroModels';
 
 export interface TodaySummary {
@@ -91,11 +95,109 @@ export function stepBreakMinutesValue(current: number, increase: boolean): numbe
   return current - 5;
 }
 
+export function stepLongBreakMinutesValue(current: number, increase: boolean): number {
+  if (increase) {
+    return Math.min(60, current + 5);
+  }
+  return Math.max(10, current - 5);
+}
+
+export function shouldTriggerLongBreak(todayCompletedPomodoros: number, longBreakEnabled: boolean): boolean {
+  return longBreakEnabled && todayCompletedPomodoros > 0 && todayCompletedPomodoros % 4 === 0;
+}
+
 export function stepDailyGoalMinutes(current: number, increase: boolean): number {
   if (increase) {
     return Math.min(480, current + 30);
   }
   return Math.max(30, current - 30);
+}
+
+export function computeSubtaskProgress(subtasks?: TaskSubtask[]): SubtaskProgress {
+  if (!subtasks || subtasks.length === 0) {
+    return { total: 0, completed: 0, allDone: false };
+  }
+  let completed = 0;
+  for (let i = 0; i < subtasks.length; i++) {
+    if (subtasks[i].done) {
+      completed += 1;
+    }
+  }
+  return {
+    total: subtasks.length,
+    completed: completed,
+    allDone: subtasks.length > 0 && completed === subtasks.length
+  };
+}
+
+export function sanitizeSubtasks(raw?: Partial<TaskSubtask>[]): TaskSubtask[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return [];
+  }
+  const result: TaskSubtask[] = [];
+  const seenIds: Set<string> = new Set();
+  const maxItems = 12;
+  for (let i = 0; i < raw.length && result.length < maxItems; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object' || typeof item.title !== 'string') {
+      continue;
+    }
+    const title = item.title.trim();
+    if (title.length === 0) {
+      continue;
+    }
+    const sid = typeof item.id === 'string' && item.id.trim().length > 0
+      ? item.id.trim()
+      : `sub_${i}_${title.length}`;
+    if (seenIds.has(sid)) {
+      continue;
+    }
+    seenIds.add(sid);
+    result.push({
+      id: sid,
+      title: title.length > 50 ? title.substring(0, 50) : title,
+      done: item.done === true
+    });
+  }
+  return result;
+}
+
+export function sanitizeThoughts(raw?: Partial<FocusThoughtItem>[]): FocusThoughtItem[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return [];
+  }
+  const result: FocusThoughtItem[] = [];
+  const seenIds: Set<string> = new Set();
+  const maxItems = 50;
+  const fallbackNow = Date.now();
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object' || typeof item.content !== 'string') {
+      continue;
+    }
+    const content = item.content.trim();
+    if (content.length === 0) {
+      continue;
+    }
+    const tid = typeof item.id === 'string' && item.id.trim().length > 0
+      ? item.id.trim()
+      : `thought_${fallbackNow}_${i}`;
+    if (seenIds.has(tid)) {
+      continue;
+    }
+    seenIds.add(tid);
+    const createdAt = typeof item.createdAt === 'number' && !isNaN(item.createdAt) && isFinite(item.createdAt) && item.createdAt > 0
+      ? Math.round(item.createdAt)
+      : fallbackNow;
+    result.push({
+      id: tid,
+      content: content.length > 120 ? content.substring(0, 120) : content,
+      createdAt: createdAt,
+      taskId: typeof item.taskId === 'string' && item.taskId.trim().length > 0 ? item.taskId.trim() : undefined
+    });
+  }
+  result.sort((a: FocusThoughtItem, b: FocusThoughtItem) => b.createdAt - a.createdAt);
+  return result.length > maxItems ? result.slice(0, maxItems) : result;
 }
 
 export function computeRemainingSeconds(targetEndTimeMs: number, nowMs: number): number {
@@ -132,12 +234,23 @@ export function resetDailyRepeatTasksForDate(tasks: FocusTask[], todayKey: strin
   for (let i = 0; i < tasks.length; i++) {
     const t = tasks[i];
     if (t.isDailyRepeat && t.lastResetDateKey !== todayKey) {
+      const resetSubs: TaskSubtask[] = [];
+      if (t.subtasks && t.subtasks.length > 0) {
+        for (let j = 0; j < t.subtasks.length; j++) {
+          resetSubs.push({
+            id: t.subtasks[j].id,
+            title: t.subtasks[j].title,
+            done: false
+          });
+        }
+      }
       result.push({
         id: t.id,
         title: t.title,
         note: t.note,
         category: t.category,
         priority: normalizePriority(t.priority),
+        subtasks: resetSubs.length > 0 ? resetSubs : undefined,
         estimatedPomodoros: t.estimatedPomodoros,
         completedPomodoros: 0,
         isCompleted: false,
@@ -464,6 +577,31 @@ export function computeWeeklyStats(records: FocusRecord[], referenceDate: Date):
   return computeRangeStats(records, referenceDate, 7);
 }
 
+export function computeWeekOverWeekSummary(records: FocusRecord[], referenceDate: Date): WeekComparisonSummary {
+  const twoWeeks = computeRangeStats(records, referenceDate, 14);
+  let lastWeekMinutes = 0;
+  let thisWeekMinutes = 0;
+  for (let i = 0; i < twoWeeks.length; i++) {
+    if (i < 7) {
+      lastWeekMinutes += twoWeeks[i].totalMinutes;
+    } else {
+      thisWeekMinutes += twoWeeks[i].totalMinutes;
+    }
+  }
+  const deltaMinutes = thisWeekMinutes - lastWeekMinutes;
+  const hasLastWeekData = lastWeekMinutes > 0;
+  const deltaPercent = hasLastWeekData
+    ? Math.round((deltaMinutes / lastWeekMinutes) * 100)
+    : (thisWeekMinutes > 0 ? 100 : 0);
+  return {
+    thisWeekMinutes: thisWeekMinutes,
+    lastWeekMinutes: lastWeekMinutes,
+    deltaMinutes: deltaMinutes,
+    deltaPercent: deltaPercent,
+    hasLastWeekData: hasLastWeekData
+  };
+}
+
 export function computeHeatmapCells(records: FocusRecord[], referenceDate: Date, weeks: number = 12): HeatmapCell[] {
   const totalDays = Math.max(1, weeks) * 7;
   const dayStats = computeRangeStats(records, referenceDate, totalDays);
@@ -622,6 +760,7 @@ export interface SanitizedBackupData {
   categories: CategoryMeta[];
   tasks: FocusTask[];
   records: FocusRecord[];
+  thoughts: FocusThoughtItem[];
 }
 
 export function buildCleanBackupArchive(
@@ -629,8 +768,10 @@ export function buildCleanBackupArchive(
   categories: CategoryMeta[],
   tasks: FocusTask[],
   records: FocusRecord[],
-  appVersion?: AppVersionInfo
+  appVersion?: AppVersionInfo,
+  thoughts?: FocusThoughtItem[]
 ): BackupArchive {
+  const safeThoughts = cloneThoughts(thoughts);
   return {
     version: 2,
     schemaVersion: CURRENT_DATA_SCHEMA_VERSION,
@@ -640,7 +781,8 @@ export function buildCleanBackupArchive(
     settings: cloneSettings(settings),
     categories: cloneCategories(categories),
     tasks: tasks.slice(),
-    records: records.slice()
+    records: records.slice(),
+    thoughts: safeThoughts
   };
 }
 
@@ -691,12 +833,14 @@ export function sanitizeRestoredBackupArchive(
       continue;
     }
     seenTaskIds.add(tid);
+    const cleanedSubs = sanitizeSubtasks(t.subtasks);
     restoredTasks.push({
       id: tid,
       title: typeof t.title === 'string' && t.title.trim().length > 0 ? t.title.trim() : '未命名任务',
       note: typeof t.note === 'string' ? t.note : '',
       category: normalizeCategory(typeof t.category === 'string' ? t.category : '', finalCategories),
       priority: normalizePriority(t.priority),
+      subtasks: cleanedSubs.length > 0 ? cleanedSubs : undefined,
       estimatedPomodoros: typeof t.estimatedPomodoros === 'number'
         ? Math.max(1, Math.min(16, Math.round(t.estimatedPomodoros)))
         : 2,
@@ -738,11 +882,108 @@ export function sanitizeRestoredBackupArchive(
   }
   restoredRecords.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
 
+  const restoredThoughts = sanitizeThoughts(parsed.thoughts);
+  const restoredSettings = cloneSettings(fallbackSettings);
+  if (parsed.settings) {
+    const rawS = parsed.settings as Partial<TimerSettings>;
+    if (typeof rawS.focusMinutes === 'number' && !isNaN(rawS.focusMinutes)) {
+      restoredSettings.focusMinutes = Math.max(5, Math.min(180, Math.round(rawS.focusMinutes)));
+    }
+    if (typeof rawS.breakMinutes === 'number' && !isNaN(rawS.breakMinutes)) {
+      restoredSettings.breakMinutes = Math.max(1, Math.min(60, Math.round(rawS.breakMinutes)));
+    }
+    if (typeof rawS.longBreakEnabled === 'boolean') {
+      restoredSettings.longBreakEnabled = rawS.longBreakEnabled;
+    }
+    if (typeof rawS.longBreakMinutes === 'number' && !isNaN(rawS.longBreakMinutes)) {
+      restoredSettings.longBreakMinutes = Math.max(10, Math.min(60, Math.round(rawS.longBreakMinutes)));
+    }
+    if (typeof rawS.dailyGoalMinutes === 'number' && !isNaN(rawS.dailyGoalMinutes)) {
+      restoredSettings.dailyGoalMinutes = Math.max(30, Math.min(480, Math.round(rawS.dailyGoalMinutes)));
+    }
+    if (typeof rawS.autoStartBreak === 'boolean') {
+      restoredSettings.autoStartBreak = rawS.autoStartBreak;
+    }
+    if (typeof rawS.autoStartFocus === 'boolean') {
+      restoredSettings.autoStartFocus = rawS.autoStartFocus;
+    }
+    if (typeof rawS.soundEnabled === 'boolean') {
+      restoredSettings.soundEnabled = rawS.soundEnabled;
+    }
+    if (typeof rawS.vibrationEnabled === 'boolean') {
+      restoredSettings.vibrationEnabled = rawS.vibrationEnabled;
+    }
+    if (typeof rawS.keepScreenOn === 'boolean') {
+      restoredSettings.keepScreenOn = rawS.keepScreenOn;
+    }
+    if (typeof rawS.pauseSoundWithTimer === 'boolean') {
+      restoredSettings.pauseSoundWithTimer = rawS.pauseSoundWithTimer;
+    }
+    if (typeof rawS.reminderEnabled === 'boolean') {
+      restoredSettings.reminderEnabled = rawS.reminderEnabled;
+    }
+    if (typeof rawS.liveViewEnabled === 'boolean') {
+      restoredSettings.liveViewEnabled = rawS.liveViewEnabled;
+    }
+    if (typeof rawS.dndEnabled === 'boolean') {
+      restoredSettings.dndEnabled = rawS.dndEnabled;
+    }
+    if (typeof rawS.dndHideStatusBar === 'boolean') {
+      restoredSettings.dndHideStatusBar = rawS.dndHideStatusBar;
+    }
+    if (typeof rawS.dndMuteInteractiveFeedback === 'boolean') {
+      restoredSettings.dndMuteInteractiveFeedback = rawS.dndMuteInteractiveFeedback;
+    }
+    if (typeof rawS.landscapeClockEnabled === 'boolean') {
+      restoredSettings.landscapeClockEnabled = rawS.landscapeClockEnabled;
+    }
+    if (rawS.landscapeClockMode) {
+      restoredSettings.landscapeClockMode = rawS.landscapeClockMode;
+    }
+    if (rawS.landscapeClockStyle) {
+      restoredSettings.landscapeClockStyle = rawS.landscapeClockStyle;
+    }
+    if (typeof rawS.flipToFocusEnabled === 'boolean') {
+      restoredSettings.flipToFocusEnabled = rawS.flipToFocusEnabled;
+    }
+    if (typeof rawS.strictModeEnabled === 'boolean') {
+      restoredSettings.strictModeEnabled = rawS.strictModeEnabled;
+    }
+    if (typeof rawS.strictAwayThresholdSec === 'number' && !isNaN(rawS.strictAwayThresholdSec)) {
+      restoredSettings.strictAwayThresholdSec = Math.max(5, Math.min(60, Math.round(rawS.strictAwayThresholdSec)));
+    }
+    if (typeof rawS.reflectionPromptEnabled === 'boolean') {
+      restoredSettings.reflectionPromptEnabled = rawS.reflectionPromptEnabled;
+    }
+    if (typeof rawS.distributedSyncEnabled === 'boolean') {
+      restoredSettings.distributedSyncEnabled = rawS.distributedSyncEnabled;
+    }
+    if (rawS.autoSnapshotFrequency) {
+      restoredSettings.autoSnapshotFrequency = rawS.autoSnapshotFrequency;
+    }
+    if (typeof rawS.autoSnapshotMaxKeep === 'number' && !isNaN(rawS.autoSnapshotMaxKeep)) {
+      restoredSettings.autoSnapshotMaxKeep = Math.max(3, Math.min(30, Math.round(rawS.autoSnapshotMaxKeep)));
+    }
+    if (rawS.selectedSound) {
+      restoredSettings.selectedSound = rawS.selectedSound;
+    }
+    if (typeof rawS.soundVolume === 'number' && !isNaN(rawS.soundVolume)) {
+      restoredSettings.soundVolume = Math.max(0, Math.min(1, rawS.soundVolume));
+    }
+    if (Array.isArray(rawS.soundMixTracks)) {
+      restoredSettings.soundMixTracks = rawS.soundMixTracks;
+    }
+    if (Array.isArray(rawS.customSoundPresets)) {
+      restoredSettings.customSoundPresets = rawS.customSoundPresets;
+    }
+  }
+
   return {
-    settings: parsed.settings ? parsed.settings : cloneSettings(fallbackSettings),
+    settings: restoredSettings,
     categories: finalCategories,
     tasks: restoredTasks,
-    records: restoredRecords
+    records: restoredRecords,
+    thoughts: restoredThoughts
   };
 }
 
@@ -750,7 +991,8 @@ export function mergeRestoredBackupData(
   existingCategories: CategoryMeta[],
   existingTasks: FocusTask[],
   existingRecords: FocusRecord[],
-  restored: SanitizedBackupData
+  restored: SanitizedBackupData,
+  existingThoughts: FocusThoughtItem[] = []
 ): SanitizedBackupData {
   // Categories: keep restored list first, append any non-duplicate real local categories
   const mergedCategories: CategoryMeta[] = cloneCategories(restored.categories);
@@ -792,11 +1034,26 @@ export function mergeRestoredBackupData(
   }
   mergedRecords.sort((a: FocusRecord, b: FocusRecord) => b.completedAt - a.completedAt);
 
+  // Thoughts: union by ID, newest first, capped at 50
+  const mergedThoughts: FocusThoughtItem[] = cloneThoughts(restored.thoughts);
+  const thoughtIdSet: Set<string> = new Set();
+  for (let i = 0; i < mergedThoughts.length; i++) {
+    thoughtIdSet.add(mergedThoughts[i].id);
+  }
+  for (let i = 0; i < existingThoughts.length; i++) {
+    if (!thoughtIdSet.has(existingThoughts[i].id)) {
+      thoughtIdSet.add(existingThoughts[i].id);
+      mergedThoughts.push(existingThoughts[i]);
+    }
+  }
+  mergedThoughts.sort((a: FocusThoughtItem, b: FocusThoughtItem) => b.createdAt - a.createdAt);
+
   return {
     settings: restored.settings,
     categories: mergedCategories,
     tasks: mergedTasks,
-    records: mergedRecords
+    records: mergedRecords,
+    thoughts: mergedThoughts.slice(0, 50)
   };
 }
 
@@ -1056,12 +1313,14 @@ export function resilientParseTasks(
         repairedCount += 1;
       }
 
+      const cleanedSubs = sanitizeSubtasks(t.subtasks);
       items.push({
         id: tid,
         title: title,
         note: note,
         category: category,
         priority: normalizePriority(t.priority),
+        subtasks: cleanedSubs.length > 0 ? cleanedSubs : undefined,
         estimatedPomodoros: estimatedPomodoros,
         completedPomodoros: completedPomodoros,
         isCompleted: t.isCompleted === true,
@@ -1073,6 +1332,24 @@ export function resilientParseTasks(
 
     const fullyCorrupted = parsed.length > 0 && items.length === 0;
     return { items, corrupted: fullyCorrupted, droppedCount, repairedCount };
+  } catch (err) {
+    return { items: [], corrupted: true, droppedCount: 0, repairedCount: 0 };
+  }
+}
+
+export function resilientParseThoughts(rawJson: string): ResilientParseResult<FocusThoughtItem> {
+  if (!rawJson || rawJson.trim().length === 0) {
+    return { items: [], corrupted: false, droppedCount: 0, repairedCount: 0 };
+  }
+  try {
+    const parsed = JSON.parse(rawJson) as Partial<FocusThoughtItem>[];
+    if (!Array.isArray(parsed)) {
+      return { items: [], corrupted: true, droppedCount: 0, repairedCount: 0 };
+    }
+    const items = sanitizeThoughts(parsed);
+    const droppedCount = Math.max(0, parsed.length - items.length);
+    const fullyCorrupted = parsed.length > 0 && items.length === 0;
+    return { items, corrupted: fullyCorrupted, droppedCount, repairedCount: 0 };
   } catch (err) {
     return { items: [], corrupted: true, droppedCount: 0, repairedCount: 0 };
   }

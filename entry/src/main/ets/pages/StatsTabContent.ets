@@ -11,13 +11,15 @@ import {
   HeatmapCell,
   QualitySummary,
   TimeOfDaySummary,
-  TimeSlotStat
+  TimeSlotStat,
+  WeekComparisonSummary
 } from '../model/PomodoroModels';
 import { DailyGoalProgress } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { WeeklyBarChart } from '../components/WeeklyBarChart';
 import { FocusHeatmapCard } from '../components/FocusHeatmapCard';
 import { ManualRecordSheet } from '../components/ManualRecordSheet';
+import { RecordEditorSheet } from '../components/RecordEditorSheet';
 
 @Component
 export struct StatsTabContent {
@@ -40,6 +42,13 @@ export struct StatsTabContent {
   @State totalMinutesText: string = '0 分钟';
   @State weeklyStats: DailyStat[] = [];
   @State monthlyStats: DailyStat[] = [];
+  @State weekComparison: WeekComparisonSummary = {
+    thisWeekMinutes: 0,
+    lastWeekMinutes: 0,
+    deltaMinutes: 0,
+    deltaPercent: 0,
+    hasLastWeekData: false
+  };
   @State heatmapCells: HeatmapCell[] = [];
   @State qualitySummary: QualitySummary = {
     flowCount: 0,
@@ -51,6 +60,8 @@ export struct StatsTabContent {
   };
   @State categoryStats: CategoryStat[] = [];
   @State recentRecords: FocusRecord[] = [];
+  @State totalRecordCount: number = 0;
+  @State showAllRecords: boolean = false;
   @State timeOfDaySummary: TimeOfDaySummary = {
     slots: [],
     peakSlotLabel: '待探索',
@@ -60,6 +71,8 @@ export struct StatsTabContent {
   };
   @State focusBadges: FocusBadgeItem[] = [];
   @State showManualRecordSheet: boolean = false;
+  @State editingRecord: FocusRecord | null = null;
+  @State showRecordEditor: boolean = false;
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
@@ -76,10 +89,13 @@ export struct StatsTabContent {
     this.totalMinutesText = formatMinutesReadable(this.controller.getTotalMinutes());
     this.weeklyStats = this.controller.getWeeklyStats();
     this.monthlyStats = this.controller.getRangeStats(30);
+    this.weekComparison = this.controller.getWeekOverWeekSummary();
     this.heatmapCells = this.controller.getHeatmapCells(12);
     this.qualitySummary = this.controller.getQualitySummary();
     this.categoryStats = this.controller.getCategoryStats();
-    this.recentRecords = this.controller.getRecords().slice(0, 15);
+    const allRecords = this.controller.getRecords();
+    this.totalRecordCount = allRecords.length;
+    this.recentRecords = allRecords.slice(0, this.showAllRecords ? 60 : 15);
     this.timeOfDaySummary = this.controller.getTimeOfDaySummary();
     this.focusBadges = this.controller.getFocusBadges();
   }
@@ -99,6 +115,17 @@ export struct StatsTabContent {
     ManualRecordSheet({
       onClose: () => {
         this.showManualRecordSheet = false;
+      }
+    })
+  }
+
+  @Builder
+  recordEditorSheetBuilder() {
+    RecordEditorSheet({
+      record: this.editingRecord,
+      onClose: () => {
+        this.showRecordEditor = false;
+        this.editingRecord = null;
       }
     })
   }
@@ -266,7 +293,8 @@ export struct StatsTabContent {
         // 7-day / 30-day Interactive Trend Chart
         WeeklyBarChart({
           stats: this.weeklyStats,
-          monthStats: this.monthlyStats
+          monthStats: this.monthlyStats,
+          weekComparison: this.weekComparison
         })
 
         // 12-Week Focus Calendar Heatmap
@@ -554,7 +582,7 @@ export struct StatsTabContent {
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
             Blank()
-            Text(`最近 ${this.recentRecords.length} 条`)
+            Text(this.totalRecordCount > 0 ? `共 ${this.totalRecordCount} 条 · 点击可编辑` : '最近 0 条')
               .fontSize(12)
               .fontColor($r('app.color.text_tertiary'))
           }
@@ -577,7 +605,7 @@ export struct StatsTabContent {
           } else {
             ForEach(this.recentRecords, (rec: FocusRecord) => {
               Column() {
-                Row({ space: 12 }) {
+                Row({ space: 10 }) {
                   Column()
                     .width(9)
                     .height(9)
@@ -629,9 +657,21 @@ export struct StatsTabContent {
                     .borderRadius(12)
                     .backgroundColor(this.getCategoryMetaFor(rec.category).softBg)
                     .fontFeature('"tnum" 1')
+
+                  Image($r('app.media.ic_chevron_right'))
+                    .width(14)
+                    .height(14)
+                    .fillColor($r('app.color.text_tertiary'))
                 }
                 .width('100%')
+                .alignItems(VerticalAlign.Center)
                 .padding({ top: 10, bottom: 10 })
+                .accessibilityGroup(true)
+                .accessibilityText(`编辑专注记录 ${rec.taskTitle}，${rec.durationMinutes} 分钟`)
+                .onClick(() => {
+                  this.editingRecord = rec;
+                  this.showRecordEditor = true;
+                })
 
                 if (this.recentRecords.length > 0 && rec.id !== this.recentRecords[this.recentRecords.length - 1].id) {
                   Divider()
@@ -639,7 +679,25 @@ export struct StatsTabContent {
                     .strokeWidth(0.5)
                 }
               }
-            }, (rec: FocusRecord) => `${rec.id}_${rec.moodTag || ''}_${rec.reflectionNote || ''}_${this.dataVersion}`)
+            }, (rec: FocusRecord) => `${rec.id}_${rec.durationMinutes}_${rec.category}_${rec.moodTag || ''}_${rec.reflectionNote || ''}_${this.dataVersion}`)
+
+            if (this.totalRecordCount > 15) {
+              Button(this.showAllRecords
+                ? '收起至最近 15 条'
+                : `展开更多记录（显示最近 ${Math.min(60, this.totalRecordCount)} 条）`)
+                .width('100%')
+                .height(38)
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.accent_focus'))
+                .backgroundColor($r('app.color.accent_focus_soft'))
+                .borderRadius(14)
+                .margin({ top: 4 })
+                .onClick(() => {
+                  this.showAllRecords = !this.showAllRecords;
+                  this.refreshStats();
+                })
+            }
           }
         }
         .width('100%')
@@ -649,6 +707,15 @@ export struct StatsTabContent {
         .backgroundBlurStyle(BlurStyle.Thin)
         .border({ width: 0.5, color: $r('app.color.border_hairline') })
         .margin({ bottom: 96 + this.bottomSafeVp })
+        .bindSheet($$this.showRecordEditor, this.recordEditorSheetBuilder(), {
+          detents: [SheetSize.LARGE, SheetSize.MEDIUM],
+          backgroundColor: $r('app.color.page_bg'),
+          blurStyle: BlurStyle.Thick,
+          showClose: false,
+          onDisappear: () => {
+            this.editingRecord = null;
+          }
+        })
       }
       .width('100%')
       .constraintSize({ maxWidth: 680 })
