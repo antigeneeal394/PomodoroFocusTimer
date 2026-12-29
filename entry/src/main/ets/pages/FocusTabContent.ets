@@ -1,24 +1,22 @@
 import {
-  FOCUS_SCENE_PRESETS,
-  FocusScenePreset,
+  AmbientSoundId,
+  FOCUS_QUICK_MINUTES,
   formatEstimatedEndTime,
-  getPhaseAccentHex,
-  getPhaseFillHex,
-  getPhaseTabLabel,
-  getTimeGreeting,
-  MINDFUL_QUOTES,
-  SubtaskProgress,
-  TaskSubtask,
+  formatSeconds,
+  getAmbientSoundOption,
+  getPlantSpeciesMeta,
+  normalizePlantSpecies,
+  PlantSpeciesId,
+  SERENE_WHISPERS,
   TimerPhase
 } from '../model/PomodoroModels';
-import { computeSubtaskProgress, DailyGoalProgress } from '../model/PomodoroAnalytics';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
-import { TimerRingCanvas } from '../components/TimerRingCanvas';
-import { SoundMixerSheet } from '../components/SoundMixerSheet';
-import { TaskPickerSheet } from '../components/TaskPickerSheet';
-import { DndControlSheet } from '../components/DndControlSheet';
+import { FocusDialCanvas } from '../components/FocusDialCanvas';
+import { SoundSceneSheet } from '../components/SoundSceneSheet';
+import { PlantPickerSheet } from '../components/PlantPickerSheet';
+import { FocusTagSheet } from '../components/FocusTagSheet';
+import { CountdownGoalSheet } from '../components/CountdownGoalSheet';
 import { BreathingGuideCard } from '../components/BreathingGuideCard';
-import { QuickCaptureSheet } from '../components/QuickCaptureSheet';
 
 @Component
 export struct FocusTabContent {
@@ -28,80 +26,41 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.REMAINING_SEC) remainingSeconds: number = 1500;
   @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
   @StorageProp(StoreKeys.ELAPSED_SEC) elapsedSeconds: number = 0;
-  @StorageProp(StoreKeys.ACTIVE_TASK_ID) @Watch('syncDerivedData') activeTaskId: string = '';
-  @StorageProp(StoreKeys.ACTIVE_TASK_TITLE) activeTaskTitle: string = '';
-  @StorageProp(StoreKeys.SOUND_MIX_LABEL) soundMixLabel: string = '静音';
+  @StorageProp(StoreKeys.FOCUS_MINUTES) focusMinutes: number = 25;
+  @StorageProp(StoreKeys.SELECTED_PLANT) selectedPlant: string = PlantSpeciesId.PINE;
+  @StorageProp(StoreKeys.SELECTED_TAG_LABEL) selectedTagLabel: string = '学习';
+  @StorageProp(StoreKeys.SELECTED_TAG_COLOR) selectedTagColor: string = '#236B52';
+  @StorageProp(StoreKeys.SOUND_SCENE_ID) soundSceneId: string = AmbientSoundId.NONE;
   @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) soundActiveCount: number = 0;
-  @StorageProp(StoreKeys.DAILY_GOAL_MIN) @Watch('syncDerivedData') dailyGoalMinutes: number = 120;
-  @StorageProp(StoreKeys.THOUGHT_COUNT) thoughtCount: number = 0;
-  @StorageProp(StoreKeys.DATA_VERSION) @Watch('syncDerivedData') dataVersion: number = 0;
+  @StorageProp(StoreKeys.COUNTDOWN_BADGE) countdownBadge: string = '';
+  @StorageProp(StoreKeys.STRICT_MODE) strictMode: boolean = false;
+  @StorageProp(StoreKeys.DATA_VERSION) @Watch('syncTodayHeader') dataVersion: number = 0;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
-  @StorageProp(StoreKeys.DND_ENABLED) dndEnabled: boolean = true;
-  @StorageProp(StoreKeys.DND_ACTIVE) dndActive: boolean = false;
-  @StorageProp(StoreKeys.LANDSCAPE_ENABLED) landscapeEnabled: boolean = false;
 
   @State showSoundSheet: boolean = false;
-  @State showTaskPicker: boolean = false;
-  @State showDndSheet: boolean = false;
-  @State showQuickCapture: boolean = false;
+  @State showPlantSheet: boolean = false;
+  @State showTagSheet: boolean = false;
+  @State showCountdownSheet: boolean = false;
   @State showBreathingGuide: boolean = false;
-  @State subtasksExpanded: boolean = false;
-  @State quoteIndex: number = 0;
-  @State dialSize: number = 244;
-
-  // Cached derived state (recomputed ONLY when dataVersion/activeTaskId/dailyGoalMinutes changes, never on 1Hz ticks!)
-  @State cachedTodayPomodoros: number = 0;
-  @State cachedTodayCycleCount: number = 0;
-  @State cachedFocusMinutes: number = 25;
-  @State cachedHeaderSubtitle: string = '';
-  @State cachedSubtasks: TaskSubtask[] = [];
-  @State cachedSubtaskProgress: SubtaskProgress = {
-    total: 0,
-    completed: 0,
-    allDone: false
-  };
-  @State cachedGoalProgress: DailyGoalProgress = {
-    completedMinutes: 0,
-    goalMinutes: 120,
-    percent: 0,
-    isAchieved: false,
-    remainingMinutes: 120
-  };
+  @State dialSize: number = 264;
+  @State whisperIndex: number = 0;
+  @State cachedTodayGrown: number = 0;
+  @State cachedTodayMinutes: number = 0;
 
   private controller: PomodoroController = PomodoroController.getInstance();
-  private headerDateObj: Date = new Date();
 
   aboutToAppear(): void {
-    this.syncDerivedData();
+    this.syncTodayHeader();
   }
 
-  private syncDerivedData(): void {
-    this.cachedGoalProgress = this.controller.getDailyGoalProgress();
-    const todayCount = this.controller.getTodayPomodoros();
-    const todayMins = this.controller.getTodayMinutes();
-    this.cachedTodayPomodoros = todayCount;
-    if (todayCount <= 0) {
-      this.cachedTodayCycleCount = 0;
-    } else {
-      const mod = todayCount % 4;
-      this.cachedTodayCycleCount = mod === 0 ? 4 : mod;
-    }
-    this.cachedFocusMinutes = this.controller.getSettings().focusMinutes;
-    if (todayCount > 0) {
-      this.cachedHeaderSubtitle = `今日 ${todayCount} 番茄 · ${todayMins} 分钟`;
-    } else {
-      this.headerDateObj.setTime(Date.now());
-      this.cachedHeaderSubtitle = getTimeGreeting(this.headerDateObj.getHours());
-    }
-    const activeTask = this.activeTaskId ? this.controller.getActiveTask() : null;
-    const subs = activeTask && activeTask.subtasks && activeTask.subtasks.length > 0 ? activeTask.subtasks : [];
-    this.cachedSubtasks = subs;
-    this.cachedSubtaskProgress = computeSubtaskProgress(subs);
+  private syncTodayHeader(): void {
+    this.cachedTodayGrown = this.controller.getTodayGrownCount();
+    this.cachedTodayMinutes = this.controller.getTodayMinutes();
   }
 
-  private getCurrentPhase(): TimerPhase {
+  private currentPhase(): TimerPhase {
     if (this.phase === TimerPhase.BREAK) {
       return TimerPhase.BREAK;
     }
@@ -111,232 +70,150 @@ export struct FocusTabContent {
     return TimerPhase.FOCUS;
   }
 
+  private isPristineFocus(): boolean {
+    return this.currentPhase() === TimerPhase.FOCUS && !this.isRunning && this.remainingSeconds === this.totalSeconds;
+  }
+
   private getDisplaySeconds(): number {
-    return this.getCurrentPhase() === TimerPhase.COUNT_UP ? this.elapsedSeconds : this.remainingSeconds;
-  }
-
-  private getFocusElapsedSeconds(): number {
-    if (this.getCurrentPhase() !== TimerPhase.FOCUS) {
-      return 0;
-    }
-    return Math.max(0, this.totalSeconds - this.remainingSeconds);
-  }
-
-  private canFinishFocusEarly(): boolean {
-    return this.getCurrentPhase() === TimerPhase.FOCUS && this.getFocusElapsedSeconds() >= 60;
+    return this.currentPhase() === TimerPhase.COUNT_UP ? this.elapsedSeconds : this.remainingSeconds;
   }
 
   private getProgress(): number {
-    if (this.getCurrentPhase() === TimerPhase.COUNT_UP) {
-      if (this.elapsedSeconds <= 0) {
-        return 0;
-      }
-      const mod = this.elapsedSeconds % 60;
-      return mod === 0 ? 1 : mod / 60;
+    if (this.currentPhase() === TimerPhase.COUNT_UP) {
+      return (this.elapsedSeconds % 3600) / 3600;
     }
     if (this.totalSeconds <= 0) {
       return 0;
     }
-    const elapsed = Math.max(0, this.totalSeconds - this.remainingSeconds);
-    return Math.min(1, elapsed / this.totalSeconds);
+    return Math.max(0, Math.min(1, (this.totalSeconds - this.remainingSeconds) / this.totalSeconds));
   }
 
-  private getDialCaption(): string {
-    const cur = this.getCurrentPhase();
-    if (this.isRunning && cur !== TimerPhase.COUNT_UP && this.remainingSeconds > 0) {
-      const endHM = formatEstimatedEndTime(this.remainingSeconds);
-      if (cur === TimerPhase.BREAK && this.isLongBreak) {
-        return `4 轮长休息 · 预计 ${endHM} 结束`;
-      }
-      return `预计 ${endHM} 结束`;
+  private getCanFinishEarly(): boolean {
+    if (this.currentPhase() === TimerPhase.FOCUS) {
+      return (this.totalSeconds - this.remainingSeconds) >= 60;
+    }
+    if (this.currentPhase() === TimerPhase.COUNT_UP) {
+      return this.elapsedSeconds >= 60;
+    }
+    return false;
+  }
+
+  private getTopStatusLabel(): string {
+    if (this.countdownBadge.length > 0) {
+      return this.countdownBadge;
+    }
+    if (this.cachedTodayGrown > 0) {
+      return `今日育成 ${this.cachedTodayGrown} 株 · ${this.cachedTodayMinutes} 分钟`;
+    }
+    return '设定目标倒数日';
+  }
+
+  private getSceneTopColor(): string {
+    const opt = getAmbientSoundOption(this.soundSceneId);
+    return this.isDark ? opt.darkGradTop : opt.lightGradTop;
+  }
+
+  private getSceneBottomColor(): string {
+    const opt = getAmbientSoundOption(this.soundSceneId);
+    return this.isDark ? opt.darkGradBottom : opt.lightGradBottom;
+  }
+
+  private getPrimaryActionLabel(): string {
+    const cur = this.currentPhase();
+    if (this.isRunning) {
+      return '暂停';
     }
     if (cur === TimerPhase.BREAK) {
-      return this.isLongBreak ? '已完成 4 轮周期 · 享受长休息恢复精力' : '放松双眼与肩颈，恢复专注能量';
+      return this.remainingSeconds < this.totalSeconds ? '继续休息' : '开始休息';
     }
     if (cur === TimerPhase.COUNT_UP) {
-      return this.elapsedSeconds >= 60 ? '点击右下角 ✓ 即可结束并入账' : '正计时满 1 分钟可计入专注统计';
+      return this.elapsedSeconds > 0 ? '继续计时' : '开始自由计时';
     }
-    return this.cachedTodayPomodoros > 0 ? `今日已完成 ${this.cachedTodayPomodoros} 个番茄` : '开启今天第一段深度专注';
+    return this.remainingSeconds < this.totalSeconds ? '继续专注' : '开始专注';
   }
 
-  private handleResetRequest(): void {
-    const cur = this.getCurrentPhase();
-    const activeElapsed = cur === TimerPhase.COUNT_UP
+  private getPrimaryFillColor(): ResourceColor {
+    const cur = this.currentPhase();
+    if (cur === TimerPhase.BREAK) {
+      return $r('app.color.accent_break_fill');
+    }
+    if (cur === TimerPhase.COUNT_UP) {
+      return $r('app.color.accent_countup_fill');
+    }
+    return $r('app.color.accent_focus_fill');
+  }
+
+  private handleAbandonPress(): void {
+    const cur = this.currentPhase();
+    if (cur === TimerPhase.BREAK) {
+      this.showBreathingGuide = false;
+      this.controller.abandonCurrentSession();
+      return;
+    }
+    const focusedSec = cur === TimerPhase.COUNT_UP
       ? this.elapsedSeconds
-      : (cur === TimerPhase.FOCUS ? this.getFocusElapsedSeconds() : 0);
-    if (activeElapsed >= 60) {
-      const mins = Math.max(1, Math.round(activeElapsed / 60));
-      const saveHint = cur === TimerPhase.COUNT_UP
-        ? '如已完成，可点击右下角 ✓ 结束并入账。'
-        : '如已完成，可点击「提前完成」保存时长。';
-      this.getUIContext().showAlertDialog({
-        title: '重置当前专注？',
-        message: `当前已专注约 ${mins} 分钟，重置将清空本轮进度且不计入统计。${saveHint}`,
-        primaryButton: {
-          value: '继续专注',
-          action: () => {}
-        },
-        secondaryButton: {
-          value: '确认重置',
-          fontColor: $r('app.color.danger'),
-          action: () => {
-            this.controller.resetTimer();
-          }
-        }
-      });
+      : Math.max(0, this.totalSeconds - this.remainingSeconds);
+    if (focusedSec < 60) {
+      this.controller.abandonCurrentSession();
       return;
     }
-    this.controller.resetTimer();
-  }
-
-  private handleEarlyFinishRequest(): void {
-    const elapsedSec = this.getFocusElapsedSeconds();
-    if (elapsedSec < 60) {
-      this.controller.showBanner('专注满 1 分钟才可提前计入统计');
-      return;
-    }
-    const mins = Math.max(1, Math.round(elapsedSec / 60));
+    const plantName = getPlantSpeciesMeta(this.selectedPlant).name;
+    const msg = this.strictMode && cur === TimerPhase.FOCUS
+      ? `深度专注已开启，现在放弃会导致这株「${plantName}」枯萎。确定放弃吗？`
+      : `已专注 ${Math.max(1, Math.round(focusedSec / 60))} 分钟，放弃将不计入花园。也可选择「提前收成」。`;
     this.getUIContext().showAlertDialog({
-      title: '提前完成本次专注？',
-      message: `已专注 ${mins} 分钟，确认后将计入今日统计与任务进度，并进入休息阶段。`,
+      title: '放弃本次专注？',
+      message: msg,
       primaryButton: {
         value: '继续专注',
         action: () => {}
       },
       secondaryButton: {
-        value: '提前结算',
-        fontColor: $r('app.color.accent_break'),
+        value: this.strictMode && cur === TimerPhase.FOCUS ? '确认放弃' : '放弃本次',
+        fontColor: $r('app.color.danger'),
         action: () => {
-          this.controller.finishFocusEarly();
+          this.controller.abandonCurrentSession();
         }
       }
     });
   }
 
-  private getPrimaryButtonText(): string {
-    const cur = this.getCurrentPhase();
-    if (this.isRunning) {
-      if (cur === TimerPhase.BREAK) {
-        return this.isLongBreak ? '暂停长休息' : '暂停休息';
+  private handleEarlyFinishPress(): void {
+    const focusedSec = this.currentPhase() === TimerPhase.COUNT_UP
+      ? this.elapsedSeconds
+      : Math.max(0, this.totalSeconds - this.remainingSeconds);
+    const mins = Math.max(1, Math.round(focusedSec / 60));
+    const plantName = getPlantSpeciesMeta(this.selectedPlant).name;
+    this.getUIContext().showAlertDialog({
+      title: '提前收成本次专注？',
+      message: `将已专注的 ${mins} 分钟记入花园，并收获一株「${plantName}」。`,
+      primaryButton: {
+        value: '继续专注',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: '收下成果',
+        fontColor: $r('app.color.accent_focus'),
+        action: () => {
+          this.controller.finishEarlyAndSave();
+        }
       }
-      if (cur === TimerPhase.COUNT_UP) {
-        return '暂停计时';
-      }
-      return '暂停专注';
-    }
-    if (cur === TimerPhase.COUNT_UP) {
-      return this.elapsedSeconds > 0 ? '继续正计时' : '开始正计时';
-    }
-    if (cur === TimerPhase.BREAK) {
-      if (this.isLongBreak) {
-        return this.remainingSeconds < this.totalSeconds ? '继续长休息' : '开始长休息';
-      }
-      return this.remainingSeconds < this.totalSeconds ? '继续休息' : '开始休息';
-    }
-    return this.remainingSeconds < this.totalSeconds ? '继续专注' : '开始专注';
+    });
   }
 
-  private getCurrentQuote(): string {
-    const idx = this.quoteIndex % MINDFUL_QUOTES.length;
-    return MINDFUL_QUOTES[idx];
-  }
-
-  @Builder
-  phaseTabButton(item: TimerPhase) {
-    Button(getPhaseTabLabel(item))
-      .fontColor(this.phase === item ? '#FFFFFF' : $r('app.color.text_secondary'))
-      .backgroundColor(this.phase === item ? getPhaseFillHex(item) : Color.Transparent)
-      .animation({ duration: 200, curve: Curve.FastOutSlowIn })
-      .layoutWeight(1)
-      .height(38)
-      .fontSize(14)
-      .fontWeight(this.phase === item ? FontWeight.Medium : FontWeight.Regular)
-      .borderRadius(19)
-      .responseRegion({ x: 0, y: -2, width: '100%', height: 42 })
-      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-      .onClick(() => {
-        this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
-          if (item !== TimerPhase.BREAK) {
-            this.showBreathingGuide = false;
-          }
-          this.controller.switchPhase(item);
-        });
-      })
-  }
-
-  @Builder
-  scenePresetButton(scene: FocusScenePreset) {
-    Button() {
-      Column({ space: 1 }) {
-        Text(scene.label)
-          .fontSize(11)
-          .minFontSize(9)
-          .maxFontSize(11)
-          .fontWeight(this.cachedFocusMinutes === scene.minutes ? FontWeight.Bold : FontWeight.Medium)
-          .fontColor(this.cachedFocusMinutes === scene.minutes
-            ? $r('app.color.accent_focus')
-            : $r('app.color.text_primary'))
-          .maxLines(1)
-        Text(`${scene.minutes}分钟`)
-          .fontSize(10)
-          .minFontSize(8)
-          .maxFontSize(10)
-          .fontColor(this.cachedFocusMinutes === scene.minutes
-            ? $r('app.color.accent_focus')
-            : $r('app.color.text_tertiary'))
-          .fontFeature('"tnum" 1')
-          .maxLines(1)
-      }
-      .alignItems(HorizontalAlign.Center)
+  private openImmersiveZen(): void {
+    try {
+      this.getUIContext().getRouter().pushUrl({
+        url: 'pages/ImmersivePage'
+      }).catch(() => {});
+    } catch (err) {
+      // Ignore in previewer
     }
-    .backgroundColor(this.cachedFocusMinutes === scene.minutes
-      ? $r('app.color.accent_focus_soft')
-      : $r('app.color.surface_pill'))
-    .border({
-      width: this.cachedFocusMinutes === scene.minutes ? 1.0 : 0.0,
-      color: $r('app.color.accent_focus')
-    })
-    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-    .layoutWeight(1)
-    .height(42)
-    .fontColor(this.cachedFocusMinutes === scene.minutes
-      ? $r('app.color.accent_focus')
-      : $r('app.color.text_primary'))
-    .borderRadius(16)
-    .padding({ left: 4, right: 4 })
-    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-    .onClick(() => {
-      this.controller.applyQuickFocusMinutes(scene.minutes);
-    })
-  }
-
-  @Builder
-  cycleDot(threshold: number) {
-    Column()
-      .width(this.cachedTodayCycleCount >= threshold ? 14 : 6)
-      .backgroundColor(this.cachedTodayCycleCount >= threshold ? $r('app.color.accent_focus') : $r('app.color.ring_track'))
-      .animation({ duration: 220, curve: Curve.FastOutSlowIn })
-      .height(6)
-      .borderRadius(3)
-  }
-
-  private getPhaseShadowColor(): string {
-    if (this.isDark) {
-      return '#4D000000';
-    }
-    const cur = this.getCurrentPhase();
-    if (cur === TimerPhase.BREAK) {
-      return '#331A9E86';
-    }
-    if (cur === TimerPhase.COUNT_UP) {
-      return '#33316CE6';
-    }
-    return '#33E54D3C';
   }
 
   @Builder
   soundSheetBuilder() {
-    SoundMixerSheet({
+    SoundSceneSheet({
       onClose: () => {
         this.showSoundSheet = false;
       }
@@ -344,605 +221,303 @@ export struct FocusTabContent {
   }
 
   @Builder
-  taskPickerBuilder() {
-    TaskPickerSheet({
+  plantSheetBuilder() {
+    PlantPickerSheet({
       onClose: () => {
-        this.showTaskPicker = false;
+        this.showPlantSheet = false;
       }
     })
   }
 
   @Builder
-  dndSheetBuilder() {
-    DndControlSheet({
+  tagSheetBuilder() {
+    FocusTagSheet({
       onClose: () => {
-        this.showDndSheet = false;
+        this.showTagSheet = false;
       }
     })
   }
 
   @Builder
-  quickCaptureBuilder() {
-    QuickCaptureSheet({
+  countdownSheetBuilder() {
+    CountdownGoalSheet({
       onClose: () => {
-        this.showQuickCapture = false;
+        this.showCountdownSheet = false;
       }
     })
+  }
+
+  @Builder
+  quickMinutePill(mins: number) {
+    Button(`${mins}分`)
+      .fontColor(this.focusMinutes === mins ? '#FFFFFF' : $r('app.color.text_secondary'))
+      .backgroundColor(this.focusMinutes === mins ? $r('app.color.accent_focus_fill') : $r('app.color.surface_card'))
+      .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+      .height(32)
+      .fontSize(12)
+      .fontWeight(this.focusMinutes === mins ? FontWeight.Medium : FontWeight.Regular)
+      .borderRadius(16)
+      .padding({ left: 13, right: 13 })
+      .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+      .onClick(() => {
+        this.controller.setDialFocusMinutes(mins);
+      })
   }
 
   build() {
     Stack({ alignContent: Alignment.Top }) {
-      // Subtle ambient radial halo matching current phase (non-interactive)
+      // Tide atmospheric full-bleed backdrop
       Column()
-        .width('100%')
-        .height(340)
         .linearGradient({
           angle: 180,
           colors: [
-            [getPhaseAccentHex(this.getCurrentPhase()), 0.0],
-            ['#00000000', 1.0]
+            [this.getSceneTopColor(), 0.0],
+            [this.getSceneBottomColor(), 1.0]
           ]
         })
-        .opacity(this.isDark ? 0.16 : 0.10)
+        .animation({ duration: 380, curve: Curve.FastOutSlowIn })
+        .width('100%')
+        .height('100%')
         .hitTestBehavior(HitTestMode.None)
 
       Scroll() {
-        Column({ space: 12 }) {
-          // Top header bar
-          Row() {
-            Column({ space: 3 }) {
-              Text('番茄专注')
-                .fontSize(24)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.text_primary'))
-              Text(this.cachedHeaderSubtitle)
+        Column() {
+          // 1. Ultra-clean Top Bar (Left: Countdown/Today pill, Right: Sound + Zen Fullscreen)
+          Row({ space: 10 }) {
+            Row({ space: 7 }) {
+              Column()
+                .width(7)
+                .height(7)
+                .borderRadius(4)
+                .backgroundColor(this.countdownBadge.length > 0 ? $r('app.color.accent_warn') : $r('app.color.accent_focus'))
+              Text(this.getTopStatusLabel())
                 .fontSize(12)
+                .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_secondary'))
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            .padding({ right: 8 })
+            .height(36)
+            .padding({ left: 13, right: 14 })
+            .borderRadius(18)
+            .backgroundColor($r('app.color.surface_card'))
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .constraintSize({ maxWidth: '64%' })
+            .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
+            .onClick(() => {
+              this.showCountdownSheet = true;
+            })
+            .bindSheet($$this.showCountdownSheet, this.countdownSheetBuilder(), {
+              detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+              dragBar: true,
+              scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+              backgroundColor: $r('app.color.page_bg'),
+              blurStyle: BlurStyle.NONE,
+              preferType: SheetType.CENTER
+            })
 
-            Row({ space: 8 }) {
-              // Do Not Disturb quick button
-              Stack({ alignContent: Alignment.TopEnd }) {
-                Button({ type: ButtonType.Circle }) {
-                  Image($r('app.media.ic_dnd'))
-                    .width(19)
-                    .height(19)
-                    .fillColor(this.dndEnabled ? $r('app.color.accent_dnd') : $r('app.color.text_primary'))
-                }
-                .backgroundColor(this.dndActive ? $r('app.color.accent_dnd_soft') : $r('app.color.surface_card_solid'))
-                .border({
-                  width: this.dndActive ? 1.0 : 0.5,
-                  color: this.dndActive ? $r('app.color.accent_dnd') : $r('app.color.border_hairline')
-                })
-                .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-                .width(40)
-                .height(40)
-                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
-                .accessibilityText('专注免打扰设置')
-                .onClick(() => {
-                  this.showDndSheet = true;
-                })
-                .bindSheet($$this.showDndSheet, this.dndSheetBuilder(), {
-                  detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-                  backgroundColor: $r('app.color.page_bg'),
-                  blurStyle: BlurStyle.Thick,
-                  scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-                  showClose: false
-                })
+            Blank()
 
-                if (this.dndEnabled) {
-                  Column()
-                    .width(8)
-                    .height(8)
-                    .borderRadius(4)
-                    .backgroundColor($r('app.color.accent_dnd'))
-                    .margin({ top: 3, right: 3 })
-                    .hitTestBehavior(HitTestMode.None)
-                }
-              }
-
-              // Multi-track white noise mixer button
-              Stack({ alignContent: Alignment.TopEnd }) {
-                Button({ type: ButtonType.Circle }) {
-                  Image(this.soundActiveCount > 0 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
-                    .width(19)
-                    .height(19)
-                    .fillColor(this.soundActiveCount > 0
-                      ? getPhaseAccentHex(this.getCurrentPhase())
-                      : $r('app.color.text_primary'))
-                }
-                .width(40)
-                .height(40)
-                .backgroundColor($r('app.color.surface_card_solid'))
-                .border({ width: 0.5, color: $r('app.color.border_hairline') })
-                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
-                .accessibilityText('白噪音混音台')
-                .onClick(() => {
-                  this.showSoundSheet = true;
-                })
-                .bindSheet($$this.showSoundSheet, this.soundSheetBuilder(), {
-                  detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-                  backgroundColor: $r('app.color.page_bg'),
-                  blurStyle: BlurStyle.Thick,
-                  scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-                  showClose: false
-                })
-
-                if (this.soundActiveCount > 0) {
-                  Column()
-                    .width(8)
-                    .height(8)
-                    .borderRadius(4)
-                    .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
-                    .margin({ top: 3, right: 3 })
-                    .hitTestBehavior(HitTestMode.None)
-                }
-              }
-
-              // Immersive / Landscape fullscreen button
+            // Soundscape button
+            Stack({ alignContent: Alignment.TopEnd }) {
               Button({ type: ButtonType.Circle }) {
-                Image($r('app.media.ic_fullscreen'))
+                Image(this.soundActiveCount > 0 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
                   .width(19)
                   .height(19)
-                  .fillColor($r('app.color.text_primary'))
+                  .fillColor(this.soundActiveCount > 0 ? $r('app.color.accent_focus') : $r('app.color.text_primary'))
               }
+              .backgroundColor(this.soundActiveCount > 0 ? $r('app.color.accent_focus_soft') : $r('app.color.surface_card'))
+              .animation({ duration: 180, curve: Curve.FastOutSlowIn })
               .width(40)
               .height(40)
-              .backgroundColor($r('app.color.surface_card_solid'))
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
-              .accessibilityText('进入全屏专注时钟')
+              .accessibilityText('潮汐白噪音场景')
               .onClick(() => {
-                if (this.landscapeEnabled && !this.isRunning) {
-                  this.controller.prepareLandscapeClockEntry();
-                }
-                this.getUIContext().getRouter().pushUrl({
-                  url: 'pages/ImmersivePage',
-                  params: { forceLandscape: this.landscapeEnabled }
-                }).catch(() => {
-                  // Ignore navigation errors in previewer
-                });
+                this.showSoundSheet = true;
               })
-            }
-          }
-          .width('100%')
-          .padding({ top: this.topSafeVp + 8 })
 
-          // Daily Focus Goal Progress Strip (tappable to jump to Stats)
-          Column({ space: 6 }) {
-            Row() {
-              Text(`今日目标 ${this.cachedGoalProgress.completedMinutes}/${this.cachedGoalProgress.goalMinutes} 分钟`)
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_secondary'))
-                .fontFeature('"tnum" 1')
-              Blank()
-              Text(this.cachedGoalProgress.isAchieved ? '已达标 ✓' : `${this.cachedGoalProgress.percent}%`)
-                .fontSize(12)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.cachedGoalProgress.isAchieved ? $r('app.color.accent_break') : $r('app.color.accent_focus'))
-                .fontFeature('"tnum" 1')
-            }
-            .width('100%')
-
-            Progress({ value: this.cachedGoalProgress.percent, total: 100, type: ProgressType.Linear })
-              .width('100%')
-              .height(4)
-              .color(this.cachedGoalProgress.isAchieved ? $r('app.color.accent_break') : getPhaseAccentHex(this.getCurrentPhase()))
-              .backgroundColor($r('app.color.ring_track'))
-          }
-          .opacity(this.isRunning ? 0.86 : 1.0)
-          .animation({ duration: 240, curve: Curve.FastOutSlowIn })
-          .width('100%')
-          .constraintSize({ minHeight: 44 })
-          .padding({ left: 14, right: 14, top: 10, bottom: 10 })
-          .borderRadius(16)
-          .backgroundColor($r('app.color.surface_card_solid'))
-          .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
-          .onClick(() => {
-            AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, 2);
-          })
-
-          // Segmented mode capsule: persistent nodes -> silky color morph without node teardown
-          Row({ space: 4 }) {
-            this.phaseTabButton(TimerPhase.FOCUS)
-            this.phaseTabButton(TimerPhase.BREAK)
-            this.phaseTabButton(TimerPhase.COUNT_UP)
-          }
-          .opacity(this.isRunning ? 0.88 : 1.0)
-          .animation({ duration: 240, curve: Curve.FastOutSlowIn })
-          .width('100%')
-          .padding(4)
-          .borderRadius(23)
-          .backgroundColor($r('app.color.surface_card_solid'))
-          .border({ width: 0.5, color: $r('app.color.border_hairline') })
-
-          // Bound task selector card + optional inline subtask checklist (sibling click targets, zero bubbling)
-          Column({ space: 0 }) {
-            Row({ space: 6 }) {
-              Row({ space: 10 }) {
+              if (this.soundActiveCount > 0) {
                 Column()
                   .width(8)
                   .height(8)
                   .borderRadius(4)
-                  .backgroundColor(getPhaseAccentHex(this.getCurrentPhase()))
-
-                Text(this.activeTaskTitle ? this.activeTaskTitle : '点击关联一个专注任务')
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.activeTaskTitle ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .layoutWeight(1)
-
-                Image($r('app.media.ic_chevron_right'))
-                  .width(16)
-                  .height(16)
-                  .fillColor($r('app.color.text_tertiary'))
-              }
-              .layoutWeight(1)
-              .constraintSize({ minHeight: 42 })
-              .padding({
-                left: 16,
-                right: this.cachedSubtaskProgress.total > 0 ? 6 : 14,
-                top: 11,
-                bottom: 11
-              })
-              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
-              .accessibilityText(this.activeTaskTitle ? `当前专注任务 ${this.activeTaskTitle}，点击切换` : '点击关联一个专注任务')
-              .onClick(() => {
-                this.showTaskPicker = true;
-              })
-
-              if (this.cachedSubtaskProgress.total > 0) {
-                Button() {
-                  Row({ space: 4 }) {
-                    Text(`步骤 ${this.cachedSubtaskProgress.completed}/${this.cachedSubtaskProgress.total}`)
-                      .fontSize(11)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(this.cachedSubtaskProgress.allDone
-                        ? $r('app.color.accent_break')
-                        : $r('app.color.accent_focus'))
-                      .fontFeature('"tnum" 1')
-                      .maxLines(1)
-                    Text(this.subtasksExpanded ? '▴' : '▾')
-                      .fontSize(10)
-                      .fontColor(this.cachedSubtaskProgress.allDone
-                        ? $r('app.color.accent_break')
-                        : $r('app.color.accent_focus'))
-                  }
-                }
-                .backgroundColor(this.cachedSubtaskProgress.allDone
-                  ? $r('app.color.accent_break_soft')
-                  : $r('app.color.accent_focus_soft'))
-                .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-                .height(30)
-                .padding({ left: 10, right: 10 })
-                .margin({ right: 10 })
-                .borderRadius(15)
-                .responseRegion({ x: -2, y: -5, width: '100%', height: 40 })
-                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
-                .accessibilityText(this.subtasksExpanded ? '收起子任务清单' : '展开子任务清单')
-                .onClick(() => {
-                  this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
-                    this.subtasksExpanded = !this.subtasksExpanded;
-                  });
-                })
+                  .backgroundColor($r('app.color.accent_focus'))
+                  .margin({ top: 3, right: 3 })
+                  .hitTestBehavior(HitTestMode.None)
               }
             }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
-
-            if (this.subtasksExpanded && this.cachedSubtasks.length > 0) {
-              Column({ space: 0 }) {
-                Divider()
-                  .color($r('app.color.divider_subtle'))
-                  .strokeWidth(0.5)
-                  .margin({ left: 16, right: 16 })
-
-                Column({ space: 2 }) {
-                  ForEach(this.cachedSubtasks, (sub: TaskSubtask) => {
-                    Row({ space: 10 }) {
-                      Stack({ alignContent: Alignment.Center }) {
-                        Column()
-                          .backgroundColor(sub.done ? $r('app.color.accent_break_fill') : Color.Transparent)
-                          .border({
-                            width: 1.5,
-                            color: sub.done ? $r('app.color.accent_break_fill') : $r('app.color.text_tertiary')
-                          })
-                          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-                          .width(18)
-                          .height(18)
-                          .borderRadius(9)
-                        if (sub.done) {
-                          Image($r('app.media.ic_check'))
-                            .width(10)
-                            .height(10)
-                            .fillColor('#FFFFFF')
-                        }
-                      }
-
-                      Text(sub.title)
-                        .fontSize(13)
-                        .fontColor(sub.done ? $r('app.color.text_tertiary') : $r('app.color.text_primary'))
-                        .decoration({ type: sub.done ? TextDecorationType.LineThrough : TextDecorationType.None })
-                        .maxLines(1)
-                        .textOverflow({ overflow: TextOverflow.Ellipsis })
-                        .layoutWeight(1)
-                    }
-                    .width('100%')
-                    .constraintSize({ minHeight: 40 })
-                    .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
-                    .accessibilityGroup(true)
-                    .accessibilityText(`${sub.title}，${sub.done ? '已完成' : '未完成'}`)
-                    .onClick(() => {
-                      if (this.activeTaskId) {
-                        this.controller.toggleTaskSubtask(this.activeTaskId, sub.id);
-                      }
-                    })
-                  }, (sub: TaskSubtask) => `${sub.id}_${sub.done}_${sub.title}`)
-                }
-                .width('100%')
-                .padding({ top: 4, bottom: 8 })
-              }
-              .width('100%')
-              .transition(TransitionEffect.OPACITY
-                .combine(TransitionEffect.translate({ y: -6 }))
-                .animation({ duration: 200, curve: Curve.FastOutSlowIn }))
-            }
-          }
-          .width('100%')
-          .borderRadius(20)
-          .backgroundColor($r('app.color.surface_card_solid'))
-          .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .bindSheet($$this.showTaskPicker, this.taskPickerBuilder(), {
-            detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-            backgroundColor: $r('app.color.page_bg'),
-            blurStyle: BlurStyle.Thick,
-            scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            showClose: false
-          })
-
-          // Center Hero Glass Dial Card (the single hero frosted surface sitting over the soft phase halo)
-          Column({ space: 12 }) {
-            // Top micro-row: 4-pomodoro cycle dots + tappable mindful quote
-            Row({ space: 8 }) {
-              Row({ space: 4 }) {
-                this.cycleDot(1)
-                this.cycleDot(2)
-                this.cycleDot(3)
-                this.cycleDot(4)
-              }
-              .accessibilityGroup(true)
-              .accessibilityText(`本周期已完成 ${this.cachedTodayCycleCount} 轮，共 4 轮`)
-
-              Text(this.getCurrentQuote())
-                .fontSize(11)
-                .fontColor($r('app.color.text_tertiary'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .textAlign(TextAlign.End)
-                .layoutWeight(1)
-                .responseRegion({ x: 0, y: -12, width: '100%', height: 40 })
-                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
-                .onClick(() => {
-                  this.quoteIndex = (this.quoteIndex + 1) % MINDFUL_QUOTES.length;
-                })
-            }
-            .width('100%')
-            .padding({ left: 2, right: 2 })
-
-            TimerRingCanvas({
-              progress: this.getProgress(),
-              phase: this.phase,
-              isDark: this.isDark,
-              isRunning: this.isRunning,
-              isLongBreak: this.isLongBreak,
-              displaySeconds: this.getDisplaySeconds(),
-              captionText: this.getDialCaption(),
-              dialSize: this.dialSize
+            .bindSheet($$this.showSoundSheet, this.soundSheetBuilder(), {
+              detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+              dragBar: true,
+              scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+              backgroundColor: $r('app.color.page_bg'),
+              blurStyle: BlurStyle.NONE,
+              preferType: SheetType.CENTER
             })
 
-            // Contextual pills row inside dial card (persistent scene presets when idle & untouched)
-            if (!this.isRunning && this.getCurrentPhase() === TimerPhase.FOCUS && this.remainingSeconds === this.totalSeconds) {
-              Column({ space: 8 }) {
-                Row({ space: 6 }) {
-                  this.scenePresetButton(FOCUS_SCENE_PRESETS[0])
-                  this.scenePresetButton(FOCUS_SCENE_PRESETS[1])
-                  this.scenePresetButton(FOCUS_SCENE_PRESETS[2])
-                  this.scenePresetButton(FOCUS_SCENE_PRESETS[3])
-                }
-                .width('100%')
-
-                if (this.thoughtCount > 0) {
-                  Button(`闪念暂存箱 · ${this.thoughtCount} 条待整理`)
-                    .height(32)
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.accent_focus'))
-                    .backgroundColor($r('app.color.accent_focus_soft'))
-                    .borderRadius(16)
-                    .padding({ left: 14, right: 14 })
-                    .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
-                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-                    .onClick(() => {
-                      this.showQuickCapture = true;
-                    })
-                }
-              }
-              .width('100%')
-              .alignItems(HorizontalAlign.Center)
-            } else {
-              Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
-                if (this.getCurrentPhase() === TimerPhase.BREAK) {
-                  Button(this.showBreathingGuide ? '收起呼吸引导' : '正念呼吸引导')
-                    .height(34)
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.accent_break'))
-                    .backgroundColor($r('app.color.accent_break_soft'))
-                    .borderRadius(17)
-                    .padding({ left: 13, right: 13 })
-                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
-                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
-                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-                    .onClick(() => {
-                      this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
-                        this.showBreathingGuide = !this.showBreathingGuide;
-                      });
-                    })
-                }
-
-                if (this.canFinishFocusEarly()) {
-                  Button('提前完成')
-                    .height(34)
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.accent_break'))
-                    .backgroundColor($r('app.color.accent_break_soft'))
-                    .borderRadius(17)
-                    .padding({ left: 13, right: 13 })
-                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
-                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
-                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-                    .onClick(() => {
-                      this.handleEarlyFinishRequest();
-                    })
-                }
-
-                if (this.getCurrentPhase() !== TimerPhase.BREAK || this.thoughtCount > 0) {
-                  Button(this.thoughtCount > 0 ? `闪念 · ${this.thoughtCount}` : '记闪念')
-                    .fontColor(this.thoughtCount > 0 ? $r('app.color.accent_focus') : $r('app.color.text_secondary'))
-                    .backgroundColor(this.thoughtCount > 0 ? $r('app.color.accent_focus_soft') : $r('app.color.surface_pill'))
-                    .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-                    .height(34)
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Medium)
-                    .borderRadius(17)
-                    .padding({ left: 13, right: 13 })
-                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
-                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
-                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-                    .accessibilityText('打开闪念暂存箱')
-                    .onClick(() => {
-                      this.showQuickCapture = true;
-                    })
-                }
-
-                if (this.dndActive) {
-                  Row({ space: 5 }) {
-                    Image($r('app.media.ic_dnd'))
-                      .width(13)
-                      .height(13)
-                      .fillColor($r('app.color.accent_dnd'))
-                    Text('免打扰中')
-                      .fontSize(12)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor($r('app.color.accent_dnd'))
-                      .maxLines(1)
-                  }
-                  .height(34)
-                  .padding({ left: 12, right: 12 })
-                  .borderRadius(17)
-                  .backgroundColor($r('app.color.accent_dnd_soft'))
-                  .margin({ left: 4, right: 4, top: 2, bottom: 2 })
-                  .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
-                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-                  .onClick(() => {
-                    this.showDndSheet = true;
-                  })
-                }
-
-                if (this.soundActiveCount > 0) {
-                  Row({ space: 5 }) {
-                    Image($r('app.media.ic_sound'))
-                      .width(14)
-                      .height(14)
-                      .fillColor(getPhaseAccentHex(this.getCurrentPhase()))
-                    Text(this.soundMixLabel)
-                      .fontSize(12)
-                      .fontColor($r('app.color.text_secondary'))
-                      .maxLines(1)
-                      .textOverflow({ overflow: TextOverflow.Ellipsis })
-                      .constraintSize({ maxWidth: 140 })
-                  }
-                  .height(34)
-                  .padding({ left: 12, right: 12 })
-                  .borderRadius(17)
-                  .backgroundColor($r('app.color.surface_pill'))
-                  .margin({ left: 4, right: 4, top: 2, bottom: 2 })
-                  .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
-                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-                  .onClick(() => {
-                    this.showSoundSheet = true;
-                  })
-                }
-
-                if (this.getCurrentPhase() !== TimerPhase.COUNT_UP) {
-                  Button('+5 分钟')
-                    .height(34)
-                    .fontSize(12)
-                    .fontColor($r('app.color.text_secondary'))
-                    .backgroundColor($r('app.color.surface_pill'))
-                    .borderRadius(17)
-                    .padding({ left: 13, right: 13 })
-                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
-                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
-                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-                    .onClick(() => {
-                      this.controller.extendCurrentTimer(5);
-                    })
-                } else {
-                  Button('横屏大钟')
-                    .height(34)
-                    .fontSize(12)
-                    .fontColor($r('app.color.accent_countup'))
-                    .backgroundColor($r('app.color.accent_countup_soft'))
-                    .borderRadius(17)
-                    .padding({ left: 13, right: 13 })
-                    .margin({ left: 4, right: 4, top: 2, bottom: 2 })
-                    .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
-                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-                    .onClick(() => {
-                      this.getUIContext().getRouter().pushUrl({
-                        url: 'pages/ImmersivePage',
-                        params: { forceLandscape: true }
-                      }).catch(() => {});
-                    })
-                }
-              }
-              .width('100%')
+            // Fullscreen Zen button
+            Button({ type: ButtonType.Circle }) {
+              Image($r('app.media.ic_fullscreen'))
+                .width(18)
+                .height(18)
+                .fillColor($r('app.color.text_primary'))
             }
+            .width(40)
+            .height(40)
+            .backgroundColor($r('app.color.surface_card'))
+            .border({ width: 0.5, color: $r('app.color.border_hairline') })
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
+            .accessibilityText('进入全屏禅境专注')
+            .onClick(() => {
+              this.openImmersiveZen();
+            })
           }
-          .border({
-            width: this.isRunning ? 1.0 : 0.5,
-            color: this.isRunning ? getPhaseAccentHex(this.getCurrentPhase()) : $r('app.color.border_hairline')
-          })
-          .animation({ duration: 220, curve: Curve.FastOutSlowIn })
           .width('100%')
-          .padding({ top: 14, bottom: 14, left: 16, right: 16 })
-          .borderRadius(28)
-          .backgroundColor($r('app.color.surface_card'))
-          .backgroundBlurStyle(BlurStyle.Thin)
-          .alignItems(HorizontalAlign.Center)
-          .bindSheet($$this.showQuickCapture, this.quickCaptureBuilder(), {
-            detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-            backgroundColor: $r('app.color.page_bg'),
-            blurStyle: BlurStyle.Thick,
-            scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            showClose: false
-          })
+          .padding({ left: 20, right: 20, top: this.topSafeVp + 8, bottom: 8 })
 
-          // Break-phase 4-4-6 mindful breathing companion card
-          if (this.getCurrentPhase() === TimerPhase.BREAK && this.showBreathingGuide) {
+          // 2. Serene Centerpiece — Generous Whitespace, Zero Clutter
+          Column({ space: 14 }) {
+            // Focus Tag pill (1 tap to switch/create tag) + Whisper when running
+            Row({ space: 8 }) {
+              Row({ space: 6 }) {
+                Column()
+                  .width(8)
+                  .height(8)
+                  .borderRadius(4)
+                  .backgroundColor(this.selectedTagColor)
+                Text(this.selectedTagLabel)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+                if (!this.isRunning) {
+                  Text('▾')
+                    .fontSize(11)
+                    .fontColor($r('app.color.text_tertiary'))
+                }
+              }
+              .height(34)
+              .padding({ left: 14, right: 14 })
+              .borderRadius(17)
+              .backgroundColor($r('app.color.surface_card'))
+              .border({ width: 0.5, color: $r('app.color.border_hairline') })
+              .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
+              .onClick(() => {
+                if (!this.isRunning) {
+                  this.showTagSheet = true;
+                }
+              })
+              .bindSheet($$this.showTagSheet, this.tagSheetBuilder(), {
+                detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+                dragBar: true,
+                scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+                backgroundColor: $r('app.color.page_bg'),
+                blurStyle: BlurStyle.NONE,
+                preferType: SheetType.CENTER
+              })
+
+              if (!this.isRunning && this.currentPhase() !== TimerPhase.BREAK) {
+                Button(this.currentPhase() === TimerPhase.FOCUS ? '正计时' : '倒计时')
+                  .height(34)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_secondary'))
+                  .backgroundColor($r('app.color.surface_card'))
+                  .border({ width: 0.5, color: $r('app.color.border_hairline') })
+                  .borderRadius(17)
+                  .padding({ left: 12, right: 12 })
+                  .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+                  .onClick(() => {
+                    const target = this.currentPhase() === TimerPhase.FOCUS ? TimerPhase.COUNT_UP : TimerPhase.FOCUS;
+                    this.controller.switchPhase(target);
+                  })
+              }
+            }
+            .margin({ top: 6 })
+
+            // Interactive Draggable Circular Growth Dial
             Column() {
+              FocusDialCanvas({
+                focusMinutes: this.focusMinutes,
+                progress: this.getProgress(),
+                phase: this.phase,
+                isRunning: this.isRunning,
+                isPristineFocus: this.isPristineFocus(),
+                plantId: normalizePlantSpecies(this.selectedPlant),
+                isDark: this.isDark,
+                dialSize: this.dialSize,
+                onDurationChange: (mins: number) => {
+                  this.controller.setDialFocusMinutes(mins);
+                },
+                onTapPlant: () => {
+                  this.showPlantSheet = true;
+                }
+              })
+            }
+            .bindSheet($$this.showPlantSheet, this.plantSheetBuilder(), {
+              detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+              dragBar: true,
+              scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+              backgroundColor: $r('app.color.page_bg'),
+              blurStyle: BlurStyle.NONE,
+              preferType: SheetType.CENTER
+            })
+
+            // Crisp Tabular Clock Readout + Subtle Status Subtitle
+            Column({ space: 4 }) {
+              Text(formatSeconds(this.getDisplaySeconds()))
+                .fontSize(54)
+                .fontWeight(FontWeight.Lighter)
+                .fontColor($r('app.color.text_primary'))
+                .fontFeature('"tnum" 1')
+                .letterSpacing(2)
+                .maxLines(1)
+
+              if (this.isRunning) {
+                Text(this.currentPhase() === TimerPhase.COUNT_UP
+                  ? `${getPlantSpeciesMeta(this.selectedPlant).name}正在自由生长中...`
+                  : (this.currentPhase() === TimerPhase.BREAK
+                    ? (this.isLongBreak ? '长休息中 · 放松肩颈与双眼' : '轻休息片刻 · 预计 ' + formatEstimatedEndTime(this.remainingSeconds) + ' 结束')
+                    : `预计 ${formatEstimatedEndTime(this.remainingSeconds)} 收获「${getPlantSpeciesMeta(this.selectedPlant).name}」`))
+                  .fontSize(13)
+                  .fontColor($r('app.color.text_secondary'))
+                  .maxLines(1)
+              } else if (this.isPristineFocus()) {
+                Text(`拖动圆环调时长 · 点击中央换植物（${getPlantSpeciesMeta(this.selectedPlant).name}）`)
+                  .fontSize(12)
+                  .fontColor($r('app.color.text_tertiary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              } else {
+                Text(SERENE_WHISPERS[this.whisperIndex % SERENE_WHISPERS.length])
+                  .fontSize(12)
+                  .fontColor($r('app.color.text_tertiary'))
+                  .maxLines(1)
+                  .responseRegion({ x: 0, y: -12, width: '100%', height: 40 })
+                  .onClick(() => {
+                    this.whisperIndex = (this.whisperIndex + 1) % SERENE_WHISPERS.length;
+                  })
+              }
+            }
+            .alignItems(HorizontalAlign.Center)
+
+            // Quick tap minute pills ONLY when idle & pristine focus (optional alternative to ring drag)
+            if (this.isPristineFocus()) {
+              Row({ space: 8 }) {
+                this.quickMinutePill(FOCUS_QUICK_MINUTES[0])
+                this.quickMinutePill(FOCUS_QUICK_MINUTES[1])
+                this.quickMinutePill(FOCUS_QUICK_MINUTES[2])
+                this.quickMinutePill(FOCUS_QUICK_MINUTES[3])
+              }
+              .margin({ top: 2 })
+            }
+
+            // Optional 4-4-6 mindful breathing card during Break
+            if (this.currentPhase() === TimerPhase.BREAK && this.showBreathingGuide) {
               BreathingGuideCard({
                 onClose: () => {
                   this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
@@ -950,118 +525,112 @@ export struct FocusTabContent {
                   });
                 }
               })
+                .width('100%')
+                .padding({ left: 20, right: 20 })
             }
-            .width('100%')
-            .transition(TransitionEffect.OPACITY
-              .combine(TransitionEffect.translate({ y: -8 }))
-              .animation({ duration: 220, curve: Curve.FastOutSlowIn }))
-          }
 
-          // Primary Transport Control Dock
-          Row({ space: 22 }) {
-            // Reset
-            Button({ type: ButtonType.Circle }) {
-              Image($r('app.media.ic_reset'))
-                .width(22)
-                .height(22)
-                .fillColor($r('app.color.text_secondary'))
-            }
-            .width(54)
-            .height(54)
-            .backgroundColor($r('app.color.surface_card_solid'))
-            .border({ width: 0.5, color: $r('app.color.border_hairline') })
-            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
-            .accessibilityText('重置计时器')
-            .onClick(() => {
-              this.handleResetRequest();
-            })
+            // 3. Sculptural Primary Action + Quiet Secondary Pills
+            Column({ space: 12 }) {
+              Button(this.getPrimaryActionLabel())
+                .backgroundColor(this.getPrimaryFillColor())
+                .animation({ duration: 200, curve: Curve.FastOutSlowIn })
+                .width(210)
+                .height(54)
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#FFFFFF')
+                .borderRadius(27)
+                .shadow({
+                  radius: 18,
+                  color: this.isDark ? '#44000000' : '#26236B52',
+                  offsetX: 0,
+                  offsetY: 8
+                })
+                .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.95 })
+                .onClick(() => {
+                  this.controller.toggleStartPause();
+                })
 
-            // Play / Pause Hero Pill
-            Button() {
-              Row({ space: 10 }) {
-                Image(this.isRunning ? $r('app.media.ic_pause') : $r('app.media.ic_play'))
-                  .width(22)
-                  .height(22)
-                  .fillColor('#FFFFFF')
-                Text(this.getPrimaryButtonText())
-                  .fontSize(17)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor('#FFFFFF')
+              // Quiet contextual actions (only when active/paused/break)
+              if (this.isRunning || !this.isPristineFocus() || this.currentPhase() === TimerPhase.BREAK) {
+                Row({ space: 10 }) {
+                  if (this.currentPhase() === TimerPhase.BREAK) {
+                    Button(this.showBreathingGuide ? '收起呼吸' : '正念呼吸')
+                      .height(36)
+                      .fontSize(13)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.accent_break'))
+                      .backgroundColor($r('app.color.accent_break_soft'))
+                      .borderRadius(18)
+                      .padding({ left: 14, right: 14 })
+                      .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+                      .onClick(() => {
+                        this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+                          this.showBreathingGuide = !this.showBreathingGuide;
+                        });
+                      })
+                  }
+
+                  if (this.currentPhase() === TimerPhase.FOCUS && this.isRunning) {
+                    Button('+5分')
+                      .height(36)
+                      .fontSize(13)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.text_secondary'))
+                      .backgroundColor($r('app.color.surface_card'))
+                      .border({ width: 0.5, color: $r('app.color.border_hairline') })
+                      .borderRadius(18)
+                      .padding({ left: 14, right: 14 })
+                      .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+                      .onClick(() => {
+                        this.controller.addExtraFiveMinutes();
+                      })
+                  }
+
+                  if (this.getCanFinishEarly()) {
+                    Button('提前收成')
+                      .height(36)
+                      .fontSize(13)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.accent_focus'))
+                      .backgroundColor($r('app.color.accent_focus_soft'))
+                      .borderRadius(18)
+                      .padding({ left: 14, right: 14 })
+                      .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+                      .onClick(() => {
+                        this.handleEarlyFinishPress();
+                      })
+                  }
+
+                  Button(this.currentPhase() === TimerPhase.BREAK ? '跳过休息' : '放弃')
+                    .height(36)
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(this.strictMode && this.currentPhase() === TimerPhase.FOCUS ? $r('app.color.danger') : $r('app.color.text_secondary'))
+                    .backgroundColor($r('app.color.surface_card'))
+                    .border({ width: 0.5, color: $r('app.color.border_hairline') })
+                    .borderRadius(18)
+                    .padding({ left: 14, right: 14 })
+                    .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+                    .onClick(() => {
+                      this.handleAbandonPress();
+                    })
+                }
               }
             }
-            .backgroundColor(getPhaseFillHex(this.getCurrentPhase()))
-            .linearGradient({
-              angle: 135,
-              colors: [
-                [getPhaseFillHex(this.getCurrentPhase()), 0.0],
-                [getPhaseAccentHex(this.getCurrentPhase()), 1.0]
-              ]
-            })
-            .shadow({
-              radius: 22,
-              color: this.getPhaseShadowColor(),
-              offsetX: 0,
-              offsetY: 8
-            })
-            .animation({ duration: 200, curve: Curve.FastOutSlowIn })
-            .height(60)
-            .layoutWeight(1)
-            .borderRadius(30)
-            .fontColor('#FFFFFF')
-            .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
-            .onClick(() => {
-              this.controller.toggleStartPause();
-            })
-
-            // Right Action: Finish & Save (for Count-Up) or Skip Phase (for Countdown)
-            if (this.getCurrentPhase() === TimerPhase.COUNT_UP) {
-              Button({ type: ButtonType.Circle }) {
-                Image($r('app.media.ic_check'))
-                  .width(22)
-                  .height(22)
-                  .fillColor(this.elapsedSeconds >= 60 ? '#FFFFFF' : $r('app.color.text_tertiary'))
-              }
-              .backgroundColor(this.elapsedSeconds >= 60 ? $r('app.color.accent_break_fill') : $r('app.color.surface_card_solid'))
-              .border({
-                width: 0.5,
-                color: this.elapsedSeconds >= 60 ? $r('app.color.accent_break_fill') : $r('app.color.border_hairline')
-              })
-              .animation({ duration: 200, curve: Curve.FastOutSlowIn })
-              .width(54)
-              .height(54)
-              .fontColor('#FFFFFF')
-              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
-              .accessibilityText('结束并保存正计时')
-              .onClick(() => {
-                this.controller.finishCountUpSession();
-              })
-            } else {
-              Button({ type: ButtonType.Circle }) {
-                Image($r('app.media.ic_skip'))
-                  .width(22)
-                  .height(22)
-                  .fillColor($r('app.color.text_secondary'))
-              }
-              .width(54)
-              .height(54)
-              .backgroundColor($r('app.color.surface_card_solid'))
-              .border({ width: 0.5, color: $r('app.color.border_hairline') })
-              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
-              .accessibilityText('切换下一阶段')
-              .onClick(() => {
-                this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
-                  this.controller.skipToNextPhase();
-                });
-              })
-            }
+            .alignItems(HorizontalAlign.Center)
+            .margin({ top: 6 })
           }
           .width('100%')
-          .alignItems(VerticalAlign.Center)
-          .padding({ top: 2, bottom: 96 + this.bottomSafeVp })
+          .alignItems(HorizontalAlign.Center)
+          .padding({ left: 16, right: 16, top: 8, bottom: 112 + this.bottomSafeVp })
         }
         .width('100%')
-        .constraintSize({ maxWidth: 680 })
-        .padding({ left: 20, right: 20 })
+        .constraintSize({ maxWidth: 640 })
       }
       .width('100%')
       .height('100%')
@@ -1071,13 +640,13 @@ export struct FocusTabContent {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.page_bg'))
-    .onAreaChange((_oldArea: Area, newArea: Area) => {
-      const w = Number(newArea.width);
-      if (w > 0) {
-        const nextDial = Math.max(196, Math.min(244, Math.floor(w - 92)));
-        if (nextDial !== this.dialSize) {
-          this.dialSize = nextDial;
+    .onAreaChange((_oldVal: Area, newVal: Area) => {
+      const w = Number(newVal.width);
+      const h = Number(newVal.height);
+      if (!isNaN(w) && !isNaN(h) && w > 0 && h > 0) {
+        const nextSize = Math.max(216, Math.min(286, Math.round(Math.min(w * 0.70, h * 0.37))));
+        if (Math.abs(nextSize - this.dialSize) >= 4) {
+          this.dialSize = nextSize;
         }
       }
     })

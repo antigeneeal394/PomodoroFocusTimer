@@ -5,14 +5,14 @@ const widgetStorage = new LocalStorage();
 struct PomodoroWidgetCard {
   @LocalStorageProp('formId') formId: string = '';
   @LocalStorageProp('dimension') dimension: number = 2;
-  @LocalStorageProp('phaseLabel') phaseLabel: string = '准备专注';
+  @LocalStorageProp('phaseLabel') phaseLabel: string = '专注生长';
   @LocalStorageProp('timeText') timeText: string = '25:00';
   @LocalStorageProp('progressPercent') progressPercent: number = 0;
   @LocalStorageProp('isRunning') isRunning: boolean = false;
-  @LocalStorageProp('activeTaskTitle') activeTaskTitle: string = '自由专注';
-  @LocalStorageProp('todayPomodoros') todayPomodoros: number = 0;
+  @LocalStorageProp('activeTagLabel') activeTagLabel: string = '学习';
+  @LocalStorageProp('todayGrownCount') todayGrownCount: number = 0;
   @LocalStorageProp('todayMinutes') todayMinutes: number = 0;
-  @LocalStorageProp('accentHex') accentHex: string = '#C43323';
+  @LocalStorageProp('accentHex') accentHex: string = '#236B52';
 
   private openAppWithAction(action: string): void {
     postCardAction(this, {
@@ -70,7 +70,7 @@ struct PomodoroWidgetCard {
 
   build() {
     if (this.dimension === 3) {
-      // 2x4 Wide Focus Card (isolate action buttons from card click to avoid event bubbling)
+      // 2x4 Botanical Focus Card
       Row({ space: 14 }) {
         Column() {
           this.compactRing(104, 21)
@@ -89,18 +89,18 @@ struct PomodoroWidgetCard {
                 .height(7)
                 .borderRadius(4)
                 .backgroundColor(this.accentHex)
-              Text('番茄专注')
+              Text('拾光专注')
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_secondary'))
               Blank()
-              Text(`今日 ${this.todayPomodoros} 番茄`)
+              Text(`育成 ${this.todayGrownCount} 株`)
                 .fontSize(11)
                 .fontColor($r('app.color.text_tertiary'))
             }
             .width('100%')
 
-            Text(this.activeTaskTitle)
+            Text(this.activeTagLabel)
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
@@ -108,7 +108,7 @@ struct PomodoroWidgetCard {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .width('100%')
 
-            Text(`已累计专注 ${this.todayMinutes} 分钟`)
+            Text(`今日已专注 ${this.todayMinutes} 分钟`)
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
@@ -121,7 +121,7 @@ struct PomodoroWidgetCard {
           })
 
           Row({ space: 8 }) {
-            Button(this.isRunning ? '查看专注' : '一键开始专注')
+            Button(this.isRunning ? '查看专注' : '开始种树')
               .height(30)
               .layoutWeight(1)
               .fontSize(12)
@@ -162,7 +162,7 @@ struct PomodoroWidgetCard {
         ]
       })
     } else {
-      // 2x2 Compact Square Card
+      // 2x2 Compact Botanical Card
       Column({ space: 6 }) {
         Row() {
           Row({ space: 5 }) {
@@ -171,13 +171,13 @@ struct PomodoroWidgetCard {
               .height(6)
               .borderRadius(3)
               .backgroundColor(this.accentHex)
-            Text('番茄专注')
+            Text('拾光专注')
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
           }
           Blank()
-          Text(`${this.todayPomodoros}🍅`)
+          Text(`${this.todayGrownCount}株`)
             .fontSize(11)
             .fontColor($r('app.color.text_tertiary'))
         }
@@ -189,7 +189,7 @@ struct PomodoroWidgetCard {
 
         Blank()
 
-        Text(this.activeTaskTitle)
+        Text(this.activeTagLabel)
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
           .maxLines(1)

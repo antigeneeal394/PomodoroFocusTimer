@@ -26,7 +26,7 @@ function privacyBulletRow(line: string) {
 }
 
 @Builder
-function privacySectionCard(title: string, line1: string, line2: string, line3?: string, line4?: string) {
+function privacySectionCard(title: string, line1: string, line2: string) {
   Column({ space: 8 }) {
     Text(title)
       .fontSize(14)
@@ -36,12 +36,6 @@ function privacySectionCard(title: string, line1: string, line2: string, line3?:
 
     privacyBulletRow(line1)
     privacyBulletRow(line2)
-    if (line3) {
-      privacyBulletRow(line3)
-    }
-    if (line4) {
-      privacyBulletRow(line4)
-    }
   }
   .width('100%')
   .padding(16)
@@ -53,14 +47,13 @@ function privacySectionCard(title: string, line1: string, line2: string, line3?:
 @Builder
 export function PrivacyInfoSheetBuilder(params: PrivacyInfoSheetParams) {
   Column() {
-    // Sticky Header
     Row({ space: 10 }) {
       Column({ space: 2 }) {
         Text('隐私保护与权限说明')
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
-        Text(`番茄专注 ${params.appVersionLabel} · 数据架构 v${CURRENT_DATA_SCHEMA_VERSION}`)
+        Text(`拾光专注 ${params.appVersionLabel} · 数据架构 v${CURRENT_DATA_SCHEMA_VERSION}`)
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
       }
@@ -84,27 +77,24 @@ export function PrivacyInfoSheetBuilder(params: PrivacyInfoSheetParams) {
     .width('100%')
     .padding({ left: 20, right: 20, top: 12, bottom: 12 })
 
-    // Scrollable Body
     Scroll() {
       Column({ space: 12 }) {
         privacySectionCard(
-          '一、本地优先与零数据收集承诺',
-          '本应用为纯本地离线效率工具，不要求注册登录账号，不内置第三方广告或行为统计 SDK，不会向任何开发者服务器收集、上传或共享您的任务、专注统计与个人偏好。',
-          '您的任务清单、自定义分类、专注历史与设置均加密存储在本机 HarmonyOS 应用沙箱（el2）中，并仅在本地留存双写镜像与定时快照以防升级丢失数据。'
+          '一、纯本地离线与零数据收集',
+          '拾光专注为纯本地离线工具，无需注册账号，不含广告与任何第三方统计 SDK，不会上传或共享您的专注记录与个人偏好。',
+          '所有花园植物、时光记录与偏好设置均存储在本机 HarmonyOS 安全沙箱（el2）中，并自动维护本地双写镜像防丢失。'
         )
 
         privacySectionCard(
-          '二、系统权限最小化使用说明',
-          '通知与后台代理提醒（PUBLISH_AGENT_REMINDER）：仅在开启「后台代理倒计时提醒」并启动专注时按需申请，用于在应用退至后台后准时发送计时结束提醒。',
-          '触感震动（VIBRATE）：用于按键微震动与番茄钟结束震动提示，可在设置中随时关闭。',
-          '加速度传感器（ACCELEROMETER）：仅在您主动开启「翻转手机自动专注」时在本地实时检测扣放/拿起姿态，关闭开关即停止监听，不记录或上传任何传感器数据。',
-          '跨设备分布式协同（DISTRIBUTED_DATASYNC）：仅在您主动开启「跨设备分布式同步」时按需向您弹窗申请授权，仅在同一华为账号的局域可信设备间同步当前计时状态，随时可关闭。'
+          '二、最小化系统权限说明（仅 2 项）',
+          '后台代理提醒（PUBLISH_AGENT_REMINDER）：仅在开启「后台倒计时提醒」并启动专注时按需申请通知授权，用于应用退至后台后准时发送结束提醒。',
+          '触感震动（VIBRATE）：用于圆环调时微触感与专注完成提醒，可在设置中随时关闭。不申请相机、定位、通讯录、传感器或跨设备敏感权限。'
         )
 
         privacySectionCard(
           '三、您的数据掌控权',
-          '云备份与手机克隆：已接入 HarmonyOS 原生 BackupExtensionAbility，是否参与系统云备份或手机克隆完全由您在系统设置中自主控制。',
-          '导出与清空：您可以随时在设置中导出标准 JSON 完整备份或 CSV 统计表格，也可随时删除任意快照或一键清空本地专注历史记录。'
+          '已接入 HarmonyOS 原生 BackupExtensionAbility，是否参与系统云备份或手机克隆完全由您在系统设置中控制。',
+          '您可随时导出标准 JSON 备份文件，或一键清空全部本地专注记录。'
         )
       }
       .width('100%')

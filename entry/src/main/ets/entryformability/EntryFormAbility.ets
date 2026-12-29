@@ -16,8 +16,8 @@ interface CardBindingModel {
   timeText: string;
   progressPercent: number;
   isRunning: boolean;
-  activeTaskTitle: string;
-  todayPomodoros: number;
+  activeTagLabel: string;
+  todayGrownCount: number;
   todayMinutes: number;
   accentHex: string;
   updatedAt: string;
@@ -34,8 +34,8 @@ export default class EntryFormAbility extends FormExtensionAbility {
       timeText: payload.timeText,
       progressPercent: payload.progressPercent,
       isRunning: payload.isRunning,
-      activeTaskTitle: payload.activeTaskTitle,
-      todayPomodoros: payload.todayPomodoros,
+      activeTagLabel: payload.activeTagLabel,
+      todayGrownCount: payload.todayGrownCount,
       todayMinutes: payload.todayMinutes,
       accentHex: payload.accentHex,
       updatedAt: payload.updatedAt
@@ -56,7 +56,6 @@ export default class EntryFormAbility extends FormExtensionAbility {
       }
     }
 
-    hilog.info(DOMAIN, TAG, `onAddForm formId=${formId}, dim=${dimension}`);
     const storage = new StorageService();
     storage.reloadFromDisk(this.context);
     if (formId.length > 0) {
@@ -69,7 +68,6 @@ export default class EntryFormAbility extends FormExtensionAbility {
   }
 
   onUpdateForm(formId: string): void {
-    hilog.info(DOMAIN, TAG, `onUpdateForm formId=${formId}`);
     const storage = new StorageService();
     storage.reloadFromDisk(this.context);
     const payload = storage.loadWidgetPayload();
@@ -83,13 +81,11 @@ export default class EntryFormAbility extends FormExtensionAbility {
     });
   }
 
-  onFormEvent(formId: string, message: string): void {
-    hilog.info(DOMAIN, TAG, `onFormEvent formId=${formId}, msg=${message}`);
+  onFormEvent(formId: string, _message: string): void {
     this.onUpdateForm(formId);
   }
 
   onRemoveForm(formId: string): void {
-    hilog.info(DOMAIN, TAG, `onRemoveForm formId=${formId}`);
     const storage = new StorageService();
     storage.reloadFromDisk(this.context);
     storage.removeFormId(formId);

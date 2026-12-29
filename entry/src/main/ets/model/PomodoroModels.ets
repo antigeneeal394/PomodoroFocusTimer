@@ -4,46 +4,136 @@ export enum TimerPhase {
   COUNT_UP = 'count_up'
 }
 
-export enum LandscapeClockMode {
-  COUNTDOWN = 'countdown',
-  COUNT_UP = 'count_up'
-}
-
-export enum LandscapeClockStyle {
-  FLIP = 'flip',
-  DUAL = 'dual',
-  AURORA = 'aurora'
-}
-
-export enum FocusMoodTag {
+export enum AmbientSoundId {
   NONE = 'none',
-  FLOW = 'flow',
-  STEADY = 'steady',
-  DISTRACTED = 'distracted'
+  FOREST = 'forest',
+  RAIN = 'rain',
+  OCEAN = 'ocean',
+  FIRE = 'fire',
+  WHITE = 'white'
 }
 
-export enum AutoSnapshotFrequency {
-  OFF = 'off',
-  DAILY = 'daily',
-  EVERY_3_DAYS = 'every_3_days'
+export enum PlantSpeciesId {
+  PINE = 'pine',
+  SAKURA = 'sakura',
+  GINKGO = 'ginkgo',
+  LOTUS = 'lotus',
+  SUNFLOWER = 'sunflower',
+  CACTUS = 'cactus'
 }
 
-export const CURRENT_DATA_SCHEMA_VERSION: number = 5;
-export const SNAPSHOT_TRIGGER_AUTO: string = '自动快照';
-export const SNAPSHOT_TRIGGER_MANUAL: string = '手动快照';
-export const SNAPSHOT_TRIGGER_PRE_UPGRADE: string = '升级前快照';
+export enum GardenRange {
+  TODAY = 'today',
+  WEEK = 'week',
+  MONTH = 'month'
+}
+
+export interface PlantSpeciesMeta {
+  id: PlantSpeciesId;
+  name: string;
+  tagline: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  trunkColor: string;
+}
+
+export interface AmbientSoundOption {
+  id: AmbientSoundId;
+  name: string;
+  subtitle: string;
+  rawFileName: string;
+  accentColor: string;
+  lightGradTop: string;
+  lightGradBottom: string;
+  darkGradTop: string;
+  darkGradBottom: string;
+}
+
+export interface SoundMixTrack {
+  soundId: AmbientSoundId;
+  volume: number; // 0.05 ~ 1.0
+}
+
+export interface FocusTag {
+  id: string;
+  label: string;
+  color: string;
+  softBg: string;
+}
+
+export interface CountdownGoal {
+  enabled: boolean;
+  title: string;
+  targetDateKey: string; // YYYY-MM-DD
+}
+
+export interface FocusRecord {
+  id: string;
+  tagId: string;
+  tagLabel: string;
+  tagColor: string;
+  plantId: PlantSpeciesId;
+  durationMinutes: number;
+  startedAt: number;
+  completedAt: number;
+  dateKey: string;
+  note: string;
+  withered: boolean;
+  mode: TimerPhase;
+}
+
+export interface TimerSettings {
+  focusMinutes: number;
+  breakMinutes: number;
+  longBreakEnabled: boolean;
+  longBreakMinutes: number;
+  dailyGoalMinutes: number;
+  selectedPlant: PlantSpeciesId;
+  selectedTagId: string;
+  strictModeEnabled: boolean;
+  autoStartBreak: boolean;
+  keepScreenOn: boolean;
+  soundEnabled: boolean;
+  vibrationEnabled: boolean;
+  pauseSoundWithTimer: boolean;
+  reminderEnabled: boolean;
+  liveViewEnabled: boolean;
+  hideStatusBarInFocus: boolean;
+  soundMixTracks: SoundMixTrack[];
+  countdownGoal: CountdownGoal;
+}
+
+export interface PersistedTimerState {
+  phase: TimerPhase;
+  isRunning: boolean;
+  isLongBreak: boolean;
+  remainingSeconds: number;
+  totalSeconds: number;
+  targetEndTimeMs: number;
+  elapsedSeconds: number;
+  countUpStartTimeMs: number;
+  sessionStartedAtMs: number;
+  selectedTagId: string;
+  selectedPlant: PlantSpeciesId;
+}
+
+export interface WidgetPayload {
+  phase: string;
+  phaseLabel: string;
+  timeText: string;
+  progressPercent: number;
+  isRunning: boolean;
+  activeTagLabel: string;
+  todayGrownCount: number;
+  todayMinutes: number;
+  accentHex: string;
+  updatedAt: string;
+}
 
 export interface AppVersionInfo {
   versionCode: number;
   versionName: string;
-}
-
-export interface UpgradeEvaluation {
-  needsMigration: boolean;
-  isAppUpgrade: boolean;
-  isSchemaUpgrade: boolean;
-  isFirstInstall: boolean;
-  isDowngrade: boolean;
 }
 
 export interface ResilientParseResult<T> {
@@ -53,69 +143,33 @@ export interface ResilientParseResult<T> {
   repairedCount: number;
 }
 
-export interface MigrationSummary {
-  upgraded: boolean;
-  fromSchemaVersion: number;
-  toSchemaVersion: number;
-  fromAppVersionCode: number;
-  toAppVersionCode: number;
-  recoveredFromMirror: boolean;
-  createdSafetySnapshot: boolean;
-  normalizedItems: number;
+export interface BackupArchive {
+  version: number;
+  schemaVersion?: number;
+  appVersionCode?: number;
+  appVersionName?: string;
+  exportedAt: string;
+  settings: TimerSettings;
+  tags: FocusTag[];
+  records: FocusRecord[];
 }
 
-export interface SnapshotEntryMeta {
-  id: string;
-  fileName: string;
+export interface DailyStat {
   dateKey: string;
-  createdAt: number;
-  timeLabel: string;
-  trigger: string;
-  categoryCount: number;
-  taskCount: number;
-  recordCount: number;
+  weekdayLabel: string;
+  shortDate: string;
+  totalMinutes: number;
+  grownCount: number;
+  isToday: boolean;
 }
 
-export enum AmbientSoundId {
-  NONE = 'none',
-  RAIN = 'rain',
-  FOREST = 'forest',
-  OCEAN = 'ocean',
-  FIRE = 'fire',
-  WHITE = 'white'
-}
-
-export enum TaskCategory {
-  WORK = 'work',
-  STUDY = 'study',
-  READING = 'reading',
-  CREATION = 'creation',
-  FITNESS = 'fitness'
-}
-
-export enum TaskPriority {
-  HIGH = 'high',
-  MEDIUM = 'medium',
-  LOW = 'low'
-}
-
-export interface TaskSubtask {
-  id: string;
-  title: string;
-  done: boolean;
-}
-
-export interface SubtaskProgress {
-  total: number;
-  completed: number;
-  allDone: boolean;
-}
-
-export interface FocusThoughtItem {
-  id: string;
-  content: string;
-  createdAt: number;
-  taskId?: string;
+export interface TagBreakdownItem {
+  tagId: string;
+  label: string;
+  color: string;
+  minutes: number;
+  count: number;
+  percent: number;
 }
 
 export interface WeekComparisonSummary {
@@ -126,472 +180,200 @@ export interface WeekComparisonSummary {
   hasLastWeekData: boolean;
 }
 
-export interface PriorityMeta {
-  id: TaskPriority;
-  label: string;
-  weight: number;
-  color: string;
-  softBg: string;
-}
-
-export interface FocusScenePreset {
-  id: string;
-  label: string;
-  minutes: number;
-  subtitle: string;
-}
-
-export interface TimeSlotStat {
-  slotId: string;
-  label: string;
-  rangeText: string;
-  minutes: number;
-  count: number;
-  ratio: number;
-}
-
-export interface TimeOfDaySummary {
-  slots: TimeSlotStat[];
-  peakSlotLabel: string;
-  peakRangeText: string;
-  peakPercent: number;
-  totalMinutes: number;
-}
-
-export interface FocusBadgeItem {
-  id: string;
-  title: string;
-  subtitle: string;
-  unlocked: boolean;
-  progressPercent: number;
-  progressText: string;
-  accentColor: string;
-}
-
-export interface TaskPlanSummary {
-  openCount: number;
-  completedCount: number;
-  remainingPomodoros: number;
-  remainingMinutes: number;
-}
-
-export interface SoundMixTrack {
-  soundId: AmbientSoundId;
-  volume: number;
-}
-
-export interface SoundMixPreset {
-  id: string;
-  name: string;
-  tracks: SoundMixTrack[];
-  isCustom?: boolean;
-}
-
-export interface TimerSettings {
-  focusMinutes: number;
-  breakMinutes: number;
-  longBreakEnabled: boolean;
-  longBreakMinutes: number;
-  dailyGoalMinutes: number;
-  autoStartBreak: boolean;
-  autoStartFocus: boolean;
-  soundEnabled: boolean;
-  vibrationEnabled: boolean;
-  keepScreenOn: boolean;
-  pauseSoundWithTimer: boolean;
-  reminderEnabled: boolean;
-  liveViewEnabled: boolean;
-  dndEnabled: boolean;
-  dndHideStatusBar: boolean;
-  dndMuteInteractiveFeedback: boolean;
-  landscapeClockEnabled: boolean;
-  landscapeClockMode: LandscapeClockMode;
-  landscapeClockStyle: LandscapeClockStyle;
-  flipToFocusEnabled: boolean;
-  strictModeEnabled: boolean;
-  strictAwayThresholdSec: number;
-  reflectionPromptEnabled: boolean;
-  distributedSyncEnabled: boolean;
-  autoSnapshotFrequency: AutoSnapshotFrequency;
-  autoSnapshotMaxKeep: number;
-  selectedSound: AmbientSoundId;
-  soundVolume: number;
-  soundMixTracks: SoundMixTrack[];
-  customSoundPresets: SoundMixPreset[];
-}
-
-export interface FocusTask {
-  id: string;
-  title: string;
-  note: string;
-  category: string;
-  priority?: TaskPriority;
-  subtasks?: TaskSubtask[];
-  estimatedPomodoros: number;
-  completedPomodoros: number;
-  isCompleted: boolean;
-  createdAt: number;
-  isDailyRepeat?: boolean;
-  lastResetDateKey?: string;
-}
-
-export interface FocusRecord {
-  id: string;
-  taskId: string;
-  taskTitle: string;
-  category: string;
+export interface HarvestPayload {
+  recordId: string;
+  plantId: PlantSpeciesId;
   durationMinutes: number;
-  completedAt: number;
-  dateKey: string;
-  moodTag?: FocusMoodTag;
-  reflectionNote?: string;
-  interruptions?: number;
-}
-
-export interface PersistedTimerState {
-  phase: TimerPhase;
-  isRunning: boolean;
-  isLongBreak?: boolean;
-  remainingSeconds: number;
-  totalSeconds: number;
-  targetEndTimeMs: number;
-  elapsedSeconds: number;
-  countUpStartTimeMs: number;
-  activeTaskId: string;
-}
-
-export interface DailyStat {
-  dateKey: string;
-  weekdayLabel: string;
-  shortDate: string;
-  totalMinutes: number;
-  pomodoroCount: number;
-  isToday: boolean;
-}
-
-export interface HeatmapCell {
-  dateKey: string;
-  shortDate: string;
-  totalMinutes: number;
-  pomodoroCount: number;
-  level: number;
-  isToday: boolean;
-}
-
-export interface CategoryStat {
-  category: string;
-  label: string;
-  color: string;
-  totalMinutes: number;
-  pomodoroCount: number;
-  ratio: number;
-}
-
-export interface QualitySummary {
-  flowCount: number;
-  steadyCount: number;
-  distractedCount: number;
-  taggedTotal: number;
-  totalInterruptions: number;
-  flowRatePercent: number;
-}
-
-export interface AmbientSoundOption {
-  id: AmbientSoundId;
-  name: string;
-  subtitle: string;
-  rawFileName: string;
-  accentColor: string;
-}
-
-export interface CategoryMeta {
-  id: string;
-  label: string;
-  color: string;
-  softBg: string;
-  isSystem?: boolean;
-}
-
-export interface MoodMeta {
-  id: FocusMoodTag;
-  label: string;
-  color: string;
-  softBg: string;
-}
-
-export interface WidgetPayload {
-  phase: string;
-  phaseLabel: string;
-  timeText: string;
-  progressPercent: number;
-  isRunning: boolean;
-  activeTaskTitle: string;
-  todayPomodoros: number;
+  tagLabel: string;
+  tagColor: string;
+  withered: boolean;
+  todayGrownCount: number;
   todayMinutes: number;
-  accentHex: string;
-  updatedAt: string;
+  nextBreakMinutes: number;
+  isNextLongBreak: boolean;
 }
 
-export interface BackupArchive {
-  version: number;
-  schemaVersion?: number;
-  appVersionCode?: number;
-  appVersionName?: string;
-  exportedAt: string;
-  settings: TimerSettings;
-  categories?: CategoryMeta[];
-  tasks: FocusTask[];
-  records: FocusRecord[];
-  thoughts?: FocusThoughtItem[];
-}
+export const CURRENT_DATA_SCHEMA_VERSION: number = 6;
+
+export const PLANT_SPECIES_LIST: PlantSpeciesMeta[] = [
+  {
+    id: PlantSpeciesId.PINE,
+    name: '雪松',
+    tagline: '沉稳常青，适合深度思考',
+    primaryColor: '#2A7A5B',
+    secondaryColor: '#4BA47F',
+    accentColor: '#98D9BC',
+    trunkColor: '#7A543E'
+  },
+  {
+    id: PlantSpeciesId.SAKURA,
+    name: '晚樱',
+    tagline: '柔美烂漫，适合阅读写作',
+    primaryColor: '#C85E79',
+    secondaryColor: '#E78EA4',
+    accentColor: '#FBCBD7',
+    trunkColor: '#7A5048'
+  },
+  {
+    id: PlantSpeciesId.GINKGO,
+    name: '银杏',
+    tagline: '明净透亮，适合攻克难题',
+    primaryColor: '#BE8118',
+    secondaryColor: '#E2AC39',
+    accentColor: '#F8DF95',
+    trunkColor: '#7B5A3C'
+  },
+  {
+    id: PlantSpeciesId.LOTUS,
+    name: '静莲',
+    tagline: '清朗宁静，适合冥想复盘',
+    primaryColor: '#257586',
+    secondaryColor: '#4BA4B5',
+    accentColor: '#F3A8BB',
+    trunkColor: '#2C725A'
+  },
+  {
+    id: PlantSpeciesId.SUNFLOWER,
+    name: '向日葵',
+    tagline: '明亮饱满，适合冲刺打卡',
+    primaryColor: '#C66B1A',
+    secondaryColor: '#EBB02D',
+    accentColor: '#5B3A24',
+    trunkColor: '#3B7D55'
+  },
+  {
+    id: PlantSpeciesId.CACTUS,
+    name: '翠仙',
+    tagline: '坚韧耐旱，适合日常习惯',
+    primaryColor: '#36825F',
+    secondaryColor: '#5EAD87',
+    accentColor: '#E2748D',
+    trunkColor: '#2A6349'
+  }
+];
 
 export const AMBIENT_SOUNDS: AmbientSoundOption[] = [
   {
     id: AmbientSoundId.NONE,
-    name: '静音专注',
-    subtitle: '关闭环境白噪音',
+    name: '静谧无声',
+    subtitle: '纯粹留白，聆听此刻',
     rawFileName: '',
-    accentColor: '#8E95A3'
-  },
-  {
-    id: AmbientSoundId.RAIN,
-    name: '细雨绵绵',
-    subtitle: '轻柔窗外雨声',
-    rawFileName: 'ambient_rain.wav',
-    accentColor: '#3B82F6'
+    accentColor: '#236B52',
+    lightGradTop: '#E4EFE8',
+    lightGradBottom: '#F4F6F1',
+    darkGradTop: '#15251E',
+    darkGradBottom: '#0E1311'
   },
   {
     id: AmbientSoundId.FOREST,
-    name: '深林微风',
-    subtitle: '松林清风拂过',
+    name: '晨雾森林',
+    subtitle: '林间松风与清脆鸟鸣',
     rawFileName: 'ambient_forest.wav',
-    accentColor: '#1A9E86'
+    accentColor: '#236B52',
+    lightGradTop: '#D9ECE2',
+    lightGradBottom: '#F2F6F0',
+    darkGradTop: '#132820',
+    darkGradBottom: '#0D1311'
+  },
+  {
+    id: AmbientSoundId.RAIN,
+    name: '午后骤雨',
+    subtitle: '细雨轻敲窗棂，隔绝嘈杂',
+    rawFileName: 'ambient_rain.wav',
+    accentColor: '#3B539B',
+    lightGradTop: '#DDE6F2',
+    lightGradBottom: '#F2F4F7',
+    darkGradTop: '#161F30',
+    darkGradBottom: '#0E1218'
   },
   {
     id: AmbientSoundId.OCEAN,
-    name: '海浪拍岸',
-    subtitle: '舒缓潮汐律动',
+    name: '深海潮汐',
+    subtitle: '柔和海浪往复拍岸',
     rawFileName: 'ambient_ocean.wav',
-    accentColor: '#0EA5E9'
+    accentColor: '#1D6478',
+    lightGradTop: '#D8ECF0',
+    lightGradBottom: '#F1F6F7',
+    darkGradTop: '#12252D',
+    darkGradBottom: '#0D1316'
   },
   {
     id: AmbientSoundId.FIRE,
-    name: '炉火轻鸣',
-    subtitle: '温暖柴火微响',
+    name: '冬夜壁炉',
+    subtitle: '温暖木柴噼啪轻响',
     rawFileName: 'ambient_fire.wav',
-    accentColor: '#F97316'
+    accentColor: '#9C4E12',
+    lightGradTop: '#F3E5D6',
+    lightGradBottom: '#F7F4EF',
+    darkGradTop: '#281B13',
+    darkGradBottom: '#13100E'
   },
   {
     id: AmbientSoundId.WHITE,
-    name: '静谧白噪',
-    subtitle: '柔和屏蔽干扰',
+    name: '静谧雪原',
+    subtitle: '柔和白噪音屏蔽环境干扰',
     rawFileName: 'ambient_white.wav',
-    accentColor: '#8B5CF6'
+    accentColor: '#4C567A',
+    lightGradTop: '#E4E7F0',
+    lightGradBottom: '#F4F5F8',
+    darkGradTop: '#1B1F2E',
+    darkGradBottom: '#0F1117'
   }
 ];
 
-export const PLAYABLE_AMBIENT_SOUNDS: AmbientSoundOption[] = AMBIENT_SOUNDS.filter(
-  (s: AmbientSoundOption) => s.id !== AmbientSoundId.NONE
-);
-
-export const BUILTIN_SOUND_PRESETS: SoundMixPreset[] = [
-  {
-    id: 'preset_rain_fire',
-    name: '雨夜书房',
-    tracks: [
-      { soundId: AmbientSoundId.RAIN, volume: 0.7 },
-      { soundId: AmbientSoundId.FIRE, volume: 0.45 }
-    ]
-  },
-  {
-    id: 'preset_ocean_forest',
-    name: '海边松林',
-    tracks: [
-      { soundId: AmbientSoundId.OCEAN, volume: 0.65 },
-      { soundId: AmbientSoundId.FOREST, volume: 0.5 }
-    ]
-  },
-  {
-    id: 'preset_rain_white',
-    name: '深度白噪',
-    tracks: [
-      { soundId: AmbientSoundId.RAIN, volume: 0.4 },
-      { soundId: AmbientSoundId.WHITE, volume: 0.55 }
-    ]
-  },
-  {
-    id: 'preset_forest_fire',
-    name: '山间木屋',
-    tracks: [
-      { soundId: AmbientSoundId.FOREST, volume: 0.55 },
-      { soundId: AmbientSoundId.FIRE, volume: 0.6 }
-    ]
-  }
+export const PLAYABLE_AMBIENT_SOUNDS: AmbientSoundOption[] = [
+  AMBIENT_SOUNDS[1],
+  AMBIENT_SOUNDS[2],
+  AMBIENT_SOUNDS[3],
+  AMBIENT_SOUNDS[4],
+  AMBIENT_SOUNDS[5]
 ];
 
-export const CATEGORY_COLOR_PALETTE: string[] = [
-  '#E54D3C',
-  '#316CE6',
-  '#1A9E86',
-  '#9333EA',
-  '#EA580C',
-  '#0EA5E9',
-  '#D97706',
-  '#EC4899'
+export const TAG_COLOR_PALETTE: string[] = [
+  '#236B52',
+  '#1D6478',
+  '#3B539B',
+  '#9C4E12',
+  '#A64564',
+  '#5A6B2F',
+  '#6E4C9A',
+  '#B8322E'
 ];
 
-export function buildSoftBgHex(hexColor: string): string {
-  const cleaned = hexColor.trim();
-  if (cleaned.startsWith('#') && cleaned.length === 7) {
-    return `#1A${cleaned.substring(1)}`;
-  }
-  return '#1A8E95A3';
-}
+export const FOCUS_QUICK_MINUTES: number[] = [15, 25, 45, 60];
 
-export const CATEGORY_LIST: CategoryMeta[] = [
-  { id: TaskCategory.WORK, label: '工作', color: '#E54D3C', softBg: '#1AE54D3C', isSystem: true },
-  { id: TaskCategory.STUDY, label: '学习', color: '#316CE6', softBg: '#1A316CE6', isSystem: true },
-  { id: TaskCategory.READING, label: '阅读', color: '#1A9E86', softBg: '#1A1A9E86', isSystem: true },
-  { id: TaskCategory.CREATION, label: '创作', color: '#9333EA', softBg: '#1A9333EA', isSystem: true },
-  { id: TaskCategory.FITNESS, label: '运动', color: '#EA580C', softBg: '#1AEA580C', isSystem: true }
+export const SERENE_WHISPERS: string[] = [
+  '一念专注，万物生长',
+  '种下一段安静的时光',
+  '慢下来，把这一刻做好',
+  '心流生于不被打扰的片刻',
+  '所有长期积累，都始于这 25 分钟'
 ];
 
-export function createDefaultCategories(): CategoryMeta[] {
-  return cloneCategories(CATEGORY_LIST);
+export function computeSoftBgFromHex(hex: string): string {
+  const clean = hex.trim().toUpperCase();
+  if (clean.length === 7 && clean.startsWith('#')) {
+    return `#1F${clean.substring(1)}`;
+  }
+  return '#1F236B52';
 }
 
-export function cloneCategories(list: CategoryMeta[]): CategoryMeta[] {
-  const result: CategoryMeta[] = [];
-  for (let i = 0; i < list.length; i++) {
-    const item = list[i];
-    result.push({
-      id: item.id,
-      label: item.label,
-      color: item.color,
-      softBg: item.softBg || buildSoftBgHex(item.color),
-      isSystem: item.isSystem
-    });
-  }
-  return result;
+export function createDefaultTags(): FocusTag[] {
+  return [
+    { id: 'study', label: '学习', color: '#236B52', softBg: computeSoftBgFromHex('#236B52') },
+    { id: 'work', label: '工作', color: '#3B539B', softBg: computeSoftBgFromHex('#3B539B') },
+    { id: 'reading', label: '阅读', color: '#1D6478', softBg: computeSoftBgFromHex('#1D6478') },
+    { id: 'writing', label: '写作', color: '#9C4E12', softBg: computeSoftBgFromHex('#9C4E12') },
+    { id: 'mindful', label: '冥想', color: '#6E4C9A', softBg: computeSoftBgFromHex('#6E4C9A') }
+  ];
 }
 
-export const MOOD_LIST: MoodMeta[] = [
-  { id: FocusMoodTag.FLOW, label: '心流满满', color: '#1A9E86', softBg: '#1A1A9E86' },
-  { id: FocusMoodTag.STEADY, label: '平稳专注', color: '#316CE6', softBg: '#1A316CE6' },
-  { id: FocusMoodTag.DISTRACTED, label: '略有分心', color: '#EA580C', softBg: '#1AEA580C' }
-];
-
-export const PRIORITY_LIST: PriorityMeta[] = [
-  { id: TaskPriority.HIGH, label: '高优先', weight: 3, color: '#C43323', softBg: '#FDECEB' },
-  { id: TaskPriority.MEDIUM, label: '标准', weight: 2, color: '#2051C4', softBg: '#EAF0FD' },
-  { id: TaskPriority.LOW, label: '低优先', weight: 1, color: '#64748B', softBg: '#EBEFF5' }
-];
-
-export const FOCUS_SCENE_PRESETS: FocusScenePreset[] = [
-  { id: 'sprint', label: '闪电冲刺', minutes: 15, subtitle: '快速启动抗拖延' },
-  { id: 'classic', label: '经典番茄', minutes: 25, subtitle: '黄金 25 分钟节奏' },
-  { id: 'deep', label: '深度心流', minutes: 45, subtitle: '攻克复杂核心任务' },
-  { id: 'immersion', label: '沉浸长读', minutes: 60, subtitle: '深度学习与写作' }
-];
-
-export const MINDFUL_QUOTES: string[] = [
-  '专注当下这一件事，其余喧嚣皆可稍候',
-  '把注意力收回到呼吸与眼前，心流自会发生',
-  '完成比完美更重要，先开启第一个 25 分钟',
-  '慢就是稳，稳就是快，保持自己的节奏',
-  '每一次克制分心，都是在雕刻更强大的自己',
-  '屏蔽外界噪音，给深度思考留出一片安静海域'
-];
-
-export function normalizePriority(raw: string | undefined): TaskPriority {
-  if (raw === TaskPriority.HIGH) {
-    return TaskPriority.HIGH;
-  }
-  if (raw === TaskPriority.LOW) {
-    return TaskPriority.LOW;
-  }
-  return TaskPriority.MEDIUM;
-}
-
-export function getPriorityMeta(priority: TaskPriority | undefined): PriorityMeta {
-  const normalized = normalizePriority(priority);
-  for (let i = 0; i < PRIORITY_LIST.length; i++) {
-    if (PRIORITY_LIST[i].id === normalized) {
-      return PRIORITY_LIST[i];
-    }
-  }
-  return PRIORITY_LIST[1];
-}
-
-export function getTimeGreeting(hour: number): string {
-  if (hour >= 5 && hour < 11) {
-    return '早安，开启清醒专注的一天';
-  }
-  if (hour >= 11 && hour < 14) {
-    return '午间好，小憩片刻再蓄力出发';
-  }
-  if (hour >= 14 && hour < 18) {
-    return '下午好，稳住节奏攻克核心要务';
-  }
-  if (hour >= 18 && hour < 23) {
-    return '晚上好，沉浸整理今日收获';
-  }
-  return '夜深了，专注之余也别忘了早些休息';
-}
-
-export function cloneMixTracks(tracks: SoundMixTrack[]): SoundMixTrack[] {
-  const result: SoundMixTrack[] = [];
-  for (let i = 0; i < tracks.length; i++) {
-    result.push({
-      soundId: tracks[i].soundId,
-      volume: tracks[i].volume
-    });
-  }
-  return result;
-}
-
-export function clonePresets(presets: SoundMixPreset[]): SoundMixPreset[] {
-  const result: SoundMixPreset[] = [];
-  for (let i = 0; i < presets.length; i++) {
-    result.push({
-      id: presets[i].id,
-      name: presets[i].name,
-      tracks: cloneMixTracks(presets[i].tracks),
-      isCustom: presets[i].isCustom
-    });
-  }
-  return result;
-}
-
-export function cloneSubtasks(subtasks?: TaskSubtask[]): TaskSubtask[] {
-  if (!subtasks || subtasks.length === 0) {
-    return [];
-  }
-  const result: TaskSubtask[] = [];
-  for (let i = 0; i < subtasks.length; i++) {
-    result.push({
-      id: subtasks[i].id,
-      title: subtasks[i].title,
-      done: subtasks[i].done === true
-    });
-  }
-  return result;
-}
-
-export function cloneThoughts(thoughts?: FocusThoughtItem[]): FocusThoughtItem[] {
-  if (!thoughts || thoughts.length === 0) {
-    return [];
-  }
-  const result: FocusThoughtItem[] = [];
-  for (let i = 0; i < thoughts.length; i++) {
-    result.push({
-      id: thoughts[i].id,
-      content: thoughts[i].content,
-      createdAt: thoughts[i].createdAt,
-      taskId: thoughts[i].taskId
-    });
-  }
-  return result;
+export function createDefaultCountdownGoal(): CountdownGoal {
+  return {
+    enabled: false,
+    title: '',
+    targetDateKey: ''
+  };
 }
 
 export function createDefaultSettings(): TimerSettings {
@@ -601,32 +383,48 @@ export function createDefaultSettings(): TimerSettings {
     longBreakEnabled: true,
     longBreakMinutes: 15,
     dailyGoalMinutes: 120,
+    selectedPlant: PlantSpeciesId.PINE,
+    selectedTagId: 'study',
+    strictModeEnabled: false,
     autoStartBreak: false,
-    autoStartFocus: false,
+    keepScreenOn: true,
     soundEnabled: true,
     vibrationEnabled: true,
-    keepScreenOn: true,
     pauseSoundWithTimer: true,
     reminderEnabled: true,
     liveViewEnabled: true,
-    dndEnabled: true,
-    dndHideStatusBar: true,
-    dndMuteInteractiveFeedback: true,
-    landscapeClockEnabled: false,
-    landscapeClockMode: LandscapeClockMode.COUNTDOWN,
-    landscapeClockStyle: LandscapeClockStyle.FLIP,
-    flipToFocusEnabled: false,
-    strictModeEnabled: false,
-    strictAwayThresholdSec: 15,
-    reflectionPromptEnabled: true,
-    distributedSyncEnabled: false,
-    autoSnapshotFrequency: AutoSnapshotFrequency.DAILY,
-    autoSnapshotMaxKeep: 7,
-    selectedSound: AmbientSoundId.NONE,
-    soundVolume: 0.65,
+    hideStatusBarInFocus: false,
     soundMixTracks: [],
-    customSoundPresets: []
+    countdownGoal: createDefaultCountdownGoal()
   };
+}
+
+export function cloneMixTracks(tracks: SoundMixTrack[]): SoundMixTrack[] {
+  const result: SoundMixTrack[] = [];
+  for (let i = 0; i < tracks.length; i++) {
+    const t = tracks[i];
+    if (t.soundId !== AmbientSoundId.NONE && t.volume > 0.01) {
+      result.push({
+        soundId: t.soundId,
+        volume: Math.max(0.05, Math.min(1, t.volume))
+      });
+    }
+  }
+  return result;
+}
+
+export function cloneTags(tags: FocusTag[]): FocusTag[] {
+  const result: FocusTag[] = [];
+  for (let i = 0; i < tags.length; i++) {
+    const t = tags[i];
+    result.push({
+      id: t.id,
+      label: t.label,
+      color: t.color,
+      softBg: t.softBg
+    });
+  }
+  return result;
 }
 
 export function cloneSettings(src: TimerSettings): TimerSettings {
@@ -636,60 +434,90 @@ export function cloneSettings(src: TimerSettings): TimerSettings {
     longBreakEnabled: src.longBreakEnabled,
     longBreakMinutes: src.longBreakMinutes,
     dailyGoalMinutes: src.dailyGoalMinutes,
+    selectedPlant: src.selectedPlant,
+    selectedTagId: src.selectedTagId,
+    strictModeEnabled: src.strictModeEnabled,
     autoStartBreak: src.autoStartBreak,
-    autoStartFocus: src.autoStartFocus,
+    keepScreenOn: src.keepScreenOn,
     soundEnabled: src.soundEnabled,
     vibrationEnabled: src.vibrationEnabled,
-    keepScreenOn: src.keepScreenOn,
     pauseSoundWithTimer: src.pauseSoundWithTimer,
     reminderEnabled: src.reminderEnabled,
     liveViewEnabled: src.liveViewEnabled,
-    dndEnabled: src.dndEnabled,
-    dndHideStatusBar: src.dndHideStatusBar,
-    dndMuteInteractiveFeedback: src.dndMuteInteractiveFeedback,
-    landscapeClockEnabled: src.landscapeClockEnabled,
-    landscapeClockMode: src.landscapeClockMode,
-    landscapeClockStyle: src.landscapeClockStyle,
-    flipToFocusEnabled: src.flipToFocusEnabled,
-    strictModeEnabled: src.strictModeEnabled,
-    strictAwayThresholdSec: src.strictAwayThresholdSec,
-    reflectionPromptEnabled: src.reflectionPromptEnabled,
-    distributedSyncEnabled: src.distributedSyncEnabled,
-    autoSnapshotFrequency: src.autoSnapshotFrequency,
-    autoSnapshotMaxKeep: src.autoSnapshotMaxKeep,
-    selectedSound: src.selectedSound,
-    soundVolume: src.soundVolume,
+    hideStatusBarInFocus: src.hideStatusBarInFocus,
     soundMixTracks: cloneMixTracks(src.soundMixTracks),
-    customSoundPresets: clonePresets(src.customSoundPresets)
+    countdownGoal: {
+      enabled: src.countdownGoal.enabled,
+      title: src.countdownGoal.title,
+      targetDateKey: src.countdownGoal.targetDateKey
+    }
   };
 }
 
-export function normalizeCategory(raw: string, categories?: CategoryMeta[]): string {
-  const trimmed = raw ? raw.trim() : '';
-  if (trimmed.length === 0) {
-    return categories && categories.length > 0 ? categories[0].id : TaskCategory.WORK;
+export function normalizePlantSpecies(raw: string | undefined): PlantSpeciesId {
+  if (raw === PlantSpeciesId.SAKURA) {
+    return PlantSpeciesId.SAKURA;
   }
-  if (categories && categories.length > 0) {
-    for (let i = 0; i < categories.length; i++) {
-      if (categories[i].id === trimmed) {
-        return trimmed;
-      }
-    }
+  if (raw === PlantSpeciesId.GINKGO) {
+    return PlantSpeciesId.GINKGO;
   }
-  return trimmed;
+  if (raw === PlantSpeciesId.LOTUS) {
+    return PlantSpeciesId.LOTUS;
+  }
+  if (raw === PlantSpeciesId.SUNFLOWER) {
+    return PlantSpeciesId.SUNFLOWER;
+  }
+  if (raw === PlantSpeciesId.CACTUS) {
+    return PlantSpeciesId.CACTUS;
+  }
+  return PlantSpeciesId.PINE;
 }
 
-export function normalizeMoodTag(raw: string | undefined): FocusMoodTag {
-  if (raw === FocusMoodTag.FLOW) {
-    return FocusMoodTag.FLOW;
+export function getPlantSpeciesMeta(id: PlantSpeciesId | string): PlantSpeciesMeta {
+  for (let i = 0; i < PLANT_SPECIES_LIST.length; i++) {
+    if (PLANT_SPECIES_LIST[i].id === id) {
+      return PLANT_SPECIES_LIST[i];
+    }
   }
-  if (raw === FocusMoodTag.STEADY) {
-    return FocusMoodTag.STEADY;
+  return PLANT_SPECIES_LIST[0];
+}
+
+export function getAmbientSoundOption(id: AmbientSoundId | string): AmbientSoundOption {
+  for (let i = 0; i < AMBIENT_SOUNDS.length; i++) {
+    if (AMBIENT_SOUNDS[i].id === id) {
+      return AMBIENT_SOUNDS[i];
+    }
   }
-  if (raw === FocusMoodTag.DISTRACTED) {
-    return FocusMoodTag.DISTRACTED;
+  return AMBIENT_SOUNDS[0];
+}
+
+export function getPrimaryAmbientScene(tracks: SoundMixTrack[]): AmbientSoundOption {
+  if (tracks.length === 0) {
+    return AMBIENT_SOUNDS[0];
   }
-  return FocusMoodTag.NONE;
+  let best = tracks[0];
+  for (let i = 1; i < tracks.length; i++) {
+    if (tracks[i].volume > best.volume) {
+      best = tracks[i];
+    }
+  }
+  return getAmbientSoundOption(best.soundId);
+}
+
+export function formatSoundMixSummary(tracks: SoundMixTrack[]): string {
+  const active = cloneMixTracks(tracks);
+  if (active.length === 0) {
+    return '静谧无声';
+  }
+  if (active.length === 1) {
+    return getAmbientSoundOption(active[0].soundId).name;
+  }
+  const first = getAmbientSoundOption(active[0].soundId).name;
+  const second = getAmbientSoundOption(active[1].soundId).name;
+  if (active.length === 2) {
+    return `${first} + ${second}`;
+  }
+  return `${first} 等 ${active.length} 种`;
 }
 
 export function normalizePhase(raw: string): TimerPhase {
@@ -702,226 +530,113 @@ export function normalizePhase(raw: string): TimerPhase {
   return TimerPhase.FOCUS;
 }
 
-export function normalizeClockStyle(raw: string | undefined): LandscapeClockStyle {
-  if (raw === LandscapeClockStyle.DUAL) {
-    return LandscapeClockStyle.DUAL;
-  }
-  if (raw === LandscapeClockStyle.AURORA) {
-    return LandscapeClockStyle.AURORA;
-  }
-  return LandscapeClockStyle.FLIP;
-}
-
-export function getClockStyleLabel(style: LandscapeClockStyle): string {
-  if (style === LandscapeClockStyle.DUAL) {
-    return '双显极简';
-  }
-  if (style === LandscapeClockStyle.AURORA) {
-    return '极光流光';
-  }
-  return '翻页大钟';
-}
-
-export function normalizeAutoSnapshotFrequency(raw: string | undefined): AutoSnapshotFrequency {
-  if (raw === AutoSnapshotFrequency.OFF) {
-    return AutoSnapshotFrequency.OFF;
-  }
-  if (raw === AutoSnapshotFrequency.EVERY_3_DAYS) {
-    return AutoSnapshotFrequency.EVERY_3_DAYS;
-  }
-  return AutoSnapshotFrequency.DAILY;
-}
-
-export function getAutoSnapshotFrequencyLabel(freq: AutoSnapshotFrequency): string {
-  if (freq === AutoSnapshotFrequency.OFF) {
-    return '关闭';
-  }
-  if (freq === AutoSnapshotFrequency.EVERY_3_DAYS) {
-    return '每 3 天';
-  }
-  return '每天';
-}
-
-export function getCategoryMeta(category: string, categories?: CategoryMeta[]): CategoryMeta {
-  const source = categories && categories.length > 0 ? categories : CATEGORY_LIST;
-  for (let i = 0; i < source.length; i++) {
-    if (source[i].id === category) {
-      return source[i];
-    }
-  }
-  for (let i = 0; i < CATEGORY_LIST.length; i++) {
-    if (CATEGORY_LIST[i].id === category) {
-      return CATEGORY_LIST[i];
-    }
-  }
-  return {
-    id: category || TaskCategory.WORK,
-    label: '其他',
-    color: '#8E95A3',
-    softBg: '#1A8E95A3'
-  };
-}
-
-export function getMoodMeta(mood: FocusMoodTag): MoodMeta | null {
-  for (let i = 0; i < MOOD_LIST.length; i++) {
-    if (MOOD_LIST[i].id === mood) {
-      return MOOD_LIST[i];
-    }
-  }
-  return null;
-}
-
-export function getAmbientSoundOption(id: AmbientSoundId): AmbientSoundOption {
-  for (let i = 0; i < AMBIENT_SOUNDS.length; i++) {
-    if (AMBIENT_SOUNDS[i].id === id) {
-      return AMBIENT_SOUNDS[i];
-    }
-  }
-  return AMBIENT_SOUNDS[0];
-}
-
-export function describeSoundMix(tracks: SoundMixTrack[]): string {
-  const active = tracks.filter((t: SoundMixTrack) => t.soundId !== AmbientSoundId.NONE && t.volume > 0.01);
-  if (active.length === 0) {
-    return '静音';
-  }
-  if (active.length === 1) {
-    return getAmbientSoundOption(active[0].soundId).name;
-  }
-  return `${getAmbientSoundOption(active[0].soundId).name} +${active.length - 1}`;
-}
-
 export function getPhaseLabel(phase: TimerPhase): string {
   if (phase === TimerPhase.BREAK) {
-    return '休息中';
+    return '舒缓休息';
   }
   if (phase === TimerPhase.COUNT_UP) {
-    return '正计时';
+    return '自由计时';
   }
-  return '专注中';
-}
-
-export function getPhaseTabLabel(phase: TimerPhase): string {
-  if (phase === TimerPhase.BREAK) {
-    return '休息';
-  }
-  if (phase === TimerPhase.COUNT_UP) {
-    return '正计时';
-  }
-  return '专注';
-}
-
-export function getPhaseAccentHex(phase: TimerPhase): string {
-  if (phase === TimerPhase.BREAK) {
-    return '#1A9E86';
-  }
-  if (phase === TimerPhase.COUNT_UP) {
-    return '#316CE6';
-  }
-  return '#E54D3C';
+  return '专注生长';
 }
 
 export function getPhaseFillHex(phase: TimerPhase): string {
   if (phase === TimerPhase.BREAK) {
-    return '#0F7460';
+    return '#1D6478';
   }
   if (phase === TimerPhase.COUNT_UP) {
-    return '#2051C4';
+    return '#3B539B';
   }
-  return '#C43323';
+  return '#236B52';
 }
 
-export function getPhaseEndHex(phase: TimerPhase): string {
-  if (phase === TimerPhase.BREAK) {
-    return '#42CCA8';
-  }
-  if (phase === TimerPhase.COUNT_UP) {
-    return '#659BFF';
-  }
-  return '#FF7E5F';
-}
-
-export function formatSeconds(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
+export function formatSeconds(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec));
   const hours = Math.floor(safe / 3600);
   const mins = Math.floor((safe % 3600) / 60);
   const secs = safe % 60;
-  const mStr = mins < 10 ? `0${mins}` : `${mins}`;
-  const sStr = secs < 10 ? `0${secs}` : `${secs}`;
+  const mm = mins < 10 ? `0${mins}` : `${mins}`;
+  const ss = secs < 10 ? `0${secs}` : `${secs}`;
   if (hours > 0) {
-    return `${hours}:${mStr}:${sStr}`;
+    return `${hours}:${mm}:${ss}`;
   }
-  return `${mStr}:${sStr}`;
+  return `${mm}:${ss}`;
 }
 
-export function splitClockParts(totalSeconds: number): string[] {
-  const safe = Math.max(0, Math.floor(totalSeconds));
+export function splitClockParts(totalSec: number): string[] {
+  const safe = Math.max(0, Math.floor(totalSec));
   const hours = Math.floor(safe / 3600);
   const mins = Math.floor((safe % 3600) / 60);
   const secs = safe % 60;
-  const mStr = mins < 10 ? `0${mins}` : `${mins}`;
-  const sStr = secs < 10 ? `0${secs}` : `${secs}`;
+  const mm = mins < 10 ? `0${mins}` : `${mins}`;
+  const ss = secs < 10 ? `0${secs}` : `${secs}`;
   if (hours > 0) {
-    const hStr = hours < 10 ? `0${hours}` : `${hours}`;
-    return [hStr, mStr, sStr];
+    const hh = hours < 10 ? `0${hours}` : `${hours}`;
+    return [hh, mm, ss];
   }
-  return [mStr, sStr];
-}
-
-export function formatMinutesReadable(totalMinutes: number): string {
-  const safe = Math.max(0, Math.round(totalMinutes));
-  if (safe < 60) {
-    return `${safe} 分钟`;
-  }
-  const h = Math.floor(safe / 60);
-  const m = safe % 60;
-  if (m === 0) {
-    return `${h} 小时`;
-  }
-  return `${h} 小时 ${m} 分`;
+  return [mm, ss];
 }
 
 export function formatDateKey(date: Date): string {
   const y = date.getFullYear();
   const m = date.getMonth() + 1;
   const d = date.getDate();
-  const mStr = m < 10 ? `0${m}` : `${m}`;
-  const dStr = d < 10 ? `0${d}` : `${d}`;
-  return `${y}-${mStr}-${dStr}`;
+  const mm = m < 10 ? `0${m}` : `${m}`;
+  const dd = d < 10 ? `0${d}` : `${d}`;
+  return `${y}-${mm}-${dd}`;
 }
 
 export function getTodayDateKey(): string {
   return formatDateKey(new Date());
 }
 
-export function getWeekdayShort(date: Date): string {
-  const labels: string[] = ['日', '一', '二', '三', '四', '五', '六'];
-  return `周${labels[date.getDay()]}`;
+export function formatTimeHM(timestampMs: number): string {
+  const d = new Date(timestampMs);
+  const hh = d.getHours() < 10 ? `0${d.getHours()}` : `${d.getHours()}`;
+  const mm = d.getMinutes() < 10 ? `0${d.getMinutes()}` : `${d.getMinutes()}`;
+  return `${hh}:${mm}`;
 }
 
-const sharedFormatDate: Date = new Date();
-
-export function formatTimeHM(timestampMs: number): string {
-  sharedFormatDate.setTime(timestampMs);
-  const h = sharedFormatDate.getHours();
-  const m = sharedFormatDate.getMinutes();
-  const hStr = h < 10 ? `0${h}` : `${h}`;
-  const mStr = m < 10 ? `0${m}` : `${m}`;
-  return `${hStr}:${mStr}`;
+export function formatMinutesReadable(minutes: number): string {
+  const safe = Math.max(0, Math.round(minutes));
+  if (safe < 60) {
+    return `${safe} 分钟`;
+  }
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return m === 0 ? `${h} 小时` : `${h} 小时 ${m} 分`;
 }
 
 export function formatEstimatedEndTime(remainingSeconds: number, nowMs: number = Date.now()): string {
-  const safeSec = Math.max(0, Math.round(remainingSeconds));
+  const safeSec = Math.max(0, Math.floor(remainingSeconds));
   return formatTimeHM(nowMs + safeSec * 1000);
 }
 
-export function formatTimeHMS(timestampMs: number): string {
-  sharedFormatDate.setTime(timestampMs);
-  const h = sharedFormatDate.getHours();
-  const m = sharedFormatDate.getMinutes();
-  const s = sharedFormatDate.getSeconds();
-  const hStr = h < 10 ? `0${h}` : `${h}`;
-  const mStr = m < 10 ? `0${m}` : `${m}`;
-  const sStr = s < 10 ? `0${s}` : `${s}`;
-  return `${hStr}:${mStr}:${sStr}`;
+export function shouldTriggerLongBreak(
+  completedFocusCount: number,
+  longBreakEnabled: boolean,
+  interval: number = 4
+): boolean {
+  if (!longBreakEnabled || completedFocusCount <= 0 || interval <= 1) {
+    return false;
+  }
+  return completedFocusCount % interval === 0;
+}
+
+export function clampDialFocusMinutes(minutes: number): number {
+  const stepped = Math.round(minutes / 5) * 5;
+  return Math.max(5, Math.min(120, stepped));
+}
+
+export function computeGrowthStage(progress: number, isRunning: boolean, isCompleted: boolean): number {
+  if (isCompleted || progress >= 0.78) {
+    return 3;
+  }
+  if (progress >= 0.40) {
+    return 2;
+  }
+  if (isRunning || progress > 0.01) {
+    return 1;
+  }
+  return 0;
 }

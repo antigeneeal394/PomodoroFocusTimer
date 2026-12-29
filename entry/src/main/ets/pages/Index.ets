@@ -1,263 +1,218 @@
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { FocusTabContent } from './FocusTabContent';
-import { TasksTabContent } from './TasksTabContent';
-import { StatsTabContent } from './StatsTabContent';
+import { GardenTabContent } from './GardenTabContent';
 import { SettingsTabContent } from './SettingsTabContent';
-import { FocusReflectionSheet } from '../components/FocusReflectionSheet';
+import { HarvestSheet } from '../components/HarvestSheet';
 
 @Entry
 @Component
 struct Index {
-  @StorageLink(StoreKeys.REQUESTED_TAB) @Watch('onRequestedTabChange') requestedTab: number = 0;
   @State activeTabIndex: number = 0;
   @State tabsBoundIndex: number = 0;
-  @State showReflectionSheet: boolean = false;
-  @StorageProp(StoreKeys.BANNER_MSG) bannerMessage: string = '';
+  @StorageLink(StoreKeys.REQUESTED_TAB) @Watch('onExternalTabRequest') requestedTab: number = -1;
+  @StorageLink(StoreKeys.HARVEST_OPEN) showHarvestSheet: boolean = false;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
-  @StorageProp(StoreKeys.PENDING_REFLECTION_ID) @Watch('onPendingReflectionChange') pendingReflectionId: string = '';
-  @StorageProp(StoreKeys.PENDING_REFLECTION_TASK_ID) pendingReflectionTaskId: string = '';
-  @StorageProp(StoreKeys.PENDING_REFLECTION_MIN) pendingReflectionMin: number = 25;
-  @StorageProp(StoreKeys.PENDING_REFLECTION_TITLE) pendingReflectionTitle: string = '';
-  @StorageProp(StoreKeys.PENDING_REFLECTION_INT) pendingReflectionInt: number = 0;
+  @StorageProp(StoreKeys.TOAST_MESSAGE) toastMessage: string = '';
+  @StorageProp(StoreKeys.TOAST_TICK) @Watch('onToastUpdate') toastTick: number = 0;
 
-  private controller: PomodoroController = PomodoroController.getInstance();
+  @State toastVisible: boolean = false;
+  private toastTimerId: number = -1;
   private tabsController: TabsController = new TabsController();
-
-  pageTransition() {
-    PageTransitionEnter({ type: RouteType.Pop, duration: 220, curve: Curve.FastOutSlowIn })
-      .opacity(0.65)
-      .scale({ x: 0.98, y: 0.98 });
-    PageTransitionExit({ type: RouteType.Push, duration: 200, curve: Curve.FastOutSlowIn })
-      .opacity(0.65)
-      .scale({ x: 0.98, y: 0.98 });
-  }
+  private controller: PomodoroController = PomodoroController.getInstance();
 
   aboutToAppear(): void {
-    try {
-      this.controller.initFallbackForPreview(this.getUIContext().getHostContext());
-    } catch (err) {
-      this.controller.initFallbackForPreview();
+    this.controller.init(null);
+    if (this.requestedTab >= 0 && this.requestedTab <= 2) {
+      this.activeTabIndex = this.requestedTab;
+      this.tabsBoundIndex = this.requestedTab;
+      this.requestedTab = -1;
     }
-    const safeInitial = Math.max(0, Math.min(3, this.requestedTab));
-    if (safeInitial !== this.requestedTab) {
-      this.requestedTab = safeInitial;
+  }
+
+  aboutToDisappear(): void {
+    if (this.toastTimerId !== -1) {
+      clearTimeout(this.toastTimerId);
+      this.toastTimerId = -1;
     }
-    this.activeTabIndex = safeInitial;
-    this.tabsBoundIndex = safeInitial;
-    this.showReflectionSheet = this.pendingReflectionId.length > 0;
   }
 
   onBackPress(): boolean {
     if (this.activeTabIndex !== 0) {
-      this.switchTab(0);
+      this.switchTabTo(0);
       return true;
     }
     return false;
   }
 
-  private onRequestedTabChange(): void {
-    const safeIndex = Math.max(0, Math.min(3, this.requestedTab));
-    if (safeIndex !== this.requestedTab) {
-      this.requestedTab = safeIndex;
-      return;
-    }
-    if (safeIndex !== this.activeTabIndex || safeIndex !== this.tabsBoundIndex) {
-      this.activeTabIndex = safeIndex;
-      try {
-        this.tabsController.changeIndex(safeIndex);
-      } catch (err) {
-        this.tabsBoundIndex = safeIndex;
-      }
-    }
-  }
-
-  private switchTab(targetIndex: number): void {
-    const safeIndex = Math.max(0, Math.min(3, targetIndex));
+  private switchTabTo(targetIndex: number): void {
+    const safeIndex = Math.max(0, Math.min(2, targetIndex));
     if (safeIndex === this.activeTabIndex && safeIndex === this.tabsBoundIndex) {
       return;
     }
-    // Per Huawei Tabs manual: use tabsController.changeIndex() rather than mutating Tabs index directly so 240ms animation runs
     this.activeTabIndex = safeIndex;
-    try {
-      this.tabsController.changeIndex(safeIndex);
-    } catch (err) {
-      this.tabsBoundIndex = safeIndex;
+    this.tabsController.changeIndex(safeIndex);
+  }
+
+  private onExternalTabRequest(): void {
+    if (this.requestedTab >= 0 && this.requestedTab <= 2) {
+      const target = this.requestedTab;
+      this.requestedTab = -1;
+      this.switchTabTo(target);
     }
   }
 
-  private onPendingReflectionChange(): void {
-    this.showReflectionSheet = this.pendingReflectionId.length > 0;
+  private onToastUpdate(): void {
+    if (!this.toastMessage) {
+      return;
+    }
+    this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+      this.toastVisible = true;
+    });
+    if (this.toastTimerId !== -1) {
+      clearTimeout(this.toastTimerId);
+    }
+    this.toastTimerId = setTimeout(() => {
+      this.toastTimerId = -1;
+      this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+        this.toastVisible = false;
+      });
+    }, 2600);
   }
 
   @Builder
-  reflectionSheetBuilder() {
-    FocusReflectionSheet({
-      recordId: this.pendingReflectionId,
-      boundTaskId: this.pendingReflectionTaskId,
-      durationMinutes: this.pendingReflectionMin,
-      taskTitle: this.pendingReflectionTitle,
-      interruptions: this.pendingReflectionInt,
-      onClose: () => {
-        this.showReflectionSheet = false;
-      }
-    })
+  harvestSheetBuilder() {
+    HarvestSheet()
   }
 
   @Builder
   navTabItem(index: number, label: string, icon: Resource) {
     Column({ space: 3 }) {
       Image(icon)
-        .fillColor(this.activeTabIndex === index
-          ? $r('app.color.accent_focus')
-          : $r('app.color.text_tertiary'))
-        .scale({
-          x: this.activeTabIndex === index ? 1.06 : 1.0,
-          y: this.activeTabIndex === index ? 1.06 : 1.0
-        })
-        .animation({ duration: 200, curve: Curve.FastOutSlowIn })
-        .width(22)
-        .height(22)
+        .width(21)
+        .height(21)
+        .fillColor(this.activeTabIndex === index ? $r('app.color.accent_focus') : $r('app.color.text_tertiary'))
 
       Text(label)
         .fontSize(11)
-        .fontWeight(this.activeTabIndex === index ? FontWeight.Medium : FontWeight.Regular)
-        .fontColor(this.activeTabIndex === index
-          ? $r('app.color.accent_focus')
-          : $r('app.color.text_tertiary'))
+        .fontWeight(this.activeTabIndex === index ? FontWeight.Bold : FontWeight.Medium)
+        .fontColor(this.activeTabIndex === index ? $r('app.color.accent_focus') : $r('app.color.text_tertiary'))
+        .maxLines(1)
     }
-    .backgroundColor(this.activeTabIndex === index
-      ? $r('app.color.accent_focus_soft')
-      : Color.Transparent)
+    .backgroundColor(this.activeTabIndex === index ? $r('app.color.accent_focus_soft') : Color.Transparent)
     .animation({ duration: 200, curve: Curve.FastOutSlowIn })
     .layoutWeight(1)
-    .height(52)
+    .height(48)
     .justifyContent(FlexAlign.Center)
-    .borderRadius(22)
-    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
+    .alignItems(HorizontalAlign.Center)
+    .borderRadius(24)
+    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
     .accessibilityGroup(true)
-    .accessibilityText(`${label}标签页${this.activeTabIndex === index ? '，当前选中' : ''}`)
+    .accessibilityText(`${label}标签页${this.activeTabIndex === index ? '，当前已选中' : ''}`)
     .onClick(() => {
-      this.switchTab(index);
+      this.switchTabTo(index);
     })
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // Hardware-accelerated Tabs preserve scroll positions, Canvas, and cached stats across switches
       Tabs({ barPosition: BarPosition.End, index: this.tabsBoundIndex, controller: this.tabsController }) {
         TabContent() {
           FocusTabContent()
         }
 
         TabContent() {
-          TasksTabContent()
-        }
-
-        TabContent() {
-          StatsTabContent()
+          GardenTabContent()
         }
 
         TabContent() {
           SettingsTabContent()
         }
       }
-      .barWidth(0)
       .barHeight(0)
-      .scrollable(false)
-      .animationDuration(240)
+      .scrollable(true)
+      .animationDuration(260)
       .animationMode(AnimationMode.CONTENT_FIRST)
-      .fadingEdge(false)
-      .onAnimationStart((_index: number, targetIndex: number) => {
-        if (this.activeTabIndex !== targetIndex) {
-          this.activeTabIndex = targetIndex;
-        }
+      .edgeEffect(EdgeEffect.Spring)
+      .onAnimationStart((_fromIndex: number, targetIndex: number) => {
+        this.activeTabIndex = targetIndex;
       })
       .onChange((index: number) => {
         this.activeTabIndex = index;
         this.tabsBoundIndex = index;
-        if (this.requestedTab !== index) {
-          this.requestedTab = index;
-        }
       })
       .width('100%')
       .height('100%')
 
-      // Floating Completion / Status Toast Banner positioned cleanly above bottom nav bar
-      if (this.bannerMessage.length > 0) {
-        Row({ space: 8 }) {
-          Column()
-            .width(8)
-            .height(8)
-            .borderRadius(4)
-            .backgroundColor($r('app.color.accent_focus'))
-          Text(this.bannerMessage)
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-            .maxLines(2)
-            .layoutWeight(1)
-        }
-        .width('90%')
-        .constraintSize({ maxWidth: 440, minHeight: 42 })
-        .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-        .margin({ bottom: 78 + Math.max(14, this.bottomSafeVp + 4) })
-        .borderRadius(18)
-        .backgroundColor($r('app.color.surface_glass_bar'))
-        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-        .border({ width: 0.5, color: $r('app.color.border_hairline') })
-        .shadow({
-          radius: 18,
-          color: this.isDark ? '#55000000' : '#1F000000',
-          offsetX: 0,
-          offsetY: 6
-        })
-        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
-        .accessibilityGroup(true)
-        .onClick(() => {
-          this.controller.dismissBanner();
-        })
-        .transition(TransitionEffect.OPACITY
-          .combine(TransitionEffect.translate({ y: 12 }))
-          .animation({ duration: 220, curve: Curve.FastOutSlowIn }))
-      }
-
-      // HarmonyOS Native Floating Frosted-Glass Bottom Navigation Bar (persistent nodes -> silky transitions)
-      Row({ space: 2 }) {
+      // Floating 3-Tab Botanical Pill Navigation Bar
+      Row({ space: 6 }) {
         this.navTabItem(0, '专注', $r('app.media.ic_focus'))
-        this.navTabItem(1, '任务', $r('app.media.ic_tasks'))
-        this.navTabItem(2, '统计', $r('app.media.ic_stats'))
-        this.navTabItem(3, '设置', $r('app.media.ic_settings'))
+        this.navTabItem(1, '花园', $r('app.media.ic_garden'))
+        this.navTabItem(2, '设置', $r('app.media.ic_settings'))
       }
-      .width('92%')
-      .constraintSize({ maxWidth: 444 })
-      .padding(6)
-      .margin({ bottom: Math.max(14, this.bottomSafeVp + 4) })
-      .borderRadius(30)
+      .width('82%')
+      .constraintSize({ maxWidth: 340 })
+      .height(58)
+      .padding({ left: 6, right: 6 })
+      .borderRadius(29)
       .backgroundColor($r('app.color.surface_glass_bar'))
-      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-      .border({ width: 0.5, color: $r('app.color.border_hairline') })
+      .border({ width: 0.6, color: $r('app.color.border_hairline') })
       .shadow({
-        radius: 26,
-        color: this.isDark ? '#66000000' : '#1A0F172A',
+        radius: 22,
+        color: this.isDark ? '#59000000' : '#1A16241C',
         offsetX: 0,
         offsetY: 8
       })
+      .margin({ bottom: Math.max(12, this.bottomSafeVp) })
+      .zIndex(10)
+
+      // Floating Toast Pill
+      if (this.toastVisible && this.toastMessage.length > 0) {
+        Row({ space: 8 }) {
+          Column()
+            .width(6)
+            .height(6)
+            .borderRadius(3)
+            .backgroundColor('#6DD4A6')
+          Text(this.toastMessage)
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#FFFFFF')
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .constraintSize({ maxWidth: '86%', minHeight: 42 })
+        .padding({ left: 16, right: 18, top: 10, bottom: 10 })
+        .borderRadius(22)
+        .backgroundColor(this.isDark ? '#E6222D28' : '#E616221B')
+        .shadow({
+          radius: 16,
+          color: '#38000000',
+          offsetX: 0,
+          offsetY: 6
+        })
+        .position({ x: '50%', y: this.topSafeVp + 12 })
+        .markAnchor({ x: '50%', y: 0 })
+        .transition(TransitionEffect.OPACITY
+          .combine(TransitionEffect.translate({ y: -12 }))
+          .animation({ duration: 220, curve: Curve.FastOutSlowIn }))
+        .zIndex(30)
+        .onClick(() => {
+          this.toastVisible = false;
+        })
+      }
     }
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
-    .bindSheet($$this.showReflectionSheet, this.reflectionSheetBuilder(), {
+    .bindSheet($$this.showHarvestSheet, this.harvestSheetBuilder(), {
       detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      backgroundColor: $r('app.color.page_bg'),
-      blurStyle: BlurStyle.Thick,
+      dragBar: true,
       scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      showClose: false,
-      onDisappear: () => {
-        if (this.pendingReflectionId.length > 0) {
-          this.controller.dismissPendingReflection();
-        }
-      }
+      backgroundColor: $r('app.color.page_bg'),
+      blurStyle: BlurStyle.NONE,
+      preferType: SheetType.CENTER
     })
   }
 }

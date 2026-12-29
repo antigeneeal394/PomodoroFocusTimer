@@ -81,17 +81,17 @@ export class ReminderService {
       return;
     }
 
-    const title = phase === TimerPhase.FOCUS ? '专注时段已完成' : '休息结束，准备开始专注';
+    const title = phase === TimerPhase.FOCUS ? '专注时光已收获' : '休息结束，准备开始专注';
     const content = phase === TimerPhase.FOCUS
-      ? (taskTitle ? `「${taskTitle}」完成了一个番茄钟，休息片刻吧` : '已完成一个完整番茄钟，起身活动一下吧')
-      : '休息时间已到，点击回到番茄专注继续下一轮';
+      ? (taskTitle ? `「${taskTitle}」收获了一株新植物，起身放松片刻吧` : '收获了一株新植物，起身放松片刻吧')
+      : '休息时间已到，点击回到拾光专注继续下一段时光';
 
     const timerRequest: reminderAgentManager.ReminderRequestTimer = {
       reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_TIMER,
       triggerTimeInSeconds: Math.max(2, Math.floor(seconds)),
       title: title,
       content: content,
-      expiredContent: '番茄倒计时已结束',
+      expiredContent: '专注倒计时已结束',
       ringDuration: 4,
       snoozeTimes: 0,
       slotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,

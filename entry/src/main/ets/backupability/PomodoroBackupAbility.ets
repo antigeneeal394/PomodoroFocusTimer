@@ -4,8 +4,7 @@ import {
   BackupArchive,
   CURRENT_DATA_SCHEMA_VERSION,
   formatDateKey,
-  formatTimeHM,
-  SnapshotEntryMeta
+  formatTimeHM
 } from '../model/PomodoroModels';
 import {
   buildCleanBackupArchive,
@@ -96,7 +95,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
           return candidates[i];
         }
       } catch (err) {
-        // Try next candidate path
+        // Next candidate
       }
     }
     return '';
@@ -110,25 +109,17 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     storage.reloadFromDisk(this.context);
 
     const settings = storage.loadSettings();
-    const categories = storage.loadCategories();
-    const tasks = storage.loadTasks();
+    const tags = storage.loadTags();
     const records = storage.loadRecords();
-    const thoughts = storage.loadThoughts();
-    this.progressPercent = 45;
+    this.progressPercent = 50;
 
-    // Build portable JSON snapshot for Phone Clone & Cloud Backup synchronously so even sync onBackup() completes before return
-    const archive = buildCleanBackupArchive(settings, categories, tasks, records, storage.getCurrentAppVersion(), thoughts);
-    const snapshotDir = this.getPrimarySnapshotDir();
-    ensureDirectorySafe(snapshotDir);
+    const archive = buildCleanBackupArchive(settings, tags, records, storage.getCurrentAppVersion());
+    ensureDirectorySafe(this.getPrimarySnapshotDir());
     writeFileAtomically(this.getPrimarySnapshotPath(), JSON.stringify(archive));
     this.progressPercent = 85;
 
     storage.saveCloudBackupAt(this.formatNowLabel());
-    hilog.info(
-      DOMAIN,
-      TAG,
-      `Backup snapshot written: ${archive.categories ? archive.categories.length : 0} categories, ${archive.tasks.length} tasks, ${archive.records.length} records`
-    );
+    hilog.info(DOMAIN, TAG, `Backup snapshot written: ${archive.tags.length} tags, ${archive.records.length} records`);
     return storage;
   }
 
@@ -138,76 +129,17 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     this.progressPercent = 100;
   }
 
-  private syncRestoredHistorySnapshots(storage: StorageService): void {
-    const targetHistoryDir = `${this.getPrimarySnapshotDir()}/history`;
-    ensureDirectorySafe(targetHistoryDir);
-
-    const backupDir = this.context.backupDir;
-    if (backupDir && backupDir.length > 0) {
-      const candidateHistoryDirs: string[] = [
-        `${backupDir}/restore/data/storage/el2/base/haps/entry/files/${SNAPSHOT_DIR_NAME}/history`,
-        `${backupDir}/restore/${SNAPSHOT_DIR_NAME}/history`,
-        `${backupDir}/history`
-      ];
-      for (let i = 0; i < candidateHistoryDirs.length; i++) {
-        const srcDir = candidateHistoryDirs[i];
-        try {
-          if (fileIo.accessSync(srcDir)) {
-            const entries: string[] = fileIo.listFileSync(srcDir);
-            for (let j = 0; j < entries.length; j++) {
-              const name = entries[j];
-              if (!name.endsWith('.json')) {
-                continue;
-              }
-              const destFile = `${targetHistoryDir}/${name}`;
-              if (!fileIo.accessSync(destFile)) {
-                const raw = readFileUtf8Safe(`${srcDir}/${name}`);
-                if (raw.length > 0) {
-                  writeFileAtomically(destFile, raw);
-                }
-              }
-            }
-          }
-        } catch (err) {
-          hilog.debug(DOMAIN, TAG, `sync history dir skipped for ${srcDir}: ${JSON.stringify(err)}`);
-        }
-      }
-    }
-
-    // Prune any orphaned snapshot index entries whose JSON file is missing on disk
-    const existingIndex: SnapshotEntryMeta[] = storage.loadSnapshotIndex();
-    if (existingIndex.length > 0) {
-      const validIndex: SnapshotEntryMeta[] = [];
-      for (let i = 0; i < existingIndex.length; i++) {
-        const meta = existingIndex[i];
-        try {
-          if (fileIo.accessSync(`${targetHistoryDir}/${meta.fileName}`)) {
-            validIndex.push(meta);
-          }
-        } catch (err) {
-          // Drop missing entry
-        }
-      }
-      if (validIndex.length !== existingIndex.length) {
-        storage.saveSnapshotIndex(validIndex);
-      }
-    }
-  }
-
   private performRestoreSync(bundleVersion: BundleVersion): StorageService {
     this.stageName = 'PomodoroRestore';
     this.progressPercent = 10;
-    hilog.info(DOMAIN, TAG, `onRestore start from bundle version ${bundleVersion.name} (${bundleVersion.code})`);
+    hilog.info(DOMAIN, TAG, `onRestore from version ${bundleVersion.name} (${bundleVersion.code})`);
 
-    // Drop in-memory Preferences cache so OS-restored el2/preferences files are loaded fresh
     const storage = new StorageService();
     storage.reloadFromDisk(this.context);
 
     const localSettings = storage.loadSettings();
-    const localCategories = storage.loadCategories();
-    const localTasks = storage.loadTasks();
+    const localTags = storage.loadTags();
     const localRecords = storage.loadRecords();
-    const localThoughts = storage.loadThoughts();
     this.progressPercent = 40;
 
     const snapshotPath = this.resolveRestoredSnapshotPath();
@@ -216,50 +148,33 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
       if (rawText.length > 0) {
         try {
           const parsed = JSON.parse(rawText) as Partial<BackupArchive>;
-          const sanitized = sanitizeRestoredBackupArchive(parsed, localSettings, localCategories);
+          const sanitized = sanitizeRestoredBackupArchive(parsed, localSettings, localTags);
           if (sanitized) {
-            const merged = mergeRestoredBackupData(localCategories, localTasks, localRecords, sanitized, localThoughts);
+            const merged = mergeRestoredBackupData(localTags, localRecords, sanitized);
             const normalizedSettings = storage.normalizeSettings(merged.settings);
             storage.saveSettings(normalizedSettings);
-            storage.saveCategories(merged.categories);
-            storage.saveTasks(merged.tasks);
+            storage.saveTags(merged.tags);
             storage.saveRecords(merged.records);
-            storage.saveThoughts(merged.thoughts);
-            hilog.info(
-              DOMAIN,
-              TAG,
-              `Restored from snapshot: ${merged.categories.length} categories, ${merged.tasks.length} tasks, ${merged.records.length} records`
-            );
           }
         } catch (parseErr) {
-          hilog.warn(DOMAIN, TAG, `Snapshot parse skipped, falling back to restored preferences: ${JSON.stringify(parseErr)}`);
+          hilog.warn(DOMAIN, TAG, `Snapshot parse skipped: ${JSON.stringify(parseErr)}`);
         }
       }
     } else {
-      // Fallback: system restored Preferences directly — normalize and persist
       storage.saveSettings(localSettings);
-      storage.saveCategories(localCategories);
-      storage.saveTasks(localTasks);
+      storage.saveTags(localTags);
       storage.saveRecords(localRecords);
-      storage.saveThoughts(localThoughts);
     }
     this.progressPercent = 80;
 
-    // Sync primary dual-write mirror & version tracking after OS restore
     const finalSettings = storage.loadSettings();
-    const finalCategories = storage.loadCategories();
-    const finalTasks = storage.loadTasks();
+    const finalTags = storage.loadTags();
     const finalRecords = storage.loadRecords();
-    const finalThoughts = storage.loadThoughts();
     const appVer = storage.getCurrentAppVersion();
     const nowLabel = this.formatNowLabel();
-    storage.writePrimaryMirror(finalSettings, finalCategories, finalTasks, finalRecords, true, finalThoughts);
-    storage.saveVersionTracking(CURRENT_DATA_SCHEMA_VERSION, appVer.versionCode, appVer.versionName, nowLabel);
+    storage.writePrimaryMirror(finalSettings, finalTags, finalRecords, true);
+    storage.saveVersionTracking(CURRENT_DATA_SCHEMA_VERSION, appVer.versionCode, appVer.versionName);
 
-    // Sync rolling local snapshot history files & prune missing index entries
-    this.syncRestoredHistorySnapshots(storage);
-
-    // Sanitize device-specific state: clear old phone's desktop widget formIds & active timer timestamps
     storage.clearFormIds();
     storage.clearTimerState();
     storage.saveCloudRestoreAt(nowLabel);
@@ -270,31 +185,24 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     const storage = this.performRestoreSync(bundleVersion);
     await storage.flushNow();
     this.progressPercent = 100;
-    hilog.info(DOMAIN, TAG, 'onRestore completed successfully');
   }
 
   onBackup(): void {
     try {
       const storage = this.performBackupSync();
       this.progressPercent = 100;
-      storage.flushNow().catch((err: Error) => {
-        hilog.warn(DOMAIN, TAG, `onBackup flush failed: ${err.message}`);
-      });
+      storage.flushNow().catch(() => {});
     } catch (err) {
-      const msg = err instanceof Error ? err.message : JSON.stringify(err);
-      hilog.error(DOMAIN, TAG, `onBackup failed: ${msg}`);
+      hilog.error(DOMAIN, TAG, `onBackup failed: ${JSON.stringify(err)}`);
     }
   }
 
-  async onBackupEx(backupInfo: string): Promise<string> {
-    hilog.info(DOMAIN, TAG, `onBackupEx invoked, info length=${backupInfo ? backupInfo.length : 0}`);
+  async onBackupEx(_backupInfo: string): Promise<string> {
     try {
       await this.performBackup();
       return this.buildResultJson('0', '');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : JSON.stringify(err);
-      hilog.error(DOMAIN, TAG, `onBackupEx failed: ${msg}`);
-      return this.buildResultJson('13500099', msg);
+      return this.buildResultJson('13500099', err instanceof Error ? err.message : 'backup error');
     }
   }
 
@@ -302,24 +210,18 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     try {
       const storage = this.performRestoreSync(bundleVersion);
       this.progressPercent = 100;
-      storage.flushNow().catch((err: Error) => {
-        hilog.warn(DOMAIN, TAG, `onRestore flush failed: ${err.message}`);
-      });
+      storage.flushNow().catch(() => {});
     } catch (err) {
-      const msg = err instanceof Error ? err.message : JSON.stringify(err);
-      hilog.error(DOMAIN, TAG, `onRestore failed: ${msg}`);
+      hilog.error(DOMAIN, TAG, `onRestore failed: ${JSON.stringify(err)}`);
     }
   }
 
-  async onRestoreEx(bundleVersion: BundleVersion, restoreInfo: string): Promise<string> {
-    hilog.info(DOMAIN, TAG, `onRestoreEx invoked, info length=${restoreInfo ? restoreInfo.length : 0}`);
+  async onRestoreEx(bundleVersion: BundleVersion, _restoreInfo: string): Promise<string> {
     try {
       await this.performRestore(bundleVersion);
       return this.buildResultJson('0', '');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : JSON.stringify(err);
-      hilog.error(DOMAIN, TAG, `onRestoreEx failed: ${msg}`);
-      return this.buildResultJson('13500099', msg);
+      return this.buildResultJson('13500099', err instanceof Error ? err.message : 'restore error');
     }
   }
 

@@ -58,7 +58,7 @@ export class LiveViewService {
     if (hex6.startsWith('#') && hex6.length === 7) {
       return `#FF${hex6.substring(1)}`;
     }
-    return '#FFC43323';
+    return '#FF236B52';
   }
 
   async startOrUpdate(
@@ -98,7 +98,7 @@ export class LiveViewService {
         lineType: liveViewManager.LineType.LINE_TYPE_NORMAL_SOLID_LINE
       };
 
-      const capsuleLabel = phase === TimerPhase.BREAK ? '休息' : (phase === TimerPhase.COUNT_UP ? '正计时' : '专注');
+      const capsuleLabel = phase === TimerPhase.BREAK ? '休息' : (phase === TimerPhase.COUNT_UP ? '自由计时' : '专注');
       const capsule: liveViewManager.TimerCapsule = {
         type: liveViewManager.CapsuleType.CAPSULE_TYPE_TIMER,
         status: 1,
@@ -173,9 +173,9 @@ export class LiveViewService {
         isMute: true,
         liveViewData: {
           primary: {
-            title: completed ? '本轮番茄已完成' : '专注已结束',
+            title: completed ? '本轮专注已收获' : '专注已结束',
             content: [
-              { text: completed ? '太棒了，继续保持专注节奏' : '随时可重新开启专注' }
+              { text: completed ? '新的植物已收入花园，休息片刻吧' : '随时可重新开启专注' }
             ],
             keepTime: completed ? 15 : 0
           },
@@ -184,7 +184,7 @@ export class LiveViewService {
             status: -1,
             icon: 'liveview_tomato.png',
             backgroundColor: accentArgb,
-            title: completed ? '已完成' : '已结束'
+            title: completed ? '已收获' : '已结束'
           }
         }
       };

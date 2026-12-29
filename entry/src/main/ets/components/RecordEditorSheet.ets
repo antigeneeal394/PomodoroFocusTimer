@@ -1,11 +1,8 @@
 import {
-  CategoryMeta,
-  FocusMoodTag,
   FocusRecord,
+  FocusTag,
   formatTimeHM,
-  MOOD_LIST,
-  MoodMeta,
-  normalizeMoodTag
+  getPlantSpeciesMeta
 } from '../model/PomodoroModels';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 
@@ -17,36 +14,24 @@ export struct RecordEditorSheet {
   onClose?: () => void;
 
   @State durationMinutes: number = 25;
-  @State selectedCategory: string = 'work';
-  @State selectedMood: FocusMoodTag = FocusMoodTag.NONE;
+  @State selectedTagId: string = 'study';
   @State noteInput: string = '';
 
   private controller: PomodoroController = PomodoroController.getInstance();
 
   aboutToAppear(): void {
     if (this.record) {
-      this.durationMinutes = Math.max(1, Math.min(180, this.record.durationMinutes));
-      this.selectedCategory = this.record.category || this.controller.getDefaultCategoryId();
-      this.selectedMood = normalizeMoodTag(this.record.moodTag);
-      this.noteInput = this.record.reflectionNote ? this.record.reflectionNote : '';
+      this.durationMinutes = Math.max(1, Math.min(240, this.record.durationMinutes));
+      this.selectedTagId = this.record.tagId || this.controller.getActiveTag().id;
+      this.noteInput = this.record.note || '';
     } else {
-      this.selectedCategory = this.controller.getDefaultCategoryId();
+      this.selectedTagId = this.controller.getActiveTag().id;
     }
   }
 
-  private getCategories(): CategoryMeta[] {
+  private getTags(): FocusTag[] {
     const _v = this.dataVersion;
-    return _v >= 0 ? this.controller.getCategories() : [];
-  }
-
-  private getMoodFillColor(moodId: FocusMoodTag): ResourceColor {
-    if (moodId === FocusMoodTag.FLOW) {
-      return $r('app.color.accent_break_fill');
-    }
-    if (moodId === FocusMoodTag.STEADY) {
-      return $r('app.color.accent_countup_fill');
-    }
-    return $r('app.color.accent_focus_fill');
+    return _v >= 0 ? this.controller.getTags() : [];
   }
 
   private handleSave(): void {
@@ -56,8 +41,7 @@ export struct RecordEditorSheet {
     this.controller.updateFocusRecord(
       this.record.id,
       this.durationMinutes,
-      this.selectedCategory,
-      this.selectedMood,
+      this.selectedTagId,
       this.noteInput
     );
     if (this.onClose) {
@@ -70,11 +54,10 @@ export struct RecordEditorSheet {
       return;
     }
     const targetId = this.record.id;
-    const targetTitle = this.record.taskTitle || '自由专注';
-    const targetMins = this.record.durationMinutes;
+    const plantName = getPlantSpeciesMeta(this.record.plantId).name;
     this.getUIContext().showAlertDialog({
-      title: '删除专注记录',
-      message: `确定删除「${targetTitle}」（${targetMins} 分钟）这条记录吗？统计时长和热力图将同步更新。`,
+      title: '删除这条时光记录',
+      message: `确定移除「${this.record.tagLabel} · ${plantName}」（${this.record.durationMinutes} 分钟）吗？花园与趋势统计将同步更新。`,
       primaryButton: {
         value: '取消',
         action: () => {}
@@ -94,12 +77,10 @@ export struct RecordEditorSheet {
 
   @Builder
   durationPresetButton(mins: number) {
-    Button(`${mins}m`)
+    Button(`${mins}分`)
       .fontColor(this.durationMinutes === mins ? '#FFFFFF' : $r('app.color.text_secondary'))
-      .backgroundColor(this.durationMinutes === mins
-        ? $r('app.color.accent_focus_fill')
-        : $r('app.color.surface_pill'))
-      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+      .backgroundColor(this.durationMinutes === mins ? $r('app.color.accent_focus_fill') : $r('app.color.surface_pill'))
+      .animation({ duration: 160, curve: Curve.FastOutSlowIn })
       .layoutWeight(1)
       .height(34)
       .fontSize(12)
@@ -113,43 +94,16 @@ export struct RecordEditorSheet {
       })
   }
 
-  @Builder
-  moodOptionButton(mood: MoodMeta) {
-    Button(mood.label)
-      .fontColor(this.selectedMood === mood.id ? '#FFFFFF' : $r('app.color.text_primary'))
-      .backgroundColor(this.selectedMood === mood.id
-        ? this.getMoodFillColor(mood.id)
-        : $r('app.color.surface_card_solid'))
-      .border({
-        width: 0.5,
-        color: this.selectedMood === mood.id
-          ? this.getMoodFillColor(mood.id)
-          : $r('app.color.border_hairline')
-      })
-      .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-      .layoutWeight(1)
-      .height(38)
-      .fontSize(13)
-      .fontWeight(this.selectedMood === mood.id ? FontWeight.Medium : FontWeight.Regular)
-      .borderRadius(19)
-      .responseRegion({ x: 0, y: -1, width: '100%', height: 40 })
-      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-      .onClick(() => {
-        this.selectedMood = mood.id;
-      })
-  }
-
   build() {
     Column() {
-      // Sticky Header
       Row({ space: 12 }) {
         Column({ space: 3 }) {
-          Text('专注记录详情')
+          Text('编辑时光记录')
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
           if (this.record) {
-            Text(`${this.record.taskTitle} · ${this.record.dateKey} ${formatTimeHM(this.record.completedAt)}`)
+            Text(`${this.record.dateKey} · ${formatTimeHM(this.record.startedAt)}–${formatTimeHM(this.record.completedAt)} · ${getPlantSpeciesMeta(this.record.plantId).name}`)
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
               .maxLines(1)
@@ -177,7 +131,6 @@ export struct RecordEditorSheet {
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 10 })
 
-      // Scrollable Body
       Scroll() {
         Column({ space: 16 }) {
           // Duration Adjuster
@@ -227,12 +180,12 @@ export struct RecordEditorSheet {
                 .fontColor($r('app.color.text_primary'))
                 .backgroundColor($r('app.color.surface_pill'))
                 .borderRadius(18)
-                .enabled(this.durationMinutes < 180)
-                .opacity(this.durationMinutes < 180 ? 1.0 : 0.45)
+                .enabled(this.durationMinutes < 240)
+                .opacity(this.durationMinutes < 240 ? 1.0 : 0.45)
                 .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
-                  this.durationMinutes = Math.min(180, this.durationMinutes + 5);
+                  this.durationMinutes = Math.min(240, this.durationMinutes + 5);
                 })
             }
             .width('100%')
@@ -243,82 +196,46 @@ export struct RecordEditorSheet {
           .backgroundColor($r('app.color.surface_card_solid'))
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
 
-          // Category Picker
+          // Tag Picker
           Column({ space: 8 }) {
-            Text('归属分类')
+            Text('专注标签')
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
 
             Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
-              ForEach(this.getCategories(), (cat: CategoryMeta) => {
-                Button(cat.label)
-                  .fontColor(this.selectedCategory === cat.id ? '#FFFFFF' : $r('app.color.text_primary'))
-                  .backgroundColor(this.selectedCategory === cat.id
-                    ? $r('app.color.accent_focus_fill')
-                    : $r('app.color.surface_pill'))
-                  .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+              ForEach(this.getTags(), (tag: FocusTag) => {
+                Button(tag.label)
+                  .fontColor(this.selectedTagId === tag.id ? '#FFFFFF' : $r('app.color.text_primary'))
+                  .backgroundColor(this.selectedTagId === tag.id ? tag.color : $r('app.color.surface_pill'))
+                  .animation({ duration: 160, curve: Curve.FastOutSlowIn })
                   .height(34)
                   .fontSize(12)
-                  .fontWeight(this.selectedCategory === cat.id ? FontWeight.Medium : FontWeight.Regular)
+                  .fontWeight(this.selectedTagId === tag.id ? FontWeight.Medium : FontWeight.Regular)
                   .borderRadius(17)
                   .padding({ left: 13, right: 13 })
                   .margin({ right: 8, bottom: 8 })
                   .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                   .onClick(() => {
-                    this.selectedCategory = cat.id;
+                    this.selectedTagId = tag.id;
                   })
-              }, (cat: CategoryMeta) => `${cat.id}_${cat.label}`)
+              }, (tag: FocusTag) => `${tag.id}_${tag.label}`)
             }
             .width('100%')
           }
           .width('100%')
 
-          // Mood Tag Selector
-          Column({ space: 8 }) {
-            Row() {
-              Text('专注状态')
-                .fontSize(13)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_secondary'))
-              Blank()
-              if (this.selectedMood !== FocusMoodTag.NONE) {
-                Button('清除标记')
-                  .height(30)
-                  .fontSize(11)
-                  .fontColor($r('app.color.text_secondary'))
-                  .backgroundColor($r('app.color.surface_pill'))
-                  .borderRadius(15)
-                  .padding({ left: 10, right: 10 })
-                  .responseRegion({ x: 0, y: -5, width: '100%', height: 40 })
-                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
-                  .onClick(() => {
-                    this.selectedMood = FocusMoodTag.NONE;
-                  })
-              }
-            }
-            .width('100%')
-
-            Row({ space: 8 }) {
-              this.moodOptionButton(MOOD_LIST[0])
-              this.moodOptionButton(MOOD_LIST[1])
-              this.moodOptionButton(MOOD_LIST[2])
-            }
-            .width('100%')
-          }
-          .width('100%')
-
-          // Reflection Note Input
+          // Note Input
           Column({ space: 6 }) {
-            Text('复盘备注（可选）')
+            Text('时光备注（可选）')
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
 
-            TextInput({ placeholder: '补记本次专注收获或干扰来源...', text: this.noteInput })
+            TextInput({ placeholder: '记录这段专注的小收获...', text: this.noteInput })
               .width('100%')
               .height(44)
               .maxLength(120)
@@ -335,8 +252,7 @@ export struct RecordEditorSheet {
           }
           .width('100%')
 
-          // Delete Record Action
-          Button('删除此条专注记录')
+          Button('删除此条记录')
             .width('100%')
             .height(42)
             .fontSize(13)
@@ -362,13 +278,12 @@ export struct RecordEditorSheet {
         scrollBackward: NestedScrollMode.SELF_FIRST
       })
 
-      // Sticky Bottom Save Footer
       Column() {
         Divider()
           .color($r('app.color.divider_subtle'))
           .strokeWidth(0.5)
 
-        Button('保存记录修改')
+        Button('保存修改')
           .width('100%')
           .height(48)
           .fontSize(15)
