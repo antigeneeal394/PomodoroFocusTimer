@@ -1,4 +1,4 @@
-import { getPlantSpeciesMeta, HarvestPayload, PlantSpeciesId } from '../model/PomodoroModels';
+import { getPlantSpeciesMeta, HarvestPayload, PlantSpeciesId, TimerPhase } from '../model/PomodoroModels';
 import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 import { PlantThumbnailCanvas } from './PlantRenderer';
 
@@ -6,9 +6,19 @@ import { PlantThumbnailCanvas } from './PlantRenderer';
 export struct HarvestSheet {
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.RUNNING) isRunning: boolean = false;
+  @StorageProp(StoreKeys.PHASE) phase: string = TimerPhase.FOCUS;
   @State noteInput: string = '';
 
   private controller: PomodoroController = PomodoroController.getInstance();
+
+  aboutToAppear(): void {
+    this.noteInput = '';
+  }
+
+  private isBreakAutoRunning(): boolean {
+    return this.isRunning && this.phase === TimerPhase.BREAK;
+  }
 
   private payload(): HarvestPayload {
     const latest = this.controller.getLastHarvest();
@@ -93,9 +103,11 @@ export struct HarvestSheet {
       })
 
       Column({ space: 10 }) {
-        Button(this.payload().isNextLongBreak
-          ? `开始 ${this.payload().nextBreakMinutes} 分钟长休息`
-          : `开始 ${this.payload().nextBreakMinutes} 分钟休息`)
+        Button(this.isBreakAutoRunning()
+          ? `继续享受 ${this.payload().nextBreakMinutes} 分钟${this.payload().isNextLongBreak ? '长' : ''}休息`
+          : (this.payload().isNextLongBreak
+            ? `开始 ${this.payload().nextBreakMinutes} 分钟长休息`
+            : `开始 ${this.payload().nextBreakMinutes} 分钟休息`))
           .width('100%')
           .height(48)
           .fontSize(15)
@@ -108,7 +120,7 @@ export struct HarvestSheet {
             this.controller.dismissHarvest(this.noteInput, true);
           })
 
-        Button('收入花园，稍后再休')
+        Button(this.isBreakAutoRunning() ? '跳过休息，回到专注' : '收入花园，稍后再休')
           .width('100%')
           .height(44)
           .fontSize(14)

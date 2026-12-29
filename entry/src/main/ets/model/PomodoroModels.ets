@@ -628,6 +628,37 @@ export function clampDialFocusMinutes(minutes: number): number {
   return Math.max(5, Math.min(120, stepped));
 }
 
+export function computeDialMinutesFromPoint(
+  localX: number,
+  localY: number,
+  dialSize: number,
+  prevMinutes: number,
+  isContinuousDrag: boolean
+): number {
+  const cx = dialSize / 2;
+  const cy = dialSize / 2;
+  const dx = localX - cx;
+  const dy = localY - cy;
+  let angle = Math.atan2(dy, dx) + Math.PI / 2;
+  if (angle < 0) {
+    angle += Math.PI * 2;
+  }
+  const ratio = angle / (Math.PI * 2);
+  const rawMinutes = ratio * 120;
+  const candidate = clampDialFocusMinutes(rawMinutes <= 2.5 ? 120 : rawMinutes);
+
+  // Prevent jarring 5m <-> 120m wrap-around jumps across 12 o'clock while dragging continuously
+  if (isContinuousDrag) {
+    if (prevMinutes <= 15 && candidate >= 100) {
+      return 5;
+    }
+    if (prevMinutes >= 105 && candidate <= 20) {
+      return 120;
+    }
+  }
+  return candidate;
+}
+
 export function computeGrowthStage(progress: number, isRunning: boolean, isCompleted: boolean): number {
   if (isCompleted || progress >= 0.78) {
     return 3;

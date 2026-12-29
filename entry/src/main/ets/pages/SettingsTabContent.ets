@@ -375,10 +375,13 @@ export struct SettingsTabContent {
             subtitle: '拨盘刻度微触感与收获植物的清脆钟声',
             checked: this.current().soundEnabled || this.current().vibrationEnabled,
             onToggle: (val: boolean) => {
-              this.patch((d: TimerSettings) => {
-                d.soundEnabled = val;
-                d.vibrationEnabled = val;
-              });
+              const prev = this.controller.getSettings().soundEnabled || this.controller.getSettings().vibrationEnabled;
+              if (val !== prev) {
+                this.patch((d: TimerSettings) => {
+                  d.soundEnabled = val;
+                  d.vibrationEnabled = val;
+                });
+              }
             }
           })
 

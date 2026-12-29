@@ -11,6 +11,7 @@ struct Index {
   @State tabsBoundIndex: number = 0;
   @StorageLink(StoreKeys.REQUESTED_TAB) @Watch('onExternalTabRequest') requestedTab: number = -1;
   @StorageLink(StoreKeys.HARVEST_OPEN) showHarvestSheet: boolean = false;
+  @StorageProp(StoreKeys.DIAL_DRAGGING) isDialDragging: boolean = false;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
@@ -29,6 +30,10 @@ struct Index {
       this.tabsBoundIndex = this.requestedTab;
       this.requestedTab = -1;
     }
+  }
+
+  onPageShow(): void {
+    this.controller.consumePendingHarvestOnIndexShow();
   }
 
   aboutToDisappear(): void {
@@ -131,7 +136,7 @@ struct Index {
         }
       }
       .barHeight(0)
-      .scrollable(true)
+      .scrollable(!this.isDialDragging)
       .animationDuration(260)
       .animationMode(AnimationMode.CONTENT_FIRST)
       .edgeEffect(EdgeEffect.Spring)
@@ -145,7 +150,7 @@ struct Index {
       .width('100%')
       .height('100%')
 
-      // Floating 3-Tab Botanical Pill Navigation Bar
+      // Floating 3-Tab Botanical Pill Navigation Bar (onTouch consumes gap hits so taps never leak to underlying Scroll)
       Row({ space: 6 }) {
         this.navTabItem(0, '专注', $r('app.media.ic_focus'))
         this.navTabItem(1, '花园', $r('app.media.ic_garden'))
@@ -166,6 +171,7 @@ struct Index {
       })
       .margin({ bottom: Math.max(12, this.bottomSafeVp) })
       .zIndex(10)
+      .onTouch(() => {})
 
       // Floating Toast Pill
       if (this.toastVisible && this.toastMessage.length > 0) {
@@ -212,7 +218,10 @@ struct Index {
       scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       backgroundColor: $r('app.color.page_bg'),
       blurStyle: BlurStyle.NONE,
-      preferType: SheetType.CENTER
+      preferType: SheetType.CENTER,
+      onDisappear: () => {
+        this.controller.onHarvestSheetDisappeared();
+      }
     })
   }
 }

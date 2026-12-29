@@ -74,7 +74,7 @@ export struct FocusTagSheet {
           // 1-tap tag pills
           Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
             ForEach(this.allTags(), (tag: FocusTag) => {
-              Row({ space: 6 }) {
+              Row({ space: 0 }) {
                 Row({ space: 6 }) {
                   Column()
                     .width(8)
@@ -87,8 +87,10 @@ export struct FocusTagSheet {
                     .fontColor(this.selectedTagId === tag.id ? '#FFFFFF' : $r('app.color.text_primary'))
                     .maxLines(1)
                 }
-                .padding({ left: 14, right: this.allTags().length > 1 ? 6 : 14, top: 9, bottom: 9 })
-                .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                .height(38)
+                .padding({ left: 14, right: this.allTags().length > 1 ? 10 : 14 })
+                .responseRegion({ x: 0, y: -1, width: '100%', height: 40 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
                 .onClick(() => {
                   this.controller.selectTag(tag.id);
                   if (this.onClose) {
@@ -97,14 +99,20 @@ export struct FocusTagSheet {
                 })
 
                 if (this.allTags().length > 1) {
+                  Column()
+                    .width(0.5)
+                    .height(14)
+                    .backgroundColor(this.selectedTagId === tag.id ? 'rgba(255,255,255,0.32)' : $r('app.color.divider_subtle'))
+
                   Stack({ alignContent: Alignment.Center }) {
                     Text('×')
                       .fontSize(14)
-                      .fontColor(this.selectedTagId === tag.id ? 'rgba(255,255,255,0.85)' : $r('app.color.text_tertiary'))
+                      .fontColor(this.selectedTagId === tag.id ? 'rgba(255,255,255,0.90)' : $r('app.color.text_tertiary'))
                   }
-                  .width(30)
-                  .height(36)
-                  .responseRegion({ x: -5, y: -2, width: 40, height: 40 })
+                  .width(34)
+                  .height(38)
+                  .responseRegion({ x: 0, y: -1, width: 40, height: 40 })
+                  .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.88 })
                   .accessibilityText(`删除标签 ${tag.label}`)
                   .onClick(() => {
                     this.controller.deleteTag(tag.id);
@@ -120,7 +128,6 @@ export struct FocusTagSheet {
               .height(38)
               .borderRadius(19)
               .margin({ right: 8, bottom: 10 })
-              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
             }, (tag: FocusTag) => `${tag.id}_${tag.label}_${tag.color}`)
           }
           .width('100%')

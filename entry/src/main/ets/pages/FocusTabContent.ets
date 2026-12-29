@@ -20,7 +20,7 @@ import { BreathingGuideCard } from '../components/BreathingGuideCard';
 
 @Component
 export struct FocusTabContent {
-  @StorageProp(StoreKeys.PHASE) phase: string = TimerPhase.FOCUS;
+  @StorageProp(StoreKeys.PHASE) @Watch('onPhaseChanged') phase: string = TimerPhase.FOCUS;
   @StorageProp(StoreKeys.RUNNING) isRunning: boolean = false;
   @StorageProp(StoreKeys.IS_LONG_BREAK) isLongBreak: boolean = false;
   @StorageProp(StoreKeys.REMAINING_SEC) remainingSeconds: number = 1500;
@@ -38,6 +38,7 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageLink(StoreKeys.DIAL_DRAGGING) isDialDragging: boolean = false;
 
   @State showSoundSheet: boolean = false;
   @State showPlantSheet: boolean = false;
@@ -53,6 +54,18 @@ export struct FocusTabContent {
 
   aboutToAppear(): void {
     this.syncTodayHeader();
+  }
+
+  aboutToDisappear(): void {
+    if (this.isDialDragging) {
+      this.isDialDragging = false;
+    }
+  }
+
+  private onPhaseChanged(): void {
+    if (this.phase !== TimerPhase.BREAK && this.showBreathingGuide) {
+      this.showBreathingGuide = false;
+    }
   }
 
   private syncTodayHeader(): void {
@@ -404,7 +417,8 @@ export struct FocusTabContent {
               .backgroundColor($r('app.color.surface_card'))
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
               .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
-              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
+              .clickEffect(this.isRunning ? null : { level: ClickEffectLevel.LIGHT, scale: 0.95 })
+              .accessibilityText(this.isRunning ? `当前专注标签 ${this.selectedTagLabel}` : `切换专注标签，当前 ${this.selectedTagLabel}`)
               .onClick(() => {
                 if (!this.isRunning) {
                   this.showTagSheet = true;
@@ -455,6 +469,9 @@ export struct FocusTabContent {
                 },
                 onTapPlant: () => {
                   this.showPlantSheet = true;
+                },
+                onDragStateChange: (dragging: boolean) => {
+                  this.isDialDragging = dragging;
                 }
               })
             }
@@ -635,6 +652,7 @@ export struct FocusTabContent {
       .width('100%')
       .height('100%')
       .align(Alignment.Top)
+      .enableScrollInteraction(!this.isDialDragging)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
     }

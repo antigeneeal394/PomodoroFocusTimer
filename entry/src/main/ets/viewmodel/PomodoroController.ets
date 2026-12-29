@@ -91,6 +91,8 @@ export class StoreKeys {
   static readonly TOAST_MESSAGE: string = 'pf_toast_message';
   static readonly TOAST_TICK: string = 'pf_toast_tick';
   static readonly HARVEST_OPEN: string = 'pf_harvest_open';
+  static readonly DIAL_DRAGGING: string = 'pf_dial_dragging';
+  static readonly EXIT_IMMERSIVE_TICK: string = 'pf_exit_immersive_tick';
 }
 
 export class PomodoroController {
@@ -128,10 +130,12 @@ export class PomodoroController {
   private dialPersistTimerId: number = -1;
   private dataVersion: number = 0;
   private toastCounter: number = 0;
+  private exitImmersiveCounter: number = 0;
   private isInImmersivePage: boolean = false;
   private immersiveLandscape: boolean = false;
   private backgroundedAtMs: number = 0;
   private lastHarvest: HarvestPayload | null = null;
+  private pendingHarvestForIndex: boolean = false;
 
   static getInstance(): PomodoroController {
     if (!PomodoroController.instance) {
@@ -239,6 +243,8 @@ export class PomodoroController {
     AppStorage.setOrCreate<string>(StoreKeys.TOAST_MESSAGE, '');
     AppStorage.setOrCreate<number>(StoreKeys.TOAST_TICK, 0);
     AppStorage.setOrCreate<boolean>(StoreKeys.HARVEST_OPEN, false);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DIAL_DRAGGING, false);
+    AppStorage.setOrCreate<number>(StoreKeys.EXIT_IMMERSIVE_TICK, 0);
   }
 
   private restoreTimerState(saved: PersistedTimerState): void {
@@ -773,7 +779,29 @@ export class PomodoroController {
       isNextLongBreak: isNextLong
     };
     if (!silent) {
+      if (this.isInImmersivePage) {
+        // Defer HarvestSheet until Index becomes the active top page (Huawei bindSheet host visibility rule)
+        this.pendingHarvestForIndex = true;
+        this.exitImmersiveCounter += 1;
+        AppStorage.setOrCreate<number>(StoreKeys.EXIT_IMMERSIVE_TICK, this.exitImmersiveCounter);
+      } else {
+        this.pendingHarvestForIndex = false;
+        AppStorage.setOrCreate<boolean>(StoreKeys.HARVEST_OPEN, true);
+      }
+    }
+  }
+
+  consumePendingHarvestOnIndexShow(): void {
+    if (this.pendingHarvestForIndex && !this.isInImmersivePage) {
+      this.pendingHarvestForIndex = false;
       AppStorage.setOrCreate<boolean>(StoreKeys.HARVEST_OPEN, true);
+    }
+  }
+
+  onHarvestSheetDisappeared(): void {
+    this.pendingHarvestForIndex = false;
+    if (AppStorage.get<boolean>(StoreKeys.HARVEST_OPEN) === true) {
+      AppStorage.setOrCreate<boolean>(StoreKeys.HARVEST_OPEN, false);
     }
   }
 
@@ -783,6 +811,7 @@ export class PomodoroController {
     if (harvest && trimmed.length > 0) {
       this.updateRecordNote(harvest.recordId, trimmed);
     }
+    this.pendingHarvestForIndex = false;
     AppStorage.setOrCreate<boolean>(StoreKeys.HARVEST_OPEN, false);
     if (startBreakNow && !this.isRunning) {
       if (this.phase !== TimerPhase.BREAK) {
@@ -793,10 +822,21 @@ export class PomodoroController {
         this.remainingSeconds = this.totalSeconds;
       }
       this.startTimer();
-    } else if (!startBreakNow && !this.isRunning && this.phase === TimerPhase.BREAK) {
-      // User chose "收入花园" without break -> return cleanly to Focus ready state
+    } else if (!startBreakNow && this.phase === TimerPhase.BREAK) {
+      // User chose to skip break (even if autoStartBreak already started it) -> cleanly return to Focus ready state
+      if (this.isRunning) {
+        this.isRunning = false;
+        this.stopTicker();
+        this.targetEndTimeMs = 0;
+        this.countUpStartTimeMs = 0;
+        this.reminder.cancelActiveReminder().catch(() => {});
+        this.liveView.stop(false, TimerPhase.BREAK).catch(() => {});
+      }
       this.resetToIdleFocus();
+      this.applyWindowPolicies();
+      this.syncAmbientPlayback();
       this.syncAllStoreState(false);
+      this.syncWidgetAndLiveView();
     }
   }
 

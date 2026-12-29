@@ -418,7 +418,10 @@ export struct GardenTabContent {
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           backgroundColor: $r('app.color.page_bg'),
           blurStyle: BlurStyle.NONE,
-          preferType: SheetType.CENTER
+          preferType: SheetType.CENTER,
+          onDisappear: () => {
+            this.editingRecord = null;
+          }
         })
 
         // 3. Restrained Dual-View Insight Card (7-Day Trend / Tag Breakdown)
@@ -472,7 +475,7 @@ export struct GardenTabContent {
               .fontColor($r('app.color.accent_focus'))
               .width('100%')
 
-            Row({ space: 8 }) {
+            Row({ space: 2 }) {
               ForEach(this.weeklyStats, (item: DailyStat, index: number) => {
                 Column({ space: 6 }) {
                   Text(item.totalMinutes > 0 ? `${item.totalMinutes}` : '')
@@ -503,6 +506,8 @@ export struct GardenTabContent {
                 }
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Center)
+                .accessibilityGroup(true)
+                .accessibilityText(`${item.shortDate} 专注 ${item.totalMinutes} 分钟`)
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
                 .onClick(() => {
                   this.selectedDayIndex = index;

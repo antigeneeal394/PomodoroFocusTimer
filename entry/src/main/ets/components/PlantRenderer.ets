@@ -15,6 +15,28 @@ function drawEllipsePath(
   ctx.restore();
 }
 
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number
+): void {
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
 function drawGroundMound(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -154,8 +176,7 @@ function drawPine(ctx: CanvasRenderingContext2D, cx: number, groundY: number, s:
   ctx.save();
   // Trunk
   ctx.fillStyle = meta.trunkColor;
-  ctx.beginPath();
-  ctx.roundRect(cx - 4 * s * k, groundY - 18 * s * k, 8 * s * k, 19 * s * k, 3 * s);
+  drawRoundedRectPath(ctx, cx - 4 * s * k, groundY - 18 * s * k, 8 * s * k, 19 * s * k, 3 * s);
   ctx.fill();
 
   // Lower tier
@@ -256,8 +277,7 @@ function drawGinkgo(ctx: CanvasRenderingContext2D, cx: number, groundY: number, 
   ctx.save();
   // Slender straight trunk
   ctx.fillStyle = meta.trunkColor;
-  ctx.beginPath();
-  ctx.roundRect(cx - 3.5 * s * k, groundY - 36 * s * k, 7 * s * k, 37 * s * k, 3 * s);
+  drawRoundedRectPath(ctx, cx - 3.5 * s * k, groundY - 36 * s * k, 7 * s * k, 37 * s * k, 3 * s);
   ctx.fill();
 
   // Golden layered autumn canopy
@@ -385,14 +405,12 @@ function drawCactus(ctx: CanvasRenderingContext2D, cx: number, groundY: number, 
   ctx.save();
   // Main cactus pillar
   ctx.fillStyle = meta.primaryColor;
-  ctx.beginPath();
-  ctx.roundRect(cx - 10 * s * k, groundY - 56 * s * k, 20 * s * k, 57 * s * k, 10 * s * k);
+  drawRoundedRectPath(ctx, cx - 10 * s * k, groundY - 56 * s * k, 20 * s * k, 57 * s * k, 10 * s * k);
   ctx.fill();
 
   // Soft rib highlight
   ctx.fillStyle = meta.secondaryColor;
-  ctx.beginPath();
-  ctx.roundRect(cx - 3.5 * s * k, groundY - 52 * s * k, 7 * s * k, 50 * s * k, 3.5 * s * k);
+  drawRoundedRectPath(ctx, cx - 3.5 * s * k, groundY - 52 * s * k, 7 * s * k, 50 * s * k, 3.5 * s * k);
   ctx.fill();
 
   // Left arm
@@ -478,16 +496,24 @@ export struct PlantThumbnailCanvas {
   @Prop @Watch('redraw') stage: number = 3;
   @Prop @Watch('redraw') withered: boolean = false;
   @Prop @Watch('redraw') isDark: boolean = false;
-  @Prop canvasSize: number = 64;
+  @Prop @Watch('redraw') canvasSize: number = 64;
+  @Prop trackVisibility: boolean = false;
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private ready: boolean = false;
+  private isVisible: boolean = true;
+  private pendingRedraw: boolean = false;
 
   private redraw(): void {
     if (!this.ready) {
       return;
     }
+    if (this.trackVisibility && !this.isVisible) {
+      this.pendingRedraw = true;
+      return;
+    }
+    this.pendingRedraw = false;
     const size = this.canvasSize;
     this.ctx.clearRect(0, 0, size, size);
     const scale = size / 92.0;
@@ -505,17 +531,39 @@ export struct PlantThumbnailCanvas {
   }
 
   build() {
-    Canvas(this.ctx)
-      .width(this.canvasSize)
-      .height(this.canvasSize)
-      .onReady(() => {
-        this.ready = true;
-        this.redraw();
-      })
-      .onAreaChange(() => {
-        if (this.ready) {
+    if (this.trackVisibility) {
+      Canvas(this.ctx)
+        .width(this.canvasSize)
+        .height(this.canvasSize)
+        .onReady(() => {
+          this.ready = true;
           this.redraw();
-        }
-      })
+        })
+        .onVisibleAreaChange([0.0, 0.01], (_isExpanding: boolean, currentRatio: number) => {
+          const nextVisible = currentRatio > 0;
+          this.isVisible = nextVisible;
+          if (nextVisible && this.ready && this.pendingRedraw) {
+            this.redraw();
+          }
+        })
+        .onAreaChange(() => {
+          if (this.ready) {
+            this.redraw();
+          }
+        })
+    } else {
+      Canvas(this.ctx)
+        .width(this.canvasSize)
+        .height(this.canvasSize)
+        .onReady(() => {
+          this.ready = true;
+          this.redraw();
+        })
+        .onAreaChange(() => {
+          if (this.ready) {
+            this.redraw();
+          }
+        })
+    }
   }
 }

@@ -1,5 +1,5 @@
 import {
-  clampDialFocusMinutes,
+  computeDialMinutesFromPoint,
   computeGrowthStage,
   getPhaseFillHex,
   getPlantSpeciesMeta,
@@ -41,13 +41,24 @@ export struct FocusDialCanvas {
   @Prop @Watch('drawDial') dialSize: number = 264;
   onDurationChange?: (minutes: number) => void;
   onTapPlant?: () => void;
+  onDragStateChange?: (dragging: boolean) => void;
 
   @State private isDraggingKnob: boolean = false;
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private ready: boolean = false;
+  private isVisible: boolean = true;
+  private pendingRedraw: boolean = false;
   private dragMode: string = ''; // 'ring' | 'center' | ''
   private lastEmittedMinutes: number = 25;
+  private downX: number = 0;
+  private downY: number = 0;
+  private movedBeyondTap: boolean = false;
+
+  aboutToDisappear(): void {
+    this.dragMode = '';
+    this.setRingDragActive(false);
+  }
 
   private currentPhase(): TimerPhase {
     if (this.phase === TimerPhase.BREAK) {
@@ -63,18 +74,41 @@ export struct FocusDialCanvas {
     return !this.isRunning && this.currentPhase() === TimerPhase.FOCUS && this.isPristineFocus;
   }
 
-  private computeMinutesFromPoint(localX: number, localY: number): number {
-    const cx = this.dialSize / 2;
-    const cy = this.dialSize / 2;
-    const dx = localX - cx;
-    const dy = localY - cy;
-    let angle = Math.atan2(dy, dx) + Math.PI / 2;
-    if (angle < 0) {
-      angle += Math.PI * 2;
+  private setRingDragActive(active: boolean): void {
+    if (this.isDraggingKnob === active) {
+      return;
     }
-    const ratio = angle / (Math.PI * 2);
-    const rawMinutes = ratio * 120;
-    return clampDialFocusMinutes(rawMinutes <= 2.5 ? 120 : rawMinutes);
+    this.isDraggingKnob = active;
+    if (this.onDragStateChange) {
+      this.onDragStateChange(active);
+    }
+    this.drawDial();
+  }
+
+  private applyDialPoint(localX: number, localY: number, isContinuousDrag: boolean): void {
+    const mins = computeDialMinutesFromPoint(
+      localX,
+      localY,
+      this.dialSize,
+      this.lastEmittedMinutes,
+      isContinuousDrag
+    );
+    if (mins !== this.lastEmittedMinutes) {
+      this.lastEmittedMinutes = mins;
+      if (this.onDurationChange) {
+        this.onDurationChange(mins);
+      }
+    }
+  }
+
+  private applyPanGesturePoint(event: GestureEvent): void {
+    if (!event || !event.fingerList || event.fingerList.length === 0) {
+      return;
+    }
+    const finger = event.fingerList[0];
+    if (finger) {
+      this.applyDialPoint(finger.localX, finger.localY, true);
+    }
   }
 
   private handleTouchEvent(event: TouchEvent): void {
@@ -90,19 +124,15 @@ export struct FocusDialCanvas {
     const radius = this.dialSize * 0.43;
 
     if (event.type === TouchType.Down) {
-      if (this.canDragDial() && dist >= radius * 0.64) {
+      this.downX = pt.x;
+      this.downY = pt.y;
+      this.movedBeyondTap = false;
+      if (this.canDragDial() && dist >= radius * 0.60) {
         this.dragMode = 'ring';
-        this.isDraggingKnob = true;
         this.lastEmittedMinutes = this.focusMinutes;
-        const mins = this.computeMinutesFromPoint(pt.x, pt.y);
-        if (mins !== this.lastEmittedMinutes) {
-          this.lastEmittedMinutes = mins;
-          if (this.onDurationChange) {
-            this.onDurationChange(mins);
-          }
-        }
-        this.drawDial();
-      } else if (dist < radius * 0.64) {
+        this.setRingDragActive(true);
+        this.applyDialPoint(pt.x, pt.y, false);
+      } else if (dist < radius * 0.60) {
         this.dragMode = 'center';
       } else {
         this.dragMode = '';
@@ -110,25 +140,24 @@ export struct FocusDialCanvas {
       return;
     }
 
-    if (event.type === TouchType.Move && this.dragMode === 'ring' && this.canDragDial()) {
-      const mins = this.computeMinutesFromPoint(pt.x, pt.y);
-      if (mins !== this.lastEmittedMinutes) {
-        this.lastEmittedMinutes = mins;
-        if (this.onDurationChange) {
-          this.onDurationChange(mins);
-        }
+    if (event.type === TouchType.Move) {
+      const mdx = pt.x - this.downX;
+      const mdy = pt.y - this.downY;
+      if (Math.sqrt(mdx * mdx + mdy * mdy) > 12) {
+        this.movedBeyondTap = true;
+      }
+      if (this.dragMode === 'ring' && this.canDragDial()) {
+        this.applyDialPoint(pt.x, pt.y, true);
       }
       return;
     }
 
     if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
       const prevMode = this.dragMode;
+      const wasTap = !this.movedBeyondTap;
       this.dragMode = '';
-      if (this.isDraggingKnob) {
-        this.isDraggingKnob = false;
-        this.drawDial();
-      }
-      if (event.type === TouchType.Up && prevMode === 'center' && !this.isRunning && this.currentPhase() === TimerPhase.FOCUS) {
+      this.setRingDragActive(false);
+      if (event.type === TouchType.Up && prevMode === 'center' && wasTap && !this.isRunning && this.currentPhase() === TimerPhase.FOCUS) {
         if (this.onTapPlant) {
           this.onTapPlant();
         }
@@ -140,6 +169,11 @@ export struct FocusDialCanvas {
     if (!this.ready) {
       return;
     }
+    if (!this.isVisible) {
+      this.pendingRedraw = true;
+      return;
+    }
+    this.pendingRedraw = false;
     const size = this.dialSize;
     const cx = size / 2;
     const cy = size / 2;
@@ -302,6 +336,13 @@ export struct FocusDialCanvas {
         this.ready = true;
         this.drawDial();
       })
+      .onVisibleAreaChange([0.0, 0.01], (_isExpanding: boolean, currentRatio: number) => {
+        const nextVisible = currentRatio > 0;
+        this.isVisible = nextVisible;
+        if (nextVisible && this.ready && this.pendingRedraw) {
+          this.drawDial();
+        }
+      })
       .onAreaChange(() => {
         if (this.ready) {
           this.drawDial();
@@ -309,6 +350,36 @@ export struct FocusDialCanvas {
       })
       .onTouch((event: TouchEvent) => {
         this.handleTouchEvent(event);
+      })
+      .gesture(
+        PanGesture({ fingers: 1, direction: PanDirection.All, distance: 1 })
+          .onActionStart((event: GestureEvent) => {
+            if (this.dragMode === 'ring' && this.canDragDial()) {
+              this.setRingDragActive(true);
+              this.applyPanGesturePoint(event);
+            }
+          })
+          .onActionUpdate((event: GestureEvent) => {
+            if (this.dragMode === 'ring' && this.canDragDial()) {
+              this.applyPanGesturePoint(event);
+            }
+          })
+          .onActionEnd(() => {
+            this.dragMode = '';
+            this.setRingDragActive(false);
+          })
+          .onActionCancel(() => {
+            this.dragMode = '';
+            this.setRingDragActive(false);
+          })
+      )
+      .onGestureJudgeBegin((gestureInfo: GestureInfo, _event: BaseGestureEvent): GestureJudgeResult => {
+        if (gestureInfo.type === GestureControl.GestureType.PAN_GESTURE) {
+          return (this.canDragDial() && this.dragMode === 'ring')
+            ? GestureJudgeResult.CONTINUE
+            : GestureJudgeResult.REJECT;
+        }
+        return GestureJudgeResult.CONTINUE;
       })
   }
 }

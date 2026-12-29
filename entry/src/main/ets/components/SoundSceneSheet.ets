@@ -10,12 +10,23 @@ import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 export struct SoundSceneSheet {
   @StorageProp(StoreKeys.SOUND_SCENE_ID) primarySceneId: string = AmbientSoundId.NONE;
   @StorageProp(StoreKeys.SOUND_SUMMARY) soundSummary: string = '静谧无声';
-  @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) activeCount: number = 0;
+  @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) @Watch('onActiveCountChanged') activeCount: number = 0;
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @State mixerExpanded: boolean = false;
   onClose?: () => void;
 
   private controller: PomodoroController = PomodoroController.getInstance();
+
+  aboutToAppear(): void {
+    this.mixerExpanded = this.activeCount > 0;
+  }
+
+  private onActiveCountChanged(): void {
+    if (this.activeCount > 0) {
+      this.mixerExpanded = true;
+    }
+  }
 
   private trackVolume(soundId: AmbientSoundId): number {
     const _v = this.dataVersion;
@@ -114,14 +125,19 @@ export struct SoundSceneSheet {
               .alignItems(HorizontalAlign.Start)
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
               .onClick(() => {
+                if (scene.id === AmbientSoundId.NONE) {
+                  this.mixerExpanded = false;
+                } else {
+                  this.mixerExpanded = true;
+                }
                 this.controller.selectSoundScene(scene.id);
               })
             }, (scene: AmbientSoundOption) => scene.id)
           }
           .width('100%')
 
-          // Light optional volume & multi-layer fine tuning
-          if (this.activeCount > 0) {
+          // Light optional volume & multi-layer fine tuning (kept mounted during slider drag to 0)
+          if (this.activeCount > 0 || this.mixerExpanded) {
             Column({ space: 10 }) {
               Row() {
                 Text('轻混音微调')

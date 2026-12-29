@@ -40,12 +40,19 @@ export struct FocusGardenCanvas {
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private ready: boolean = false;
+  private isVisible: boolean = true;
+  private pendingRedraw: boolean = false;
   private widthVp: number = 320;
 
   private drawGarden(): void {
     if (!this.ready || this.widthVp <= 0) {
       return;
     }
+    if (!this.isVisible) {
+      this.pendingRedraw = true;
+      return;
+    }
+    this.pendingRedraw = false;
     const w = this.widthVp;
     const h = this.canvasHeight;
     this.ctx.clearRect(0, 0, w, h);
@@ -195,6 +202,13 @@ export struct FocusGardenCanvas {
       .onReady(() => {
         this.ready = true;
         this.drawGarden();
+      })
+      .onVisibleAreaChange([0.0, 0.01], (_isExpanding: boolean, currentRatio: number) => {
+        const nextVisible = currentRatio > 0;
+        this.isVisible = nextVisible;
+        if (nextVisible && this.ready && this.pendingRedraw) {
+          this.drawGarden();
+        }
       })
       .onAreaChange((_oldVal: Area, newVal: Area) => {
         const w = Number(newVal.width);
