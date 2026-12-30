@@ -154,6 +154,41 @@ export interface BackupArchive {
   records: FocusRecord[];
 }
 
+export interface LegacyCategoryOrTag {
+  id?: string;
+  label?: string;
+  color?: string;
+  softBg?: string;
+}
+
+export interface LegacyFocusRecord {
+  id?: string;
+  tagId?: string;
+  tagLabel?: string;
+  tagColor?: string;
+  category?: string;
+  taskTitle?: string;
+  plantId?: string;
+  durationMinutes?: number;
+  startedAt?: number;
+  completedAt?: number;
+  dateKey?: string;
+  note?: string;
+  reflectionNote?: string;
+  withered?: boolean;
+  mode?: string;
+}
+
+export interface LegacyBackupShape {
+  version?: number;
+  schemaVersion?: number;
+  exportedAt?: string;
+  settings?: TimerSettings;
+  tags?: LegacyCategoryOrTag[];
+  categories?: LegacyCategoryOrTag[];
+  records?: LegacyFocusRecord[];
+}
+
 export interface DailyStat {
   dateKey: string;
   weekdayLabel: string;

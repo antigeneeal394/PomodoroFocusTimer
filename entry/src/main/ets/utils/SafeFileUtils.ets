@@ -7,28 +7,36 @@ const TAG = 'SafeFileUtils';
 const MAX_SAFE_TEXT_FILE_BYTES = 16 * 1024 * 1024;
 
 export function readFdUtf8Safe(fd: number, maxBytes: number = MAX_SAFE_TEXT_FILE_BYTES): string {
-  const stat = fileIo.statSync(fd);
-  if (stat.size <= 0) {
+  try {
+    const stat = fileIo.statSync(fd);
+    if (stat.size <= 0) {
+      return '';
+    }
+    if (stat.size > maxBytes) {
+      throw new Error(`FILE_TOO_LARGE:${stat.size}`);
+    }
+    const totalSize = stat.size;
+    const fullBytes = new Uint8Array(totalSize);
+    let offset = 0;
+    while (offset < totalSize) {
+      const chunkLen = Math.min(65536, totalSize - offset);
+      const chunkBuf = new ArrayBuffer(chunkLen);
+      const readCount = fileIo.readSync(fd, chunkBuf, { offset: offset, length: chunkLen });
+      if (readCount <= 0) {
+        break;
+      }
+      fullBytes.set(new Uint8Array(chunkBuf, 0, readCount), offset);
+      offset += readCount;
+    }
+    const decoder = util.TextDecoder.create('utf-8');
+    return decoder.decodeToString(fullBytes.subarray(0, offset));
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('FILE_TOO_LARGE:')) {
+      throw err;
+    }
+    hilog.warn(DOMAIN, TAG, `readFdUtf8Safe failed: ${JSON.stringify(err)}`);
     return '';
   }
-  if (stat.size > maxBytes) {
-    throw new Error(`FILE_TOO_LARGE:${stat.size}`);
-  }
-  const totalSize = stat.size;
-  const fullBytes = new Uint8Array(totalSize);
-  let offset = 0;
-  while (offset < totalSize) {
-    const chunkLen = Math.min(65536, totalSize - offset);
-    const chunkBuf = new ArrayBuffer(chunkLen);
-    const readCount = fileIo.readSync(fd, chunkBuf, { offset: offset, length: chunkLen });
-    if (readCount <= 0) {
-      break;
-    }
-    fullBytes.set(new Uint8Array(chunkBuf, 0, readCount), offset);
-    offset += readCount;
-  }
-  const decoder = util.TextDecoder.create('utf-8');
-  return decoder.decodeToString(fullBytes.subarray(0, offset));
 }
 
 export function ensureDirectorySafe(dirPath: string): boolean {

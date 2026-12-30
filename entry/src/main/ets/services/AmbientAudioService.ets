@@ -89,16 +89,14 @@ export class AmbientAudioService {
     if (!option.rawFileName || !this.context) {
       return;
     }
-    if (!(canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core'))) {
+    if (!canIUse('SystemCapability.Multimedia.Media.AVPlayer')) {
       return;
     }
 
     this.pendingTrackIds.add(soundId);
     let createdPlayer: media.AVPlayer | null = null;
     try {
-      if (canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core')) {
-        createdPlayer = await media.createAVPlayer();
-      }
+      createdPlayer = await media.createAVPlayer();
       if (!createdPlayer) {
         return;
       }
@@ -152,6 +150,9 @@ export class AmbientAudioService {
       });
 
       player.on('audioInterrupt', (event: audio.InterruptEvent) => {
+        if (!canIUse('SystemCapability.Multimedia.Audio.Core')) {
+          return;
+        }
         const current = this.trackSlots.get(soundId);
         if (!current || current.player !== player) {
           return;
@@ -180,6 +181,9 @@ export class AmbientAudioService {
       });
 
       player.on('audioOutputDeviceChangeWithInfo', (info: audio.AudioStreamDeviceChangeInfo) => {
+        if (!canIUse('SystemCapability.Multimedia.Audio.Core')) {
+          return;
+        }
         if (info.changeReason === audio.AudioStreamDeviceChangeReason.REASON_OLD_DEVICE_UNAVAILABLE) {
           hilog.info(DOMAIN, TAG, 'Audio output device disconnected; auto-pausing ambient playback');
           this.pauseAmbient();
@@ -273,14 +277,11 @@ export class AmbientAudioService {
       return;
     }
     await this.releaseChime();
-    if (!(canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core'))) {
+    if (!canIUse('SystemCapability.Multimedia.Media.AVPlayer')) {
       return;
     }
     try {
-      let player: media.AVPlayer | null = null;
-      if (canIUse('SystemCapability.Multimedia.Media.AVPlayer') && canIUse('SystemCapability.Multimedia.Media.Core')) {
-        player = await media.createAVPlayer();
-      }
+      const player = await media.createAVPlayer();
       if (!player) {
         return;
       }
@@ -309,6 +310,9 @@ export class AmbientAudioService {
       });
 
       activePlayer.on('audioInterrupt', (event: audio.InterruptEvent) => {
+        if (!canIUse('SystemCapability.Multimedia.Audio.Core')) {
+          return;
+        }
         if (this.chimePlayer !== activePlayer) {
           return;
         }
@@ -319,6 +323,9 @@ export class AmbientAudioService {
       });
 
       activePlayer.on('audioOutputDeviceChangeWithInfo', (info: audio.AudioStreamDeviceChangeInfo) => {
+        if (!canIUse('SystemCapability.Multimedia.Audio.Core')) {
+          return;
+        }
         if (info.changeReason === audio.AudioStreamDeviceChangeReason.REASON_OLD_DEVICE_UNAVAILABLE) {
           this.releaseChime();
         }

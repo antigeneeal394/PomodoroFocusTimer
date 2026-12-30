@@ -8,6 +8,7 @@ import {
   FocusRecord,
   FocusTag,
   getTodayDateKey,
+  LegacyBackupShape,
   TimerSettings
 } from '../model/PomodoroModels';
 import { readFdUtf8Safe } from '../utils/SafeFileUtils';
@@ -18,7 +19,7 @@ const TAG = 'BackupService';
 export interface BackupOpResult {
   success: boolean;
   message: string;
-  archive?: BackupArchive;
+  archive?: LegacyBackupShape;
 }
 
 export class BackupService {
@@ -102,20 +103,22 @@ export class BackupService {
       if (!decodedText || decodedText.trim().length === 0) {
         return { success: false, message: '所选备份文件为空或不可读' };
       }
-      const parsed = JSON.parse(decodedText) as Partial<BackupArchive>;
+      const parsed = JSON.parse(decodedText) as LegacyBackupShape;
       if (!Array.isArray(parsed.records) || !parsed.settings) {
         return { success: false, message: '所选文件不是有效的专注备份文件' };
       }
-      const archive: BackupArchive = {
+      const archive: LegacyBackupShape = {
         version: typeof parsed.version === 'number' ? parsed.version : 1,
+        schemaVersion: parsed.schemaVersion,
         exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '',
         settings: parsed.settings,
-        tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+        tags: Array.isArray(parsed.tags) ? parsed.tags : undefined,
+        categories: Array.isArray(parsed.categories) ? parsed.categories : undefined,
         records: parsed.records
       };
       return {
         success: true,
-        message: `已恢复 ${archive.records.length} 条专注记录`,
+        message: `已恢复 ${parsed.records.length} 条专注记录`,
         archive: archive
       };
     } catch (err) {

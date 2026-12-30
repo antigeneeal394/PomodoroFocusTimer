@@ -6,7 +6,6 @@ import BuildProfile from 'BuildProfile';
 import {
   AmbientSoundId,
   AppVersionInfo,
-  BackupArchive,
   clampDialFocusMinutes,
   cloneMixTracks,
   CountdownGoal,
@@ -15,6 +14,7 @@ import {
   createDefaultTags,
   FocusRecord,
   FocusTag,
+  LegacyBackupShape,
   normalizePhase,
   normalizePlantSpecies,
   PersistedTimerState,
@@ -204,25 +204,30 @@ export class StorageService {
     }
   }
 
-  normalizeSettings(src: LegacySettingsInput): TimerSettings {
+  private normalizeGoalFields(
+    enabled: boolean | undefined,
+    title: string | undefined,
+    targetDateKey: string | undefined
+  ): CountdownGoal {
+    const cleanTitle = typeof title === 'string' ? title.trim().substring(0, 16) : '';
+    const cleanDate = typeof targetDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(targetDateKey.trim())
+      ? targetDateKey.trim()
+      : '';
+    return {
+      enabled: enabled === true && cleanTitle.length > 0,
+      title: cleanTitle,
+      targetDateKey: cleanDate
+    };
+  }
+
+  normalizeSettings(src: TimerSettings): TimerSettings {
     const defaults = createDefaultSettings();
     const rawTracks: SoundMixTrack[] = Array.isArray(src.soundMixTracks)
       ? cloneMixTracks(src.soundMixTracks)
       : [];
-    const goalSrc = src.countdownGoal;
-    const goal: CountdownGoal = goalSrc && typeof goalSrc === 'object'
-      ? {
-        enabled: goalSrc.enabled === true && typeof goalSrc.title === 'string' && goalSrc.title.trim().length > 0,
-        title: typeof goalSrc.title === 'string' ? goalSrc.title.trim().substring(0, 16) : '',
-        targetDateKey: typeof goalSrc.targetDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(goalSrc.targetDateKey.trim())
-          ? goalSrc.targetDateKey.trim()
-          : ''
-      }
+    const goal = src.countdownGoal && typeof src.countdownGoal === 'object'
+      ? this.normalizeGoalFields(src.countdownGoal.enabled, src.countdownGoal.title, src.countdownGoal.targetDateKey)
       : createDefaultCountdownGoal();
-
-    const hideStatus = typeof src.hideStatusBarInFocus === 'boolean'
-      ? src.hideStatusBarInFocus
-      : (typeof src.dndHideStatusBar === 'boolean' ? src.dndHideStatusBar : defaults.hideStatusBarInFocus);
 
     return {
       focusMinutes: typeof src.focusMinutes === 'number' && !isNaN(src.focusMinutes)
@@ -250,10 +255,42 @@ export class StorageService {
       pauseSoundWithTimer: typeof src.pauseSoundWithTimer === 'boolean' ? src.pauseSoundWithTimer : defaults.pauseSoundWithTimer,
       reminderEnabled: typeof src.reminderEnabled === 'boolean' ? src.reminderEnabled : defaults.reminderEnabled,
       liveViewEnabled: typeof src.liveViewEnabled === 'boolean' ? src.liveViewEnabled : defaults.liveViewEnabled,
-      hideStatusBarInFocus: hideStatus,
+      hideStatusBarInFocus: typeof src.hideStatusBarInFocus === 'boolean' ? src.hideStatusBarInFocus : defaults.hideStatusBarInFocus,
       soundMixTracks: rawTracks,
       countdownGoal: goal
     };
+  }
+
+  private normalizeLegacySettings(src: LegacySettingsInput): TimerSettings {
+    const defaults = createDefaultSettings();
+    const hideStatus = typeof src.hideStatusBarInFocus === 'boolean'
+      ? src.hideStatusBarInFocus
+      : (typeof src.dndHideStatusBar === 'boolean' ? src.dndHideStatusBar : defaults.hideStatusBarInFocus);
+    const goal = src.countdownGoal && typeof src.countdownGoal === 'object'
+      ? this.normalizeGoalFields(src.countdownGoal.enabled, src.countdownGoal.title, src.countdownGoal.targetDateKey)
+      : createDefaultCountdownGoal();
+
+    const draft: TimerSettings = {
+      focusMinutes: typeof src.focusMinutes === 'number' ? src.focusMinutes : defaults.focusMinutes,
+      breakMinutes: typeof src.breakMinutes === 'number' ? src.breakMinutes : defaults.breakMinutes,
+      longBreakEnabled: typeof src.longBreakEnabled === 'boolean' ? src.longBreakEnabled : defaults.longBreakEnabled,
+      longBreakMinutes: typeof src.longBreakMinutes === 'number' ? src.longBreakMinutes : defaults.longBreakMinutes,
+      dailyGoalMinutes: typeof src.dailyGoalMinutes === 'number' ? src.dailyGoalMinutes : defaults.dailyGoalMinutes,
+      selectedPlant: normalizePlantSpecies(src.selectedPlant),
+      selectedTagId: typeof src.selectedTagId === 'string' ? src.selectedTagId : defaults.selectedTagId,
+      strictModeEnabled: typeof src.strictModeEnabled === 'boolean' ? src.strictModeEnabled : defaults.strictModeEnabled,
+      autoStartBreak: typeof src.autoStartBreak === 'boolean' ? src.autoStartBreak : defaults.autoStartBreak,
+      keepScreenOn: typeof src.keepScreenOn === 'boolean' ? src.keepScreenOn : defaults.keepScreenOn,
+      soundEnabled: typeof src.soundEnabled === 'boolean' ? src.soundEnabled : defaults.soundEnabled,
+      vibrationEnabled: typeof src.vibrationEnabled === 'boolean' ? src.vibrationEnabled : defaults.vibrationEnabled,
+      pauseSoundWithTimer: typeof src.pauseSoundWithTimer === 'boolean' ? src.pauseSoundWithTimer : defaults.pauseSoundWithTimer,
+      reminderEnabled: typeof src.reminderEnabled === 'boolean' ? src.reminderEnabled : defaults.reminderEnabled,
+      liveViewEnabled: typeof src.liveViewEnabled === 'boolean' ? src.liveViewEnabled : defaults.liveViewEnabled,
+      hideStatusBarInFocus: hideStatus,
+      soundMixTracks: Array.isArray(src.soundMixTracks) ? src.soundMixTracks : [],
+      countdownGoal: goal
+    };
+    return this.normalizeSettings(draft);
   }
 
   loadSettingsDetailed(): SettingsLoadOutcome {
@@ -271,7 +308,7 @@ export class StorageService {
         return { settings: defaults, corrupted: true, migratedFromLegacyKey: false, hasStoredValue: true };
       }
       return {
-        settings: this.normalizeSettings(parsed),
+        settings: this.normalizeLegacySettings(parsed),
         corrupted: false,
         migratedFromLegacyKey: migrated,
         hasStoredValue: true
@@ -401,7 +438,7 @@ export class StorageService {
       return null;
     }
     try {
-      const parsed = JSON.parse(rawText) as Partial<BackupArchive>;
+      const parsed = JSON.parse(rawText) as LegacyBackupShape;
       const sanitized = sanitizeRestoredBackupArchive(parsed, fallbackSettings, fallbackTags);
       if (!sanitized) {
         return null;

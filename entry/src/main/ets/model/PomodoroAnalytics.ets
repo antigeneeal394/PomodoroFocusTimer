@@ -11,6 +11,9 @@ import {
   formatDateKey,
   GardenRange,
   getTodayDateKey,
+  LegacyBackupShape,
+  LegacyCategoryOrTag,
+  LegacyFocusRecord,
   normalizePhase,
   normalizePlantSpecies,
   PlantSpeciesId,
@@ -61,39 +64,30 @@ export interface SchemaMigrationPlan {
   reason: string;
 }
 
-interface LegacyCategoryOrTag {
-  id?: string;
-  label?: string;
-  color?: string;
-  softBg?: string;
+function toLegacyTag(t: FocusTag): LegacyCategoryOrTag {
+  return {
+    id: t.id,
+    label: t.label,
+    color: t.color,
+    softBg: t.softBg
+  };
 }
 
-interface LegacyFocusRecord {
-  id?: string;
-  tagId?: string;
-  tagLabel?: string;
-  tagColor?: string;
-  category?: string;
-  taskTitle?: string;
-  plantId?: string;
-  durationMinutes?: number;
-  startedAt?: number;
-  completedAt?: number;
-  dateKey?: string;
-  note?: string;
-  reflectionNote?: string;
-  withered?: boolean;
-  mode?: string;
-}
-
-interface LegacyBackupShape {
-  version?: number;
-  schemaVersion?: number;
-  exportedAt?: string;
-  settings?: TimerSettings;
-  tags?: FocusTag[];
-  categories?: LegacyCategoryOrTag[];
-  records?: LegacyFocusRecord[];
+function toLegacyRecord(r: FocusRecord): LegacyFocusRecord {
+  return {
+    id: r.id,
+    tagId: r.tagId,
+    tagLabel: r.tagLabel,
+    tagColor: r.tagColor,
+    plantId: r.plantId,
+    durationMinutes: r.durationMinutes,
+    startedAt: r.startedAt,
+    completedAt: r.completedAt,
+    dateKey: r.dateKey,
+    note: r.note,
+    withered: r.withered,
+    mode: r.mode
+  };
 }
 
 function resolveTagMeta(tags: FocusTag[], tagId: string): FocusTag {
@@ -604,8 +598,8 @@ export function buildCleanBackupArchive(
   records: FocusRecord[],
   appVersion?: AppVersionInfo
 ): BackupArchive {
-  const cleanTags = sanitizeTagsList(tags);
-  const cleanRecords = sanitizeRecordsList(records, cleanTags);
+  const cleanTags = sanitizeTagsList(tags.map(toLegacyTag));
+  const cleanRecords = sanitizeRecordsList(records.map(toLegacyRecord), cleanTags);
   return {
     version: 3,
     schemaVersion: CURRENT_DATA_SCHEMA_VERSION,
@@ -626,9 +620,9 @@ export function sanitizeRestoredBackupArchive(
   if (!parsed || typeof parsed !== 'object') {
     return null;
   }
-  const rawTags = Array.isArray(parsed.tags)
+  const rawTags: LegacyCategoryOrTag[] = Array.isArray(parsed.tags)
     ? parsed.tags
-    : (Array.isArray(parsed.categories) ? parsed.categories : fallbackTags);
+    : (Array.isArray(parsed.categories) ? parsed.categories : fallbackTags.map(toLegacyTag));
   const cleanTags = sanitizeTagsList(rawTags);
   const cleanRecords = Array.isArray(parsed.records)
     ? sanitizeRecordsList(parsed.records, cleanTags)
@@ -663,7 +657,7 @@ export function mergeRestoredBackupData(
       mergedTagList.push(t);
     }
   }
-  const finalTags = sanitizeTagsList(mergedTagList);
+  const finalTags = sanitizeTagsList(mergedTagList.map(toLegacyTag));
 
   // Merge records by id
   const mergedRecs: FocusRecord[] = [];
@@ -682,7 +676,7 @@ export function mergeRestoredBackupData(
       mergedRecs.push(r);
     }
   }
-  const finalRecords = sanitizeRecordsList(mergedRecs, finalTags);
+  const finalRecords = sanitizeRecordsList(mergedRecs.map(toLegacyRecord), finalTags);
   return {
     settings: restored.settings,
     tags: finalTags,

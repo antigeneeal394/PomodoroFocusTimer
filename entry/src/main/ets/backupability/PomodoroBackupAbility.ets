@@ -1,10 +1,10 @@
 import { BackupExtensionAbility, BundleVersion, fileIo } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
-  BackupArchive,
   CURRENT_DATA_SCHEMA_VERSION,
   formatDateKey,
-  formatTimeHM
+  formatTimeHM,
+  LegacyBackupShape
 } from '../model/PomodoroModels';
 import {
   buildCleanBackupArchive,
@@ -147,7 +147,7 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
       const rawText = readFileUtf8Safe(snapshotPath);
       if (rawText.length > 0) {
         try {
-          const parsed = JSON.parse(rawText) as Partial<BackupArchive>;
+          const parsed = JSON.parse(rawText) as LegacyBackupShape;
           const sanitized = sanitizeRestoredBackupArchive(parsed, localSettings, localTags);
           if (sanitized) {
             const merged = mergeRestoredBackupData(localTags, localRecords, sanitized);
