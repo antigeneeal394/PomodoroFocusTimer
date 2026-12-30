@@ -242,30 +242,45 @@ struct ImmersivePage {
   private getFlipTileWidth(partCount: number): number {
     if (this.isLandscapeView()) {
       if (partCount >= 3) {
-        return Math.max(86, Math.min(130, Math.round(Math.min(this.viewportW * 0.18, this.viewportH * 0.36))));
+        return Math.max(88, Math.min(156, Math.round(Math.min(this.viewportW * 0.20, this.viewportH * 0.38))));
       }
-      return Math.max(114, Math.min(172, Math.round(Math.min(this.viewportW * 0.24, this.viewportH * 0.44))));
+      return Math.max(118, Math.min(204, Math.round(Math.min(this.viewportW * 0.26, this.viewportH * 0.48))));
     }
-    return partCount >= 3 ? 90 : 124;
+    if (partCount >= 3) {
+      return Math.max(82, Math.min(116, Math.round(this.viewportW * 0.255)));
+    }
+    return Math.max(116, Math.min(168, Math.round(this.viewportW * 0.375)));
   }
 
   private getFlipTileHeight(partCount: number): number {
     if (this.isLandscapeView()) {
       if (partCount >= 3) {
-        return Math.max(88, Math.min(126, Math.round(this.viewportH * 0.34)));
+        return Math.max(88, Math.min(152, Math.round(this.viewportH * 0.37)));
       }
-      return Math.max(96, Math.min(144, Math.round(this.viewportH * 0.37)));
+      const heightRatio = this.viewportH >= 400 ? 0.40 : 0.37;
+      return Math.max(96, Math.min(176, Math.round(this.viewportH * heightRatio)));
     }
-    return partCount >= 3 ? 102 : 136;
+    if (partCount >= 3) {
+      return Math.max(94, Math.min(132, Math.round(this.viewportW * 0.28)));
+    }
+    return Math.max(128, Math.min(188, Math.round(this.viewportW * 0.42)));
   }
 
   private getFlipFontSize(partCount: number): number {
     const h = this.getFlipTileHeight(partCount);
-    return Math.max(40, Math.min(82, Math.round(h * 0.55)));
+    return Math.max(40, Math.min(96, Math.round(h * 0.55)));
   }
 
   private getLandscapePlantSize(): number {
-    return Math.max(112, Math.min(156, Math.round(this.viewportH * 0.40)));
+    return Math.max(112, Math.min(176, Math.round(this.viewportH * 0.42)));
+  }
+
+  private getPortraitPlantSize(): number {
+    return Math.max(146, Math.min(212, Math.round(this.viewportW * 0.45)));
+  }
+
+  private getPortraitClockFontSize(): number {
+    return Math.max(62, Math.min(88, Math.round(this.viewportW * 0.19)));
   }
 
   private getHorizontalLeftPad(): number {
@@ -520,18 +535,18 @@ struct ImmersivePage {
             }
             .alignItems(VerticalAlign.Center)
           } else {
-            Column({ space: 16 }) {
+            Column({ space: 18 }) {
               PlantThumbnailCanvas({
                 plantId: this.getShowcasePlant(),
                 stage: this.getShowcaseStage(),
                 withered: false,
                 isDark: true,
-                canvasSize: 154,
+                canvasSize: this.getPortraitPlantSize(),
                 trackVisibility: true
               })
 
               Text(formatSeconds(this.getDisplaySeconds()))
-                .fontSize(74)
+                .fontSize(this.getPortraitClockFontSize())
                 .fontWeight(FontWeight.Lighter)
                 .fontColor('#F1F7F4')
                 .fontFeature('"tnum" 1')

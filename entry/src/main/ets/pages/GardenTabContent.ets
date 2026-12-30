@@ -59,6 +59,7 @@ export struct GardenTabContent {
   @State selectedDayIndex: number = 6;
   @State showRecordEditor: boolean = false;
   @State editingRecord: FocusRecord | null = null;
+  @State gardenCanvasHeight: number = 204;
 
   @State gardenSummary: GardenSummary = { records: [], grownCount: 0, witheredCount: 0, totalMinutes: 0 };
   @State timelineGroups: TimelineDayGroup[] = [];
@@ -182,9 +183,12 @@ export struct GardenTabContent {
               .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
+              .maxLines(1)
             Text('每一段全神贯注，都会在这里生根发芽')
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
@@ -221,7 +225,7 @@ export struct GardenTabContent {
           FocusGardenCanvas({
             records: this.gardenSummary.records,
             isDark: this.isDark,
-            canvasHeight: 196
+            canvasHeight: this.gardenCanvasHeight
           })
 
           // 3 Clean Core KPI Cells
@@ -585,5 +589,14 @@ export struct GardenTabContent {
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
+    .onAreaChange((_oldVal: Area, newVal: Area) => {
+      const h = Number(newVal.height);
+      if (!isNaN(h) && h > 0) {
+        const nextH = Math.max(176, Math.min(240, Math.round(h * 0.25)));
+        if (Math.abs(nextH - this.gardenCanvasHeight) >= 6) {
+          this.gardenCanvasHeight = nextH;
+        }
+      }
+    })
   }
 }

@@ -158,10 +158,10 @@ struct Index {
         this.navTabItem(1, '花园', $r('app.media.ic_garden'))
         this.navTabItem(2, '设置', $r('app.media.ic_settings'))
       }
-      .width(this.isCompactLandscape ? '56%' : '82%')
-      .constraintSize({ maxWidth: this.isCompactLandscape ? 300 : 340 })
+      .width(this.isCompactLandscape ? '56%' : '88%')
+      .constraintSize({ maxWidth: this.isCompactLandscape ? 300 : 380 })
       .height(this.isCompactLandscape ? 46 : 58)
-      .padding({ left: 5, right: 5 })
+      .padding({ left: 6, right: 6 })
       .borderRadius(this.isCompactLandscape ? 23 : 29)
       .backgroundColor($r('app.color.surface_glass_bar'))
       .border({ width: 0.6, color: $r('app.color.border_hairline') })

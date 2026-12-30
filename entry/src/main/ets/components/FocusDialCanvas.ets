@@ -175,6 +175,8 @@ export struct FocusDialCanvas {
     }
     this.pendingRedraw = false;
     const size = this.dialSize;
+    const clearW = Math.max(size, this.ctx.width > 0 ? this.ctx.width : size);
+    const clearH = Math.max(size, this.ctx.height > 0 ? this.ctx.height : size);
     const cx = size / 2;
     const cy = size / 2;
     const ringR = size * 0.425;
@@ -185,7 +187,7 @@ export struct FocusDialCanvas {
       ? (this.isDark ? '#6DD4A6' : plantMeta.primaryColor)
       : (this.isDark ? (phaseEnum === TimerPhase.BREAK ? '#6CCBE0' : '#96B5FF') : getPhaseFillHex(phaseEnum));
 
-    this.ctx.clearRect(0, 0, size, size);
+    this.ctx.clearRect(0, 0, clearW, clearH);
 
     // 1. Soft atmospheric inner botanical sanctuary disc
     const discGrad = this.ctx.createLinearGradient(cx, cy - innerR, cx, cy + innerR);
@@ -222,10 +224,13 @@ export struct FocusDialCanvas {
       this.ctx.fill();
     }
 
+    const strokeScale = Math.max(0.78, Math.min(1.18, size / 280));
+    const ringLineW = 9.5 * strokeScale;
+
     // 3. Recessed ring track
     this.ctx.beginPath();
     this.ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-    this.ctx.lineWidth = 9.5;
+    this.ctx.lineWidth = ringLineW;
     this.ctx.strokeStyle = this.isDark ? 'rgba(234, 244, 238, 0.10)' : 'rgba(24, 48, 36, 0.08)';
     this.ctx.stroke();
 
@@ -245,7 +250,7 @@ export struct FocusDialCanvas {
       this.ctx.save();
       this.ctx.beginPath();
       this.ctx.arc(cx, cy, ringR, startAngle, endAngle, false);
-      this.ctx.lineWidth = 16;
+      this.ctx.lineWidth = 16 * strokeScale;
       this.ctx.lineCap = 'round';
       this.ctx.globalAlpha = this.isDark ? 0.22 : 0.16;
       this.ctx.strokeStyle = accentHex;
@@ -255,7 +260,7 @@ export struct FocusDialCanvas {
       // Main crisp progress / dial arc
       this.ctx.beginPath();
       this.ctx.arc(cx, cy, ringR, startAngle, endAngle, false);
-      this.ctx.lineWidth = 9.5;
+      this.ctx.lineWidth = ringLineW;
       this.ctx.lineCap = 'round';
       this.ctx.strokeStyle = accentHex;
       this.ctx.stroke();
@@ -264,10 +269,10 @@ export struct FocusDialCanvas {
       const tipX = cx + Math.cos(endAngle) * ringR;
       const tipY = cy + Math.sin(endAngle) * ringR;
       if (isDialSettingMode) {
-        const knobR = this.isDraggingKnob ? 12.5 : 10.5;
+        const knobR = (this.isDraggingKnob ? 12.5 : 10.5) * strokeScale;
         this.ctx.save();
         this.ctx.beginPath();
-        this.ctx.arc(tipX, tipY, knobR + 4, 0, Math.PI * 2);
+        this.ctx.arc(tipX, tipY, knobR + 4 * strokeScale, 0, Math.PI * 2);
         this.ctx.fillStyle = this.isDark ? 'rgba(109, 212, 166, 0.22)' : 'rgba(35, 107, 82, 0.18)';
         this.ctx.fill();
 
@@ -275,16 +280,16 @@ export struct FocusDialCanvas {
         this.ctx.arc(tipX, tipY, knobR, 0, Math.PI * 2);
         this.ctx.fillStyle = '#FFFFFF';
         this.ctx.fill();
-        this.ctx.lineWidth = 3;
+        this.ctx.lineWidth = 3 * strokeScale;
         this.ctx.strokeStyle = accentHex;
         this.ctx.stroke();
         this.ctx.restore();
       } else {
         this.ctx.beginPath();
-        this.ctx.arc(tipX, tipY, 5.5, 0, Math.PI * 2);
+        this.ctx.arc(tipX, tipY, 5.5 * strokeScale, 0, Math.PI * 2);
         this.ctx.fillStyle = '#FFFFFF';
         this.ctx.fill();
-        this.ctx.lineWidth = 2.6;
+        this.ctx.lineWidth = 2.6 * strokeScale;
         this.ctx.strokeStyle = accentHex;
         this.ctx.stroke();
       }

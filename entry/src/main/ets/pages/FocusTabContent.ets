@@ -52,7 +52,9 @@ export struct FocusTabContent {
   @State showCountdownSheet: boolean = false;
   @State showBreathingGuide: boolean = false;
   @State isLandscapeLayout: boolean = false;
-  @State dialSize: number = 264;
+  @State viewportW: number = 390;
+  @State viewportH: number = 844;
+  @State dialSize: number = 300;
   @State whisperIndex: number = 0;
   @State cachedTodayGrown: number = 0;
   @State cachedTodayMinutes: number = 0;
@@ -67,6 +69,45 @@ export struct FocusTabContent {
     if (this.isDialDragging) {
       this.isDialDragging = false;
     }
+  }
+
+  private computeDialSize(w: number, h: number, landscape: boolean): number {
+    if (landscape) {
+      const availH = Math.max(150, h - this.topSafeVp - this.bottomSafeVp - 108);
+      return Math.max(168, Math.min(256, Math.round(Math.min(w * 0.34, availH * 0.92))));
+    }
+    const maxByWidth = w * 0.78;
+    const maxByHeight = h < 700 ? h * 0.325 : (h >= 840 ? h * 0.36 : h * 0.345);
+    return Math.max(188, Math.min(340, Math.round(Math.min(maxByWidth, maxByHeight))));
+  }
+
+  private isCompactPortrait(): boolean {
+    return !this.isLandscapeLayout && this.viewportH < 720;
+  }
+
+  private getSidePad(): number {
+    return Math.max(16, Math.min(24, Math.round(this.viewportW * 0.048)));
+  }
+
+  private getClockFontSize(): number {
+    if (this.isLandscapeLayout) {
+      return Math.max(40, Math.min(54, Math.round(this.viewportH * 0.12)));
+    }
+    return Math.max(46, Math.min(64, Math.round(this.viewportH * 0.068)));
+  }
+
+  private getPrimaryBtnWidth(): number {
+    if (this.isLandscapeLayout) {
+      return Math.max(188, Math.min(232, Math.round(this.viewportW * 0.28)));
+    }
+    return Math.max(216, Math.min(276, Math.round(this.viewportW * 0.64)));
+  }
+
+  private getPrimaryBtnHeight(): number {
+    if (this.isLandscapeLayout) {
+      return 46;
+    }
+    return this.viewportH < 700 ? 48 : 56;
   }
 
   private onPhaseChanged(): void {
@@ -282,11 +323,14 @@ export struct FocusTabContent {
       .fontColor(this.focusMinutes === mins ? '#FFFFFF' : $r('app.color.text_secondary'))
       .backgroundColor(this.focusMinutes === mins ? $r('app.color.accent_focus_fill') : $r('app.color.surface_card'))
       .animation({ duration: 160, curve: Curve.FastOutSlowIn })
-      .height(32)
-      .fontSize(12)
+      .height(this.isCompactPortrait() || this.isLandscapeLayout ? 32 : 36)
+      .fontSize(this.viewportW < 370 || this.isLandscapeLayout ? 12 : 13)
       .fontWeight(this.focusMinutes === mins ? FontWeight.Medium : FontWeight.Regular)
-      .borderRadius(16)
-      .padding({ left: 13, right: 13 })
+      .borderRadius(18)
+      .padding({
+        left: this.viewportW < 370 || this.isLandscapeLayout ? 13 : 16,
+        right: this.viewportW < 370 || this.isLandscapeLayout ? 13 : 16
+      })
       .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
       .onClick(() => {
@@ -304,18 +348,18 @@ export struct FocusTabContent {
           .borderRadius(4)
           .backgroundColor(this.selectedTagColor)
         Text(this.selectedTagLabel)
-          .fontSize(13)
+          .fontSize(this.isCompactPortrait() || this.isLandscapeLayout ? 13 : 14)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
         if (!this.isRunning) {
           Text('▾')
-            .fontSize(11)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
         }
       }
-      .height(34)
+      .height(this.isCompactPortrait() || this.isLandscapeLayout ? 34 : 36)
       .padding({ left: 14, right: 14 })
-      .borderRadius(17)
+      .borderRadius(18)
       .backgroundColor($r('app.color.surface_card'))
       .border({ width: 0.5, color: $r('app.color.border_hairline') })
       .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
@@ -338,9 +382,9 @@ export struct FocusTabContent {
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.accent_countup'))
         }
-        .height(34)
+        .height(this.isCompactPortrait() || this.isLandscapeLayout ? 34 : 36)
         .padding({ left: 11, right: 12 })
-        .borderRadius(17)
+        .borderRadius(18)
         .backgroundColor($r('app.color.accent_countup_soft'))
         .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
@@ -352,14 +396,14 @@ export struct FocusTabContent {
 
       if (!this.isRunning && this.currentPhase() !== TimerPhase.BREAK) {
         Button(this.currentPhase() === TimerPhase.FOCUS ? '正计时' : '倒计时')
-          .height(34)
-          .fontSize(12)
+          .height(this.isCompactPortrait() || this.isLandscapeLayout ? 34 : 36)
+          .fontSize(this.isCompactPortrait() || this.isLandscapeLayout ? 12 : 13)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_secondary'))
           .backgroundColor($r('app.color.surface_card'))
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
-          .borderRadius(17)
-          .padding({ left: 12, right: 12 })
+          .borderRadius(18)
+          .padding({ left: 13, right: 13 })
           .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
@@ -372,9 +416,9 @@ export struct FocusTabContent {
 
   @Builder
   clockReadoutBlock() {
-    Column({ space: this.isLandscapeLayout ? 2 : 4 }) {
+    Column({ space: this.isLandscapeLayout ? 2 : 5 }) {
       Text(formatSeconds(this.getDisplaySeconds()))
-        .fontSize(this.isLandscapeLayout ? 44 : 54)
+        .fontSize(this.getClockFontSize())
         .fontWeight(FontWeight.Lighter)
         .fontColor($r('app.color.text_primary'))
         .fontFeature('"tnum" 1')
@@ -387,19 +431,19 @@ export struct FocusTabContent {
           : (this.currentPhase() === TimerPhase.BREAK
             ? (this.isLongBreak ? '长休息中 · 放松肩颈与双眼' : '轻休息片刻 · 预计 ' + formatEstimatedEndTime(this.remainingSeconds) + ' 结束')
             : `预计 ${formatEstimatedEndTime(this.remainingSeconds)} 收获「${getPlantSpeciesMeta(this.selectedPlant).name}」`))
-          .fontSize(this.isLandscapeLayout ? 12 : 13)
+          .fontSize(this.isLandscapeLayout || this.viewportW < 370 ? 12 : 13)
           .fontColor($r('app.color.text_secondary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       } else if (this.isPristineFocus()) {
         Text(`拖动圆环调时长 · 点击中央换植物（${getPlantSpeciesMeta(this.selectedPlant).name}）`)
-          .fontSize(12)
+          .fontSize(this.viewportW < 370 ? 12 : 13)
           .fontColor($r('app.color.text_tertiary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       } else {
         Text(SERENE_WHISPERS[this.whisperIndex % SERENE_WHISPERS.length])
-          .fontSize(12)
+          .fontSize(this.viewportW < 370 ? 12 : 13)
           .fontColor($r('app.color.text_tertiary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -414,7 +458,7 @@ export struct FocusTabContent {
 
   @Builder
   quickMinuteRow() {
-    Row({ space: 8 }) {
+    Row({ space: this.viewportW < 370 || this.isLandscapeLayout ? 8 : 10 }) {
       this.quickMinutePill(FOCUS_QUICK_MINUTES[0])
       this.quickMinutePill(FOCUS_QUICK_MINUTES[1])
       this.quickMinutePill(FOCUS_QUICK_MINUTES[2])
@@ -428,12 +472,12 @@ export struct FocusTabContent {
       Button(this.getPrimaryActionLabel())
         .backgroundColor(this.getPrimaryFillColor())
         .animation({ duration: 200, curve: Curve.FastOutSlowIn })
-        .width(this.isLandscapeLayout ? 196 : 210)
-        .height(this.isLandscapeLayout ? 46 : 54)
+        .width(this.getPrimaryBtnWidth())
+        .height(this.getPrimaryBtnHeight())
         .fontSize(this.isLandscapeLayout ? 15 : 16)
         .fontWeight(FontWeight.Medium)
         .fontColor('#FFFFFF')
-        .borderRadius(this.isLandscapeLayout ? 23 : 27)
+        .borderRadius(Math.round(this.getPrimaryBtnHeight() / 2))
         .shadow({
           radius: 18,
           color: this.isDark ? '#44000000' : '#26236B52',
@@ -552,13 +596,13 @@ export struct FocusTabContent {
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
-            .height(36)
+            .height(38)
             .padding({ left: 12, right: 13 })
-            .borderRadius(18)
+            .borderRadius(19)
             .backgroundColor($r('app.color.surface_card'))
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
             .constraintSize({ maxWidth: this.isLandscapeLayout ? '44%' : '47%' })
-            .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+            .responseRegion({ x: 0, y: -1, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
             .onClick(() => {
               this.showCountdownSheet = true;
@@ -692,15 +736,15 @@ export struct FocusTabContent {
           }
           .width('100%')
           .padding({
-            left: Math.max(20, this.leftSafeVp + 8),
-            right: Math.max(20, this.rightSafeVp + 8),
-            top: this.isLandscapeLayout ? Math.max(8, this.topSafeVp) : this.topSafeVp + 8,
-            bottom: this.isLandscapeLayout ? 4 : 8
+            left: Math.max(this.getSidePad(), this.leftSafeVp + 8),
+            right: Math.max(this.getSidePad(), this.rightSafeVp + 8),
+            top: this.isLandscapeLayout ? Math.max(8, this.topSafeVp) : this.topSafeVp + 10,
+            bottom: 4
           })
 
-          // 2. Responsive Centerpiece — Side-by-Side 2-Column in Landscape, Serene Vertical Stack in Portrait
+          // 2. Responsive Centerpiece — Vertically centered 2-Column in Landscape, Full-Viewport Balanced Rhythm in Portrait
           if (this.isLandscapeLayout) {
-            Row({ space: 28 }) {
+            Row({ space: Math.max(24, Math.min(44, Math.round(this.viewportW * 0.04))) }) {
               // Left Column: Interactive Draggable Growth Dial
               Column() {
                 FocusDialCanvas({
@@ -756,15 +800,18 @@ export struct FocusTabContent {
             .padding({
               left: Math.max(24, this.leftSafeVp + 12),
               right: Math.max(24, this.rightSafeVp + 12),
-              top: 2,
-              bottom: 76 + this.bottomSafeVp
+              top: 4,
+              bottom: 4
             })
+
+            // Bottom floating tab bar clearance spacer so the 2-column centerpiece sits optically centered
+            Column()
+              .width('100%')
+              .height(60 + this.bottomSafeVp)
           } else {
-            Column({ space: 14 }) {
-              Column() {
-                this.tagAndModeRow()
-              }
-              .margin({ top: 6 })
+            // Portrait Focal Group (Tag + Scalable Dial + Tabular Clock + Quick Presets)
+            Column({ space: this.isCompactPortrait() ? 10 : 16 }) {
+              this.tagAndModeRow()
 
               // Interactive Draggable Circular Growth Dial
               FocusDialCanvas({
@@ -790,10 +837,7 @@ export struct FocusTabContent {
               this.clockReadoutBlock()
 
               if (this.isPristineFocus()) {
-                Column() {
-                  this.quickMinuteRow()
-                }
-                .margin({ top: 2 })
+                this.quickMinuteRow()
               }
 
               if (this.currentPhase() === TimerPhase.BREAK && this.showBreathingGuide) {
@@ -805,21 +849,38 @@ export struct FocusTabContent {
                   }
                 })
                   .width('100%')
-                  .padding({ left: 20, right: 20 })
+                  .padding({ left: 4, right: 4 })
               }
-
-              Column() {
-                this.actionControlsBlock()
-              }
-              .margin({ top: 6 })
             }
             .width('100%')
             .alignItems(HorizontalAlign.Center)
-            .padding({ left: 16, right: 16, top: 8, bottom: 112 + this.bottomSafeVp })
+            .padding({
+              left: this.getSidePad(),
+              right: this.getSidePad(),
+              top: 8,
+              bottom: 8
+            })
+
+            // Ergonomic Thumb-Zone Primary CTA & Secondary Pills (anchored cleanly above the floating tab bar)
+            Column() {
+              this.actionControlsBlock()
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Center)
+            .padding({
+              left: this.getSidePad(),
+              right: this.getSidePad(),
+              top: 10,
+              bottom: 92 + this.bottomSafeVp
+            })
           }
         }
         .width('100%')
-        .constraintSize({ maxWidth: this.isLandscapeLayout ? 820 : 640 })
+        .constraintSize({
+          maxWidth: this.isLandscapeLayout ? 860 : 640,
+          minHeight: this.viewportH > 0 ? this.viewportH : '100%'
+        })
+        .justifyContent(FlexAlign.SpaceBetween)
         .bindSheet($$this.showPlantSheet, this.plantSheetBuilder(), {
           detents: [SheetSize.MEDIUM, SheetSize.LARGE],
           dragBar: true,
@@ -842,6 +903,12 @@ export struct FocusTabContent {
       const w = Number(newVal.width);
       const h = Number(newVal.height);
       if (!isNaN(w) && !isNaN(h) && w > 0 && h > 0) {
+        if (Math.abs(w - this.viewportW) >= 2) {
+          this.viewportW = w;
+        }
+        if (Math.abs(h - this.viewportH) >= 2) {
+          this.viewportH = h;
+        }
         const landscape = w > h && w >= 520;
         if (landscape !== this.isLandscapeLayout) {
           this.isLandscapeLayout = landscape;
@@ -849,9 +916,7 @@ export struct FocusTabContent {
             this.isDialDragging = false;
           }
         }
-        const nextSize = landscape
-          ? Math.max(172, Math.min(224, Math.round(Math.min(w * 0.32, h * 0.54))))
-          : Math.max(216, Math.min(286, Math.round(Math.min(w * 0.70, h * 0.37))));
+        const nextSize = this.computeDialSize(w, h, landscape);
         if (Math.abs(nextSize - this.dialSize) >= 4) {
           this.dialSize = nextSize;
         }

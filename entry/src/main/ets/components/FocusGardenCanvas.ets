@@ -35,7 +35,7 @@ const MEADOW_SLOTS: GardenPlotPoint[] = [
 export struct FocusGardenCanvas {
   @Prop @Watch('drawGarden') records: FocusRecord[] = [];
   @Prop @Watch('drawGarden') isDark: boolean = false;
-  @Prop canvasHeight: number = 196;
+  @Prop @Watch('drawGarden') canvasHeight: number = 196;
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
@@ -55,7 +55,9 @@ export struct FocusGardenCanvas {
     this.pendingRedraw = false;
     const w = this.widthVp;
     const h = this.canvasHeight;
-    this.ctx.clearRect(0, 0, w, h);
+    const clearW = Math.max(w, this.ctx.width > 0 ? this.ctx.width : w);
+    const clearH = Math.max(h, this.ctx.height > 0 ? this.ctx.height : h);
+    this.ctx.clearRect(0, 0, clearW, clearH);
 
     // 1. Sky gradient (warm morning mist in light, quiet starry pine night in dark)
     const skyGrad = this.ctx.createLinearGradient(0, 0, 0, h);

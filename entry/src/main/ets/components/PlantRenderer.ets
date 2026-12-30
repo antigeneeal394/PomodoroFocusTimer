@@ -7,12 +7,8 @@ function drawEllipsePath(
   rx: number,
   ry: number
 ): void {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(1, ry / Math.max(0.01, rx));
   ctx.beginPath();
-  ctx.arc(0, 0, rx, 0, Math.PI * 2);
-  ctx.restore();
+  ctx.ellipse(cx, cy, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, Math.PI * 2);
 }
 
 function drawRoundedRectPath(
@@ -515,7 +511,9 @@ export struct PlantThumbnailCanvas {
     }
     this.pendingRedraw = false;
     const size = this.canvasSize;
-    this.ctx.clearRect(0, 0, size, size);
+    const clearW = Math.max(size, this.ctx.width > 0 ? this.ctx.width : size);
+    const clearH = Math.max(size, this.ctx.height > 0 ? this.ctx.height : size);
+    this.ctx.clearRect(0, 0, clearW, clearH);
     const scale = size / 92.0;
     drawBotanicalPlant(
       this.ctx,
