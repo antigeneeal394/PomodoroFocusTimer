@@ -25,6 +25,7 @@ struct ImmersivePage {
   @StorageProp(StoreKeys.ELAPSED_SEC) elapsedSeconds: number = 0;
   @StorageProp(StoreKeys.FOCUS_MINUTES) focusMinutes: number = 25;
   @StorageProp(StoreKeys.STRICT_MODE) strictMode: boolean = false;
+  @StorageProp(StoreKeys.DND_ENABLED) dndEnabled: boolean = false;
   @StorageProp(StoreKeys.SELECTED_PLANT) selectedPlant: string = PlantSpeciesId.PINE;
   @StorageProp(StoreKeys.SELECTED_TAG_LABEL) selectedTagLabel: string = '学习';
   @StorageProp(StoreKeys.SOUND_SCENE_ID) soundSceneId: string = AmbientSoundId.NONE;
@@ -566,7 +567,7 @@ struct ImmersivePage {
 
       // Floating Top Bar (respects horizontal camera cutout in both left/right landscape)
       if (this.showControls) {
-        Row({ space: this.isLandscapeView() ? 8 : 6 }) {
+        Row({ space: this.isLandscapeView() ? 8 : 5 }) {
           Button({ type: ButtonType.Capsule }) {
             Row({ space: 5 }) {
               Image($r('app.media.ic_exit_fullscreen'))
@@ -580,7 +581,7 @@ struct ImmersivePage {
             }
           }
           .height(34)
-          .padding({ left: this.isLandscapeView() ? 12 : 10, right: this.isLandscapeView() ? 13 : 11 })
+          .padding({ left: this.isLandscapeView() ? 12 : 9, right: this.isLandscapeView() ? 13 : 10 })
           .backgroundColor('rgba(255, 255, 255, 0.12)')
           .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
@@ -598,7 +599,7 @@ struct ImmersivePage {
             .fontColor('#EEF6F1')
             .backgroundColor('rgba(255, 255, 255, 0.12)')
             .borderRadius(17)
-            .padding({ left: this.isLandscapeView() ? 12 : 10, right: this.isLandscapeView() ? 12 : 10 })
+            .padding({ left: this.isLandscapeView() ? 12 : 9, right: this.isLandscapeView() ? 12 : 9 })
             .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
@@ -614,13 +615,31 @@ struct ImmersivePage {
             .fontColor('#EEF6F1')
             .backgroundColor('rgba(255, 255, 255, 0.12)')
             .borderRadius(17)
-            .padding({ left: this.isLandscapeView() ? 12 : 10, right: this.isLandscapeView() ? 12 : 10 })
+            .padding({ left: this.isLandscapeView() ? 12 : 9, right: this.isLandscapeView() ? 12 : 9 })
             .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
               this.preferLandscape = !this.preferLandscape;
               this.controller.setImmersiveActive(true, this.preferLandscape);
             })
+
+          // Quick Focus DND toggle inside desk clock
+          Button({ type: ButtonType.Circle }) {
+            Image($r('app.media.ic_dnd'))
+              .width(16)
+              .height(16)
+              .fillColor(this.dndEnabled ? '#96B5FF' : '#EEF6F1')
+          }
+          .backgroundColor(this.dndEnabled ? 'rgba(150, 181, 255, 0.22)' : 'rgba(255, 255, 255, 0.12)')
+          .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+          .width(34)
+          .height(34)
+          .responseRegion({ x: -3, y: -3, width: 40, height: 40 })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
+          .accessibilityText(this.dndEnabled ? '关闭专注免打扰' : '开启专注免打扰')
+          .onClick(() => {
+            this.controller.toggleDndEnabled();
+          })
 
           Button({ type: ButtonType.Capsule }) {
             Text(this.soundActiveCount > 0 ? this.soundSummary : '声景')
@@ -631,9 +650,9 @@ struct ImmersivePage {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .height(34)
-          .constraintSize({ maxWidth: this.isLandscapeView() ? 128 : 80 })
+          .constraintSize({ maxWidth: this.isLandscapeView() ? 120 : 68 })
           .backgroundColor('rgba(255, 255, 255, 0.12)')
-          .padding({ left: this.isLandscapeView() ? 12 : 10, right: this.isLandscapeView() ? 12 : 10 })
+          .padding({ left: this.isLandscapeView() ? 12 : 9, right: this.isLandscapeView() ? 12 : 9 })
           .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .accessibilityText('潮汐白噪音场景')

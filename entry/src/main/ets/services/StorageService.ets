@@ -91,8 +91,10 @@ interface LegacySettingsInput {
   pauseSoundWithTimer?: boolean;
   reminderEnabled?: boolean;
   liveViewEnabled?: boolean;
+  dndEnabled?: boolean;
   hideStatusBarInFocus?: boolean;
   dndHideStatusBar?: boolean;
+  dndMuteInteractiveFeedback?: boolean;
   soundMixTracks?: SoundMixTrack[];
   countdownGoal?: Partial<CountdownGoal>;
 }
@@ -255,7 +257,11 @@ export class StorageService {
       pauseSoundWithTimer: typeof src.pauseSoundWithTimer === 'boolean' ? src.pauseSoundWithTimer : defaults.pauseSoundWithTimer,
       reminderEnabled: typeof src.reminderEnabled === 'boolean' ? src.reminderEnabled : defaults.reminderEnabled,
       liveViewEnabled: typeof src.liveViewEnabled === 'boolean' ? src.liveViewEnabled : defaults.liveViewEnabled,
+      dndEnabled: typeof src.dndEnabled === 'boolean' ? src.dndEnabled : defaults.dndEnabled,
       hideStatusBarInFocus: typeof src.hideStatusBarInFocus === 'boolean' ? src.hideStatusBarInFocus : defaults.hideStatusBarInFocus,
+      dndMuteInteractiveFeedback: typeof src.dndMuteInteractiveFeedback === 'boolean'
+        ? src.dndMuteInteractiveFeedback
+        : defaults.dndMuteInteractiveFeedback,
       soundMixTracks: rawTracks,
       countdownGoal: goal
     };
@@ -263,9 +269,15 @@ export class StorageService {
 
   private normalizeLegacySettings(src: LegacySettingsInput): TimerSettings {
     const defaults = createDefaultSettings();
+    const dndEnabled = typeof src.dndEnabled === 'boolean'
+      ? src.dndEnabled
+      : (src.hideStatusBarInFocus === true);
     const hideStatus = typeof src.hideStatusBarInFocus === 'boolean'
-      ? src.hideStatusBarInFocus
+      ? (typeof src.dndEnabled === 'boolean' ? src.hideStatusBarInFocus : (src.hideStatusBarInFocus ? true : defaults.hideStatusBarInFocus))
       : (typeof src.dndHideStatusBar === 'boolean' ? src.dndHideStatusBar : defaults.hideStatusBarInFocus);
+    const muteInteractive = typeof src.dndMuteInteractiveFeedback === 'boolean'
+      ? src.dndMuteInteractiveFeedback
+      : defaults.dndMuteInteractiveFeedback;
     const goal = src.countdownGoal && typeof src.countdownGoal === 'object'
       ? this.normalizeGoalFields(src.countdownGoal.enabled, src.countdownGoal.title, src.countdownGoal.targetDateKey)
       : createDefaultCountdownGoal();
@@ -286,7 +298,9 @@ export class StorageService {
       pauseSoundWithTimer: typeof src.pauseSoundWithTimer === 'boolean' ? src.pauseSoundWithTimer : defaults.pauseSoundWithTimer,
       reminderEnabled: typeof src.reminderEnabled === 'boolean' ? src.reminderEnabled : defaults.reminderEnabled,
       liveViewEnabled: typeof src.liveViewEnabled === 'boolean' ? src.liveViewEnabled : defaults.liveViewEnabled,
+      dndEnabled: dndEnabled,
       hideStatusBarInFocus: hideStatus,
+      dndMuteInteractiveFeedback: muteInteractive,
       soundMixTracks: Array.isArray(src.soundMixTracks) ? src.soundMixTracks : [],
       countdownGoal: goal
     };

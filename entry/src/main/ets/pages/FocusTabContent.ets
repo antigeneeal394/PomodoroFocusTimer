@@ -17,6 +17,7 @@ import { PlantPickerSheet } from '../components/PlantPickerSheet';
 import { FocusTagSheet } from '../components/FocusTagSheet';
 import { CountdownGoalSheet } from '../components/CountdownGoalSheet';
 import { BreathingGuideCard } from '../components/BreathingGuideCard';
+import { DndControlSheet } from '../components/DndControlSheet';
 
 @Component
 export struct FocusTabContent {
@@ -34,6 +35,8 @@ export struct FocusTabContent {
   @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) soundActiveCount: number = 0;
   @StorageProp(StoreKeys.COUNTDOWN_BADGE) countdownBadge: string = '';
   @StorageProp(StoreKeys.STRICT_MODE) strictMode: boolean = false;
+  @StorageProp(StoreKeys.DND_ENABLED) dndEnabled: boolean = false;
+  @StorageProp(StoreKeys.DND_ACTIVE) dndActive: boolean = false;
   @StorageProp(StoreKeys.DATA_VERSION) @Watch('syncTodayHeader') dataVersion: number = 0;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
@@ -43,6 +46,7 @@ export struct FocusTabContent {
   @StorageLink(StoreKeys.DIAL_DRAGGING) isDialDragging: boolean = false;
 
   @State showSoundSheet: boolean = false;
+  @State showDndSheet: boolean = false;
   @State showPlantSheet: boolean = false;
   @State showTagSheet: boolean = false;
   @State showCountdownSheet: boolean = false;
@@ -264,6 +268,15 @@ export struct FocusTabContent {
   }
 
   @Builder
+  dndSheetBuilder() {
+    DndControlSheet({
+      onClose: () => {
+        this.showDndSheet = false;
+      }
+    })
+  }
+
+  @Builder
   quickMinutePill(mins: number) {
     Button(`${mins}分`)
       .fontColor(this.focusMinutes === mins ? '#FFFFFF' : $r('app.color.text_secondary'))
@@ -313,6 +326,29 @@ export struct FocusTabContent {
           this.showTagSheet = true;
         }
       })
+
+      if (this.dndActive) {
+        Row({ space: 5 }) {
+          Image($r('app.media.ic_dnd'))
+            .width(13)
+            .height(13)
+            .fillColor($r('app.color.accent_countup'))
+          Text('免打扰中')
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.accent_countup'))
+        }
+        .height(34)
+        .padding({ left: 11, right: 12 })
+        .borderRadius(17)
+        .backgroundColor($r('app.color.accent_countup_soft'))
+        .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+        .accessibilityText('专注免打扰生效中，点击调整')
+        .onClick(() => {
+          this.showDndSheet = true;
+        })
+      }
 
       if (!this.isRunning && this.currentPhase() !== TimerPhase.BREAK) {
         Button(this.currentPhase() === TimerPhase.FOCUS ? '正计时' : '倒计时')
@@ -501,8 +537,8 @@ export struct FocusTabContent {
 
       Scroll() {
         Column() {
-          // 1. Ultra-clean Top Bar (Left: Countdown/Today pill, Right: Sound + 1-Tap Landscape Clock)
-          Row({ space: 8 }) {
+          // 1. Ultra-clean Top Bar (Left: Countdown/Today pill, Right: DND + Sound + 1-Tap Landscape Clock)
+          Row({ space: 6 }) {
             Row({ space: 7 }) {
               Column()
                 .width(7)
@@ -517,11 +553,11 @@ export struct FocusTabContent {
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
             .height(36)
-            .padding({ left: 13, right: 14 })
+            .padding({ left: 12, right: 13 })
             .borderRadius(18)
             .backgroundColor($r('app.color.surface_card'))
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
-            .constraintSize({ maxWidth: this.isLandscapeLayout ? '48%' : '56%' })
+            .constraintSize({ maxWidth: this.isLandscapeLayout ? '44%' : '47%' })
             .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
             .onClick(() => {
@@ -538,19 +574,64 @@ export struct FocusTabContent {
 
             Blank()
 
+            // Focus Do Not Disturb (免打扰) button (always-mounted host for DndControlSheet)
+            Stack({ alignContent: Alignment.TopEnd }) {
+              Button({ type: ButtonType.Circle }) {
+                Image($r('app.media.ic_dnd'))
+                  .width(18)
+                  .height(18)
+                  .fillColor(this.dndEnabled ? $r('app.color.accent_countup') : $r('app.color.text_primary'))
+              }
+              .backgroundColor(this.dndEnabled ? $r('app.color.accent_countup_soft') : $r('app.color.surface_card'))
+              .animation({ duration: 180, curve: Curve.FastOutSlowIn })
+              .width(38)
+              .height(38)
+              .border({
+                width: this.dndEnabled ? 0.9 : 0.5,
+                color: this.dndEnabled ? $r('app.color.accent_countup') : $r('app.color.border_hairline')
+              })
+              .responseRegion({ x: -1, y: -1, width: 40, height: 40 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
+              .accessibilityText(this.dndActive
+                ? '专注免打扰生效中，点击调整'
+                : (this.dndEnabled ? '专注免打扰已开启，点击调整' : '专注免打扰设置'))
+              .onClick(() => {
+                this.showDndSheet = true;
+              })
+
+              if (this.dndEnabled) {
+                Column()
+                  .width(8)
+                  .height(8)
+                  .borderRadius(4)
+                  .backgroundColor(this.dndActive ? $r('app.color.accent_countup') : $r('app.color.accent_focus'))
+                  .margin({ top: 2, right: 2 })
+                  .hitTestBehavior(HitTestMode.None)
+              }
+            }
+            .bindSheet($$this.showDndSheet, this.dndSheetBuilder(), {
+              detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+              dragBar: true,
+              scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+              backgroundColor: $r('app.color.page_bg'),
+              blurStyle: BlurStyle.NONE,
+              preferType: SheetType.CENTER
+            })
+
             // Soundscape button
             Stack({ alignContent: Alignment.TopEnd }) {
               Button({ type: ButtonType.Circle }) {
                 Image(this.soundActiveCount > 0 ? $r('app.media.ic_sound') : $r('app.media.ic_sound_off'))
-                  .width(19)
-                  .height(19)
+                  .width(18)
+                  .height(18)
                   .fillColor(this.soundActiveCount > 0 ? $r('app.color.accent_focus') : $r('app.color.text_primary'))
               }
               .backgroundColor(this.soundActiveCount > 0 ? $r('app.color.accent_focus_soft') : $r('app.color.surface_card'))
               .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-              .width(40)
-              .height(40)
+              .width(38)
+              .height(38)
               .border({ width: 0.5, color: $r('app.color.border_hairline') })
+              .responseRegion({ x: -1, y: -1, width: 40, height: 40 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
               .accessibilityText('潮汐白噪音场景')
               .onClick(() => {
@@ -563,7 +644,7 @@ export struct FocusTabContent {
                   .height(8)
                   .borderRadius(4)
                   .backgroundColor($r('app.color.accent_focus'))
-                  .margin({ top: 3, right: 3 })
+                  .margin({ top: 2, right: 2 })
                   .hitTestBehavior(HitTestMode.None)
               }
             }
@@ -591,7 +672,7 @@ export struct FocusTabContent {
               }
             }
             .height(38)
-            .padding({ left: 11, right: 12 })
+            .padding({ left: 10, right: 11 })
             .backgroundColor($r('app.color.surface_card'))
             .border({ width: 0.5, color: $r('app.color.border_hairline') })
             .responseRegion({ x: 0, y: -1, width: '100%', height: 40 })

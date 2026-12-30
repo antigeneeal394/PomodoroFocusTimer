@@ -330,14 +330,12 @@ export struct SettingsTabContent {
           Divider().color($r('app.color.divider_subtle')).strokeWidth(0.5)
 
           CleanToggleRow({
-            title: '专注时隐藏顶部状态栏',
-            subtitle: '减少消息图标视觉干扰，暂停或结束后自动恢复',
-            checked: this.current().hideStatusBarInFocus,
+            title: '专注免打扰模式',
+            subtitle: '专注期间自动隐藏顶部状态栏并静默非必要交互震动',
+            checked: this.current().dndEnabled,
             onToggle: (val: boolean) => {
-              if (val !== this.controller.getSettings().hideStatusBarInFocus) {
-                this.patch((d: TimerSettings) => {
-                  d.hideStatusBarInFocus = val;
-                });
+              if (val !== this.controller.getSettings().dndEnabled) {
+                this.controller.setDndEnabled(val, false);
               }
             }
           })

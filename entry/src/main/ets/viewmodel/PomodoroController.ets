@@ -25,6 +25,7 @@ import {
   getPrimaryAmbientScene,
   getTodayDateKey,
   HarvestPayload,
+  isFocusDndActive,
   PersistedTimerState,
   PlantSpeciesId,
   shouldTriggerLongBreak,
@@ -59,7 +60,7 @@ import { HapticService } from '../services/HapticService';
 import { ReminderService } from '../services/ReminderService';
 import { FormSyncService } from '../services/FormSyncService';
 import { LiveViewService } from '../services/LiveViewService';
-import { DoNotDisturbService } from '../services/DoNotDisturbService';
+import { DoNotDisturbService, RingerStatusInfo } from '../services/DoNotDisturbService';
 import { BackupOpResult, BackupService } from '../services/BackupService';
 
 const DOMAIN = 0x0001;
@@ -88,7 +89,10 @@ export class StoreKeys {
   static readonly BOTTOM_SAFE_VP: string = 'pf_bottom_safe_vp';
   static readonly LEFT_SAFE_VP: string = 'pf_left_safe_vp';
   static readonly RIGHT_SAFE_VP: string = 'pf_right_safe_vp';
+  static readonly DND_ENABLED: string = 'pf_dnd_enabled';
   static readonly DND_ACTIVE: string = 'pf_dnd_active';
+  static readonly RINGER_STATUS: string = 'pf_ringer_status';
+  static readonly SYSTEM_QUIET: string = 'pf_system_quiet';
   static readonly REQUESTED_TAB: string = 'pf_requested_tab';
   static readonly TOAST_MESSAGE: string = 'pf_toast_message';
   static readonly TOAST_TICK: string = 'pf_toast_tick';
@@ -199,7 +203,10 @@ export class PomodoroController {
     }
 
     this.haptic.setEnabled(this.settings.vibrationEnabled);
-    this.dnd.init(() => {});
+    this.dnd.init((info: RingerStatusInfo) => {
+      AppStorage.setOrCreate<string>(StoreKeys.RINGER_STATUS, info.label);
+      AppStorage.setOrCreate<boolean>(StoreKeys.SYSTEM_QUIET, info.isSilentOrVibrate);
+    });
     this.reminder.checkNotificationStatus().catch(() => {});
     this.liveView.checkEnabled().catch(() => {});
 
@@ -212,6 +219,7 @@ export class PomodoroController {
     this.restoreTimerState(savedState);
 
     this.ensureAppStorageKeys();
+    this.applyWindowPolicies();
     this.syncAllStoreState(true);
     this.syncWidgetAndLiveView();
     hilog.info(DOMAIN, TAG, `Initialized v${CURRENT_DATA_SCHEMA_VERSION}: ${this.tags.length} tags, ${this.records.length} records`);
@@ -242,7 +250,11 @@ export class PomodoroController {
     AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, 24);
     AppStorage.setOrCreate<number>(StoreKeys.LEFT_SAFE_VP, 0);
     AppStorage.setOrCreate<number>(StoreKeys.RIGHT_SAFE_VP, 0);
-    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, false);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ENABLED, this.settings.dndEnabled);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, isFocusDndActive(this.settings, this.phase, this.isRunning));
+    const ringer = this.dnd.refreshRingerStatus();
+    AppStorage.setOrCreate<string>(StoreKeys.RINGER_STATUS, ringer.label);
+    AppStorage.setOrCreate<boolean>(StoreKeys.SYSTEM_QUIET, ringer.isSilentOrVibrate);
     AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, -1);
     AppStorage.setOrCreate<string>(StoreKeys.TOAST_MESSAGE, '');
     AppStorage.setOrCreate<number>(StoreKeys.TOAST_TICK, 0);
@@ -324,6 +336,7 @@ export class PomodoroController {
       }
     }
     this.backgroundedAtMs = 0;
+    this.refreshRingerStatus();
     this.applyWindowPolicies();
   }
 
@@ -1109,6 +1122,33 @@ export class PomodoroController {
     this.syncWidgetAndLiveView();
   }
 
+  setDndEnabled(enabled: boolean, showToast: boolean = true): void {
+    if (this.settings.dndEnabled === enabled) {
+      return;
+    }
+    this.settings.dndEnabled = enabled;
+    this.storage.saveSettings(this.settings);
+    this.scheduleMirrorWrite();
+    this.applyWindowPolicies();
+    this.syncAllStoreState(true);
+    if (showToast) {
+      const activeNow = isFocusDndActive(this.settings, this.phase, this.isRunning);
+      this.showToast(enabled
+        ? (activeNow ? '专注免打扰已启动' : '已开启免打扰，开始专注时自动生效')
+        : '已关闭专注免打扰');
+    }
+  }
+
+  toggleDndEnabled(): void {
+    this.setDndEnabled(!this.settings.dndEnabled, true);
+  }
+
+  refreshRingerStatus(): void {
+    const info = this.dnd.refreshRingerStatus();
+    AppStorage.setOrCreate<string>(StoreKeys.RINGER_STATUS, info.label);
+    AppStorage.setOrCreate<boolean>(StoreKeys.SYSTEM_QUIET, info.isSilentOrVibrate);
+  }
+
   async openSystemDndSettings(): Promise<boolean> {
     return await this.dnd.openSystemDndSettings(this.context);
   }
@@ -1132,6 +1172,7 @@ export class PomodoroController {
         this.storage.saveTags(this.tags);
         this.storage.saveRecords(this.records);
         this.storage.writePrimaryMirror(this.settings, this.tags, this.records, true);
+        this.applyWindowPolicies();
         this.syncAllStoreState(true);
         this.syncWidgetAndLiveView();
       }
@@ -1182,6 +1223,8 @@ export class PomodoroController {
     this.syncSoundStoreKeys();
     AppStorage.setOrCreate<string>(StoreKeys.COUNTDOWN_BADGE, this.computeCountdownBadgeText());
     AppStorage.setOrCreate<boolean>(StoreKeys.STRICT_MODE, this.settings.strictModeEnabled);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ENABLED, this.settings.dndEnabled);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, isFocusDndActive(this.settings, this.phase, this.isRunning));
     if (bumpVersion) {
       this.bumpDataVersion();
     }
@@ -1203,8 +1246,10 @@ export class PomodoroController {
   }
 
   private applyWindowPolicies(): void {
-    const hideStatus = this.isRunning && this.phase === TimerPhase.FOCUS && this.settings.hideStatusBarInFocus;
-    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, hideStatus);
+    const dndActive = isFocusDndActive(this.settings, this.phase, this.isRunning);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ENABLED, this.settings.dndEnabled);
+    AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, dndActive);
+    this.haptic.setInteractiveMuted(dndActive && this.settings.dndMuteInteractiveFeedback);
     if (this.mainWindow) {
       try {
         const keepOn = this.isInImmersivePage || (this.isRunning && this.settings.keepScreenOn);
@@ -1213,7 +1258,7 @@ export class PomodoroController {
         // Ignore in previewer
       }
       this.dnd.applyWindowDndState(
-        hideStatus,
+        dndActive,
         this.settings.hideStatusBarInFocus,
         this.isInImmersivePage,
         this.immersiveLandscape,

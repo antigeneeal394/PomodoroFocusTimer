@@ -99,7 +99,9 @@ export interface TimerSettings {
   pauseSoundWithTimer: boolean;
   reminderEnabled: boolean;
   liveViewEnabled: boolean;
+  dndEnabled: boolean;
   hideStatusBarInFocus: boolean;
+  dndMuteInteractiveFeedback: boolean;
   soundMixTracks: SoundMixTrack[];
   countdownGoal: CountdownGoal;
 }
@@ -428,10 +430,19 @@ export function createDefaultSettings(): TimerSettings {
     pauseSoundWithTimer: true,
     reminderEnabled: true,
     liveViewEnabled: true,
-    hideStatusBarInFocus: false,
+    dndEnabled: false,
+    hideStatusBarInFocus: true,
+    dndMuteInteractiveFeedback: true,
     soundMixTracks: [],
     countdownGoal: createDefaultCountdownGoal()
   };
+}
+
+export function isFocusDndActive(settings: TimerSettings, phase: TimerPhase, isRunning: boolean): boolean {
+  if (!settings.dndEnabled || !isRunning) {
+    return false;
+  }
+  return phase === TimerPhase.FOCUS || phase === TimerPhase.COUNT_UP;
 }
 
 export function cloneMixTracks(tracks: SoundMixTrack[]): SoundMixTrack[] {
@@ -479,7 +490,9 @@ export function cloneSettings(src: TimerSettings): TimerSettings {
     pauseSoundWithTimer: src.pauseSoundWithTimer,
     reminderEnabled: src.reminderEnabled,
     liveViewEnabled: src.liveViewEnabled,
+    dndEnabled: src.dndEnabled,
     hideStatusBarInFocus: src.hideStatusBarInFocus,
+    dndMuteInteractiveFeedback: src.dndMuteInteractiveFeedback,
     soundMixTracks: cloneMixTracks(src.soundMixTracks),
     countdownGoal: {
       enabled: src.countdownGoal.enabled,
