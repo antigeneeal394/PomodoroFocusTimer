@@ -19,6 +19,7 @@ struct Index {
   @StorageProp(StoreKeys.TOAST_TICK) @Watch('onToastUpdate') toastTick: number = 0;
 
   @State toastVisible: boolean = false;
+  @State isCompactLandscape: boolean = false;
   private toastTimerId: number = -1;
   private tabsController: TabsController = new TabsController();
   private controller: PomodoroController = PomodoroController.getInstance();
@@ -93,14 +94,14 @@ struct Index {
 
   @Builder
   navTabItem(index: number, label: string, icon: Resource) {
-    Column({ space: 3 }) {
+    Column({ space: this.isCompactLandscape ? 1 : 3 }) {
       Image(icon)
-        .width(21)
-        .height(21)
+        .width(this.isCompactLandscape ? 18 : 21)
+        .height(this.isCompactLandscape ? 18 : 21)
         .fillColor(this.activeTabIndex === index ? $r('app.color.accent_focus') : $r('app.color.text_tertiary'))
 
       Text(label)
-        .fontSize(11)
+        .fontSize(this.isCompactLandscape ? 10 : 11)
         .fontWeight(this.activeTabIndex === index ? FontWeight.Bold : FontWeight.Medium)
         .fontColor(this.activeTabIndex === index ? $r('app.color.accent_focus') : $r('app.color.text_tertiary'))
         .maxLines(1)
@@ -108,10 +109,11 @@ struct Index {
     .backgroundColor(this.activeTabIndex === index ? $r('app.color.accent_focus_soft') : Color.Transparent)
     .animation({ duration: 200, curve: Curve.FastOutSlowIn })
     .layoutWeight(1)
-    .height(48)
+    .height(this.isCompactLandscape ? 38 : 48)
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
-    .borderRadius(24)
+    .borderRadius(this.isCompactLandscape ? 19 : 24)
+    .responseRegion({ x: 0, y: this.isCompactLandscape ? -2 : 0, width: '100%', height: this.isCompactLandscape ? 42 : 48 })
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.93 })
     .accessibilityGroup(true)
     .accessibilityText(`${label}标签页${this.activeTabIndex === index ? '，当前已选中' : ''}`)
@@ -156,11 +158,11 @@ struct Index {
         this.navTabItem(1, '花园', $r('app.media.ic_garden'))
         this.navTabItem(2, '设置', $r('app.media.ic_settings'))
       }
-      .width('82%')
-      .constraintSize({ maxWidth: 340 })
-      .height(58)
-      .padding({ left: 6, right: 6 })
-      .borderRadius(29)
+      .width(this.isCompactLandscape ? '56%' : '82%')
+      .constraintSize({ maxWidth: this.isCompactLandscape ? 300 : 340 })
+      .height(this.isCompactLandscape ? 46 : 58)
+      .padding({ left: 5, right: 5 })
+      .borderRadius(this.isCompactLandscape ? 23 : 29)
       .backgroundColor($r('app.color.surface_glass_bar'))
       .border({ width: 0.6, color: $r('app.color.border_hairline') })
       .shadow({
@@ -169,7 +171,7 @@ struct Index {
         offsetX: 0,
         offsetY: 8
       })
-      .margin({ bottom: Math.max(12, this.bottomSafeVp) })
+      .margin({ bottom: this.isCompactLandscape ? Math.max(8, this.bottomSafeVp) : Math.max(12, this.bottomSafeVp) })
       .zIndex(10)
       .onTouch(() => {})
 
@@ -198,7 +200,7 @@ struct Index {
           offsetX: 0,
           offsetY: 6
         })
-        .position({ x: '50%', y: this.topSafeVp + 12 })
+        .position({ x: '50%', y: this.isCompactLandscape ? Math.max(10, this.topSafeVp) : this.topSafeVp + 12 })
         .markAnchor({ x: '50%', y: 0 })
         .transition(TransitionEffect.OPACITY
           .combine(TransitionEffect.translate({ y: -12 }))
@@ -212,6 +214,16 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
+    .onAreaChange((_oldVal: Area, newVal: Area) => {
+      const w = Number(newVal.width);
+      const h = Number(newVal.height);
+      if (!isNaN(w) && !isNaN(h) && w > 0 && h > 0) {
+        const compact = w > h && h < 500;
+        if (compact !== this.isCompactLandscape) {
+          this.isCompactLandscape = compact;
+        }
+      }
+    })
     .bindSheet($$this.showHarvestSheet, this.harvestSheetBuilder(), {
       detents: [SheetSize.MEDIUM, SheetSize.LARGE],
       dragBar: true,

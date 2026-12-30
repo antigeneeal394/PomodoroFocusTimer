@@ -122,6 +122,8 @@ export struct SettingsTabContent {
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
+  @StorageProp(StoreKeys.RIGHT_SAFE_VP) rightSafeVp: number = 0;
   @State showPrivacySheet: boolean = false;
 
   private controller: PomodoroController = PomodoroController.getInstance();
@@ -541,7 +543,11 @@ export struct SettingsTabContent {
       }
       .width('100%')
       .constraintSize({ maxWidth: 680 })
-      .padding({ left: 18, right: 18, bottom: 112 + this.bottomSafeVp })
+      .padding({
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
+        bottom: 112 + this.bottomSafeVp
+      })
     }
     .width('100%')
     .height('100%')

@@ -9,6 +9,7 @@ const TAG = 'EntryAbility';
 export default class EntryAbility extends UIAbility {
   private mainWindow: window.Window | null = null;
   private pendingAction: string = '';
+  private lastPortraitTopSafeVp: number = 38;
 
   onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, 'EntryAbility onCreate');
@@ -81,43 +82,15 @@ export default class EntryAbility extends UIAbility {
         this.syncSafeAreas(win);
       }).catch(() => {});
 
-      const uiCtx = win.getUIContext();
-      const sysArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-      const cutoutArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
-      const navArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      AppStorage.setOrCreate<number>(
-        StoreKeys.TOP_SAFE_VP,
-        this.resolveTopSafeVp(uiCtx, sysArea.topRect.height, cutoutArea.topRect.top, cutoutArea.topRect.height)
-      );
-      const bottomVp = uiCtx.px2vp(navArea.bottomRect.height);
-      AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, bottomVp > 0 ? bottomVp : 16);
-
+      this.syncSafeAreas(win);
       this.applySystemBarColors(win, AppStorage.get<boolean>(StoreKeys.IS_DARK) === true);
 
-      win.on('avoidAreaChange', (data: window.AvoidAreaOptions) => {
-        const ctx = win.getUIContext();
-        if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
-          const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
-          const resolvedTop = this.resolveTopSafeVp(
-            ctx,
-            data.area.topRect.height,
-            cutout.topRect.top,
-            cutout.topRect.height
-          );
-          AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, resolvedTop);
-        } else if (data.type === window.AvoidAreaType.TYPE_CUTOUT) {
-          const sys = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-          const resolvedTop = this.resolveTopSafeVp(
-            ctx,
-            sys.topRect.height,
-            data.area.topRect.top,
-            data.area.topRect.height
-          );
-          AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, resolvedTop);
-        } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
-          const navBottomVp = ctx.px2vp(data.area.bottomRect.height);
-          AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, navBottomVp > 0 ? navBottomVp : 16);
-        }
+      win.on('avoidAreaChange', (_data: window.AvoidAreaOptions) => {
+        this.syncSafeAreas(win);
+      });
+
+      win.on('windowSizeChange', (_size: window.Size) => {
+        this.syncSafeAreas(win);
       });
     } catch (err) {
       hilog.debug(DOMAIN, TAG, `configureImmersiveWindow skipped: ${JSON.stringify(err)}`);
@@ -130,26 +103,74 @@ export default class EntryAbility extends UIAbility {
       const sysArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
       const cutoutArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
       const navArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+      const winProps = win.getWindowProperties();
+      const winWidthPx = winProps && winProps.windowRect ? winProps.windowRect.width : 0;
+      const winHeightPx = winProps && winProps.windowRect ? winProps.windowRect.height : 0;
+      const isLandscapeWin = winWidthPx > winHeightPx && winWidthPx > 0;
+
       AppStorage.setOrCreate<number>(
         StoreKeys.TOP_SAFE_VP,
-        this.resolveTopSafeVp(uiCtx, sysArea.topRect.height, cutoutArea.topRect.top, cutoutArea.topRect.height)
+        this.resolveTopSafeVp(
+          uiCtx,
+          sysArea.topRect.height,
+          cutoutArea.topRect.top,
+          cutoutArea.topRect.height,
+          isLandscapeWin
+        )
       );
       const bottomVp = uiCtx.px2vp(navArea.bottomRect.height);
-      AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, bottomVp > 0 ? bottomVp : 16);
+      AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, bottomVp > 0 ? bottomVp : (isLandscapeWin ? 10 : 16));
+
+      // Horizontal camera cutout & system bar avoidance for left-landscape and right-landscape modes
+      const cutoutLeftPx = cutoutArea.leftRect.width > 0
+        ? cutoutArea.leftRect.left + cutoutArea.leftRect.width
+        : 0;
+      const sysLeftPx = sysArea.leftRect.width > 0
+        ? sysArea.leftRect.left + sysArea.leftRect.width
+        : 0;
+      const leftSafeVp = Math.max(0, Math.round(uiCtx.px2vp(Math.max(cutoutLeftPx, sysLeftPx))));
+
+      const cutoutRightPx = cutoutArea.rightRect.width > 0
+        ? (winWidthPx > 0 && cutoutArea.rightRect.left > 0
+          ? Math.max(cutoutArea.rightRect.width, winWidthPx - cutoutArea.rightRect.left)
+          : cutoutArea.rightRect.width)
+        : 0;
+      const sysRightPx = sysArea.rightRect.width > 0
+        ? (winWidthPx > 0 && sysArea.rightRect.left > 0
+          ? Math.max(sysArea.rightRect.width, winWidthPx - sysArea.rightRect.left)
+          : sysArea.rightRect.width)
+        : 0;
+      const rightSafeVp = Math.max(0, Math.round(uiCtx.px2vp(Math.max(cutoutRightPx, sysRightPx))));
+
+      AppStorage.setOrCreate<number>(StoreKeys.LEFT_SAFE_VP, leftSafeVp);
+      AppStorage.setOrCreate<number>(StoreKeys.RIGHT_SAFE_VP, rightSafeVp);
     } catch (err) {
       // Fallback defaults stay intact
     }
   }
 
-  private resolveTopSafeVp(uiCtx: UIContext, sysTopPx: number, cutoutTopPx: number, cutoutHeightPx: number): number {
+  private resolveTopSafeVp(
+    uiCtx: UIContext,
+    sysTopPx: number,
+    cutoutTopPx: number,
+    cutoutHeightPx: number,
+    isLandscapeWin: boolean
+  ): number {
     const sysTopVp = uiCtx.px2vp(sysTopPx);
     const cutoutTopVp = cutoutHeightPx > 0 ? uiCtx.px2vp(cutoutTopPx + cutoutHeightPx) : 0;
-    const existingTop = AppStorage.get<number>(StoreKeys.TOP_SAFE_VP) ?? 38;
     const isDndActive = AppStorage.get<boolean>(StoreKeys.DND_ACTIVE) === true;
-    // Preserve previous status-bar height only while Focus DND hides the bar; use compact top margin in floating/split windows
     let resolvedTop = Math.max(sysTopVp, cutoutTopVp);
+    if (!isLandscapeWin && resolvedTop > 0) {
+      this.lastPortraitTopSafeVp = resolvedTop;
+    }
+    // Preserve portrait status-bar height only in portrait while Focus DND hides the bar;
+    // never carry a tall portrait top inset into landscape windows
     if (resolvedTop === 0) {
-      resolvedTop = isDndActive ? existingTop : 12;
+      if (isLandscapeWin) {
+        resolvedTop = 12;
+      } else {
+        resolvedTop = isDndActive ? this.lastPortraitTopSafeVp : 12;
+      }
     }
     return resolvedTop;
   }
@@ -173,6 +194,7 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DARK, isDark);
     if (this.mainWindow) {
       this.applySystemBarColors(this.mainWindow, isDark);
+      this.syncSafeAreas(this.mainWindow);
     }
   }
 
@@ -188,6 +210,7 @@ export default class EntryAbility extends UIAbility {
     if (this.mainWindow) {
       try {
         this.mainWindow.off('avoidAreaChange');
+        this.mainWindow.off('windowSizeChange');
       } catch (err) {
         // Ignore
       }

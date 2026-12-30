@@ -18,6 +18,14 @@ export class DoNotDisturbService {
   private systemQuiet: boolean = false;
   private onRingerChangeCb: ((info: RingerStatusInfo) => void) | null = null;
   private lastAppliedOrientation: window.Orientation | null = null;
+  private restoreAutoRotateTimerId: number = -1;
+
+  private clearRestoreAutoRotateTimer(): void {
+    if (this.restoreAutoRotateTimerId !== -1) {
+      clearTimeout(this.restoreAutoRotateTimerId);
+      this.restoreAutoRotateTimerId = -1;
+    }
+  }
 
   init(onRingerChange: (info: RingerStatusInfo) => void): void {
     this.release();
@@ -91,6 +99,7 @@ export class DoNotDisturbService {
   }
 
   resetWindowState(): void {
+    this.clearRestoreAutoRotateTimer();
     this.lastAppliedOrientation = null;
   }
 
@@ -106,8 +115,10 @@ export class DoNotDisturbService {
     }
     try {
       if (isInImmersivePage) {
+        this.clearRestoreAutoRotateTimer();
         win.setWindowSystemBarEnable([]).catch(() => {});
         // Inside ImmersivePage, honor the user's explicit Landscape / Portrait toggle immediately
+        // AUTO_ROTATION_LANDSCAPE ignores rotation lock and allows both left & right landscape desk placement
         const targetOrientation = preferLandscape
           ? window.Orientation.AUTO_ROTATION_LANDSCAPE
           : window.Orientation.PORTRAIT;
@@ -116,8 +127,24 @@ export class DoNotDisturbService {
           win.setPreferredOrientation(targetOrientation).catch(() => {});
         }
       } else {
-        // Respect system auto-rotation setting so tablets & foldables are never force-locked to portrait
-        if (this.lastAppliedOrientation !== null && this.lastAppliedOrientation !== window.Orientation.AUTO_ROTATION_RESTRICTED) {
+        // If returning from forced landscape ImmersivePage, snap back to portrait first so rotation-locked
+        // phones do not remain stuck sideways, then relax to AUTO_ROTATION_RESTRICTED so free rotation still works
+        if (this.lastAppliedOrientation === window.Orientation.AUTO_ROTATION_LANDSCAPE) {
+          this.clearRestoreAutoRotateTimer();
+          this.lastAppliedOrientation = window.Orientation.PORTRAIT;
+          win.setPreferredOrientation(window.Orientation.PORTRAIT).catch(() => {});
+          this.restoreAutoRotateTimerId = setTimeout(() => {
+            this.restoreAutoRotateTimerId = -1;
+            if (this.lastAppliedOrientation === window.Orientation.PORTRAIT) {
+              this.lastAppliedOrientation = window.Orientation.AUTO_ROTATION_RESTRICTED;
+              win.setPreferredOrientation(window.Orientation.AUTO_ROTATION_RESTRICTED).catch(() => {});
+            }
+          }, 320);
+        } else if (
+          this.restoreAutoRotateTimerId === -1 &&
+          this.lastAppliedOrientation !== null &&
+          this.lastAppliedOrientation !== window.Orientation.AUTO_ROTATION_RESTRICTED
+        ) {
           this.lastAppliedOrientation = window.Orientation.AUTO_ROTATION_RESTRICTED;
           win.setPreferredOrientation(window.Orientation.AUTO_ROTATION_RESTRICTED).catch(() => {});
         }
@@ -163,6 +190,7 @@ export class DoNotDisturbService {
   }
 
   release(): void {
+    this.clearRestoreAutoRotateTimer();
     if (this.volumeGroupManager) {
       try {
         this.volumeGroupManager.off('ringerModeChange');

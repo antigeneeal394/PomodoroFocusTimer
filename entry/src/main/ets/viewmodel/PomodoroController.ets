@@ -86,6 +86,8 @@ export class StoreKeys {
   static readonly IS_DARK: string = 'pf_is_dark';
   static readonly TOP_SAFE_VP: string = 'pf_top_safe_vp';
   static readonly BOTTOM_SAFE_VP: string = 'pf_bottom_safe_vp';
+  static readonly LEFT_SAFE_VP: string = 'pf_left_safe_vp';
+  static readonly RIGHT_SAFE_VP: string = 'pf_right_safe_vp';
   static readonly DND_ACTIVE: string = 'pf_dnd_active';
   static readonly REQUESTED_TAB: string = 'pf_requested_tab';
   static readonly TOAST_MESSAGE: string = 'pf_toast_message';
@@ -238,6 +240,8 @@ export class PomodoroController {
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DARK, false);
     AppStorage.setOrCreate<number>(StoreKeys.TOP_SAFE_VP, 38);
     AppStorage.setOrCreate<number>(StoreKeys.BOTTOM_SAFE_VP, 24);
+    AppStorage.setOrCreate<number>(StoreKeys.LEFT_SAFE_VP, 0);
+    AppStorage.setOrCreate<number>(StoreKeys.RIGHT_SAFE_VP, 0);
     AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, false);
     AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, -1);
     AppStorage.setOrCreate<string>(StoreKeys.TOAST_MESSAGE, '');

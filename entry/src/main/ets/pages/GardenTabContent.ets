@@ -51,6 +51,8 @@ export struct GardenTabContent {
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
+  @StorageProp(StoreKeys.RIGHT_SAFE_VP) rightSafeVp: number = 0;
 
   @State selectedRange: GardenRange = GardenRange.TODAY;
   @State insightTab: number = 0; // 0: 近 7 日趋势, 1: 标签占比
@@ -571,7 +573,11 @@ export struct GardenTabContent {
       }
       .width('100%')
       .constraintSize({ maxWidth: 680 })
-      .padding({ left: 18, right: 18, bottom: 112 + this.bottomSafeVp })
+      .padding({
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
+        bottom: 112 + this.bottomSafeVp
+      })
     }
     .width('100%')
     .height('100%')

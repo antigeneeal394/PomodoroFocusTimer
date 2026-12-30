@@ -1,6 +1,7 @@
 import {
   AmbientSoundId,
   computeGrowthStage,
+  formatEstimatedEndTime,
   formatSeconds,
   getAmbientSoundOption,
   getPlantSpeciesMeta,
@@ -22,6 +23,8 @@ struct ImmersivePage {
   @StorageProp(StoreKeys.REMAINING_SEC) remainingSeconds: number = 1500;
   @StorageProp(StoreKeys.TOTAL_SEC) totalSeconds: number = 1500;
   @StorageProp(StoreKeys.ELAPSED_SEC) elapsedSeconds: number = 0;
+  @StorageProp(StoreKeys.FOCUS_MINUTES) focusMinutes: number = 25;
+  @StorageProp(StoreKeys.STRICT_MODE) strictMode: boolean = false;
   @StorageProp(StoreKeys.SELECTED_PLANT) selectedPlant: string = PlantSpeciesId.PINE;
   @StorageProp(StoreKeys.SELECTED_TAG_LABEL) selectedTagLabel: string = '学习';
   @StorageProp(StoreKeys.SOUND_SCENE_ID) soundSceneId: string = AmbientSoundId.NONE;
@@ -30,11 +33,16 @@ struct ImmersivePage {
   @StorageProp(StoreKeys.EXIT_IMMERSIVE_TICK) @Watch('onExitImmersiveRequest') exitImmersiveTick: number = 0;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
+  @StorageProp(StoreKeys.RIGHT_SAFE_VP) rightSafeVp: number = 0;
 
+  // Enter directly into Landscape Desk Flip Clock mode (1-tap from Focus page)
   @State showControls: boolean = true;
-  @State isFlipClockMode: boolean = false;
-  @State preferLandscape: boolean = false;
+  @State isFlipClockMode: boolean = true;
+  @State preferLandscape: boolean = true;
   @State showSoundSheet: boolean = false;
+  @State viewportW: number = 780;
+  @State viewportH: number = 360;
   @State burnInX: number = 0;
   @State burnInY: number = 0;
 
@@ -54,6 +62,7 @@ struct ImmersivePage {
 
   aboutToAppear(): void {
     this.lastHandledExitTick = this.exitImmersiveTick;
+    this.controller.setImmersiveActive(true, this.preferLandscape);
   }
 
   onPageShow(): void {
@@ -111,6 +120,14 @@ struct ImmersivePage {
     return TimerPhase.FOCUS;
   }
 
+  private isLandscapeView(): boolean {
+    return this.viewportW > this.viewportH;
+  }
+
+  private isPristineFocus(): boolean {
+    return this.currentPhase() === TimerPhase.FOCUS && !this.isRunning && this.remainingSeconds === this.totalSeconds;
+  }
+
   private getDisplaySeconds(): number {
     return this.currentPhase() === TimerPhase.COUNT_UP ? this.elapsedSeconds : this.remainingSeconds;
   }
@@ -125,12 +142,67 @@ struct ImmersivePage {
     return Math.max(0, Math.min(1, (this.totalSeconds - this.remainingSeconds) / this.totalSeconds));
   }
 
+  private getCanFinishEarly(): boolean {
+    if (this.currentPhase() === TimerPhase.FOCUS) {
+      return (this.totalSeconds - this.remainingSeconds) >= 60;
+    }
+    if (this.currentPhase() === TimerPhase.COUNT_UP) {
+      return this.elapsedSeconds >= 60;
+    }
+    return false;
+  }
+
+  private getAccentHex(): string {
+    const cur = this.currentPhase();
+    if (cur === TimerPhase.BREAK) {
+      return '#6CCBE0';
+    }
+    if (cur === TimerPhase.COUNT_UP) {
+      return '#96B5FF';
+    }
+    return '#6DD4A6';
+  }
+
+  private getPrimaryBtnFill(): string {
+    if (this.isRunning) {
+      return 'rgba(255, 255, 255, 0.16)';
+    }
+    const cur = this.currentPhase();
+    if (cur === TimerPhase.BREAK) {
+      return '#1D6478';
+    }
+    if (cur === TimerPhase.COUNT_UP) {
+      return '#3B539B';
+    }
+    return '#236B52';
+  }
+
   private getBadgeText(): string {
     const cur = this.currentPhase();
     if (cur === TimerPhase.BREAK) {
       return this.isLongBreak ? '长休恢复 · 放松远眺' : '轻休片刻 · 静心舒展';
     }
+    if (cur === TimerPhase.COUNT_UP) {
+      return `${this.selectedTagLabel} · 自由正计时`;
+    }
     return `${this.selectedTagLabel} · ${getPlantSpeciesMeta(this.selectedPlant).name}`;
+  }
+
+  private getStatusSubtitle(): string {
+    const cur = this.currentPhase();
+    if (this.isRunning) {
+      if (cur === TimerPhase.COUNT_UP) {
+        return `${getPlantSpeciesMeta(this.selectedPlant).name}正在自由生长中`;
+      }
+      if (cur === TimerPhase.BREAK) {
+        return `预计 ${formatEstimatedEndTime(this.remainingSeconds)} 结束休息`;
+      }
+      return `预计 ${formatEstimatedEndTime(this.remainingSeconds)} 收获「${getPlantSpeciesMeta(this.selectedPlant).name}」`;
+    }
+    if (this.isPristineFocus()) {
+      return this.showControls ? '轻点空白处隐藏按钮 · 安心横放桌面计时' : '轻点屏幕唤出控制栏';
+    }
+    return cur === TimerPhase.BREAK ? '休息已暂停' : '专注已暂停';
   }
 
   private getPrimaryControlLabel(): string {
@@ -166,6 +238,100 @@ struct ImmersivePage {
     return this.isRunning ? computeGrowthStage(this.getProgress(), true, false) : 3;
   }
 
+  private getFlipTileWidth(partCount: number): number {
+    if (this.isLandscapeView()) {
+      if (partCount >= 3) {
+        return Math.max(86, Math.min(130, Math.round(Math.min(this.viewportW * 0.18, this.viewportH * 0.36))));
+      }
+      return Math.max(114, Math.min(172, Math.round(Math.min(this.viewportW * 0.24, this.viewportH * 0.44))));
+    }
+    return partCount >= 3 ? 90 : 124;
+  }
+
+  private getFlipTileHeight(partCount: number): number {
+    if (this.isLandscapeView()) {
+      if (partCount >= 3) {
+        return Math.max(88, Math.min(126, Math.round(this.viewportH * 0.34)));
+      }
+      return Math.max(96, Math.min(144, Math.round(this.viewportH * 0.37)));
+    }
+    return partCount >= 3 ? 102 : 136;
+  }
+
+  private getFlipFontSize(partCount: number): number {
+    const h = this.getFlipTileHeight(partCount);
+    return Math.max(40, Math.min(82, Math.round(h * 0.55)));
+  }
+
+  private getLandscapePlantSize(): number {
+    return Math.max(112, Math.min(156, Math.round(this.viewportH * 0.40)));
+  }
+
+  private getHorizontalLeftPad(): number {
+    return this.isLandscapeView() ? Math.max(20, this.leftSafeVp + 10) : 16;
+  }
+
+  private getHorizontalRightPad(): number {
+    return this.isLandscapeView() ? Math.max(20, this.rightSafeVp + 10) : 16;
+  }
+
+  private handleAbandonPress(): void {
+    const cur = this.currentPhase();
+    if (cur === TimerPhase.BREAK) {
+      this.controller.abandonCurrentSession();
+      return;
+    }
+    const focusedSec = cur === TimerPhase.COUNT_UP
+      ? this.elapsedSeconds
+      : Math.max(0, this.totalSeconds - this.remainingSeconds);
+    if (focusedSec < 60) {
+      this.controller.abandonCurrentSession();
+      return;
+    }
+    const plantName = getPlantSpeciesMeta(this.selectedPlant).name;
+    const msg = this.strictMode && cur === TimerPhase.FOCUS
+      ? `深度专注已开启，现在放弃会导致这株「${plantName}」枯萎。确定放弃吗？`
+      : `已专注 ${Math.max(1, Math.round(focusedSec / 60))} 分钟，放弃将不计入花园。也可选择「提前收成」。`;
+    this.getUIContext().showAlertDialog({
+      title: '放弃本次专注？',
+      message: msg,
+      primaryButton: {
+        value: '继续专注',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: this.strictMode && cur === TimerPhase.FOCUS ? '确认放弃' : '放弃本次',
+        fontColor: $r('app.color.danger'),
+        action: () => {
+          this.controller.abandonCurrentSession();
+        }
+      }
+    });
+  }
+
+  private handleEarlyFinishPress(): void {
+    const focusedSec = this.currentPhase() === TimerPhase.COUNT_UP
+      ? this.elapsedSeconds
+      : Math.max(0, this.totalSeconds - this.remainingSeconds);
+    const mins = Math.max(1, Math.round(focusedSec / 60));
+    const plantName = getPlantSpeciesMeta(this.selectedPlant).name;
+    this.getUIContext().showAlertDialog({
+      title: '提前收成本次专注？',
+      message: `将已专注的 ${mins} 分钟记入花园，并收获一株「${plantName}」。`,
+      primaryButton: {
+        value: '继续专注',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: '收下成果',
+        fontColor: $r('app.color.accent_focus'),
+        action: () => {
+          this.controller.finishEarlyAndSave();
+        }
+      }
+    });
+  }
+
   private exitImmersive(): void {
     this.controller.setImmersiveActive(false, false);
     try {
@@ -185,44 +351,70 @@ struct ImmersivePage {
   }
 
   @Builder
+  flipColonSeparator() {
+    Column({ space: 10 }) {
+      Column()
+        .width(6)
+        .height(6)
+        .borderRadius(3)
+        .backgroundColor(this.getAccentHex())
+      Column()
+        .width(6)
+        .height(6)
+        .borderRadius(3)
+        .backgroundColor(this.getAccentHex())
+    }
+    .margin({ bottom: 18 })
+  }
+
+  @Builder
   flipTileCard(slotIndex: number, unit: string, partCount: number) {
-    Column({ space: this.preferLandscape ? 4 : 6 }) {
+    Column({ space: 5 }) {
       Stack({ alignContent: Alignment.Center }) {
         Column()
-          .width(partCount >= 3 ? (this.preferLandscape ? 82 : 88) : (this.preferLandscape ? 104 : 118))
-          .height(partCount >= 3 ? (this.preferLandscape ? 86 : 98) : (this.preferLandscape ? 98 : 128))
-          .borderRadius(20)
-          .backgroundColor('#182420')
-          .border({ width: 0.8, color: 'rgba(234, 244, 238, 0.14)' })
+          .width(this.getFlipTileWidth(partCount))
+          .height(this.getFlipTileHeight(partCount))
+          .borderRadius(22)
+          .backgroundColor('#16211D')
+          .border({ width: 0.9, color: 'rgba(234, 244, 238, 0.14)' })
+          .shadow({
+            radius: 20,
+            color: '#66000000',
+            offsetX: 0,
+            offsetY: 8
+          })
 
+        // Subtle mechanical split-flap hinge line
         Divider()
-          .width(partCount >= 3 ? (this.preferLandscape ? 82 : 88) : (this.preferLandscape ? 104 : 118))
-          .color('#99000000')
-          .strokeWidth(1.5)
+          .width(this.getFlipTileWidth(partCount))
+          .color('#B3000000')
+          .strokeWidth(2)
 
         Text(splitClockParts(this.getDisplaySeconds())[slotIndex] || '00')
-          .fontSize(partCount >= 3 ? (this.preferLandscape ? 42 : 46) : (this.preferLandscape ? 54 : 62))
+          .fontSize(this.getFlipFontSize(partCount))
           .fontWeight(FontWeight.Bold)
-          .fontColor('#EEF6F1')
+          .fontColor('#F1F7F4')
           .fontFeature('"tnum" 1')
+          .letterSpacing(1)
           .maxLines(1)
       }
 
       Text(unit)
         .fontSize(11)
-        .fontColor('rgba(234, 244, 238, 0.55)')
+        .fontWeight(FontWeight.Medium)
+        .fontColor('rgba(234, 244, 238, 0.56)')
     }
   }
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      // Deep atmospheric night backdrop matching current soundscape
+      // Deep AMOLED-friendly night backdrop matching current Tide soundscape
       Column()
         .linearGradient({
           angle: 180,
           colors: [
             [getAmbientSoundOption(this.soundSceneId).darkGradTop, 0.0],
-            ['#090D0B', 1.0]
+            ['#080C0A', 1.0]
           ]
         })
         .width('100%')
@@ -233,15 +425,16 @@ struct ImmersivePage {
           });
         })
 
-      // Center Zen Showcase — adapts cleanly to Landscape (horizontal Row) vs Portrait (vertical Column)
-      if (this.preferLandscape && !this.isFlipClockMode) {
-        Row({ space: 28 }) {
+      // Center Desk Clock Showcase — auto-adapts to actual Landscape vs Portrait viewport
+      if (this.isLandscapeView() && !this.isFlipClockMode) {
+        // Landscape Botanical Companion Clock (Left living plant, Right jumbo clock)
+        Row({ space: 32 }) {
           PlantThumbnailCanvas({
             plantId: this.getShowcasePlant(),
             stage: this.getShowcaseStage(),
             withered: false,
             isDark: true,
-            canvasSize: 122,
+            canvasSize: this.getLandscapePlantSize(),
             trackVisibility: true
           })
 
@@ -251,11 +444,11 @@ struct ImmersivePage {
                 .width(7)
                 .height(7)
                 .borderRadius(4)
-                .backgroundColor(this.currentPhase() === TimerPhase.BREAK ? '#6CCBE0' : '#6DD4A6')
+                .backgroundColor(this.getAccentHex())
               Text(this.getBadgeText())
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
-                .fontColor('rgba(234, 244, 238, 0.84)')
+                .fontColor('rgba(234, 244, 238, 0.86)')
                 .maxLines(1)
             }
             .padding({ left: 12, right: 12, top: 5, bottom: 5 })
@@ -263,11 +456,16 @@ struct ImmersivePage {
             .backgroundColor('rgba(255, 255, 255, 0.08)')
 
             Text(formatSeconds(this.getDisplaySeconds()))
-              .fontSize(64)
+              .fontSize(Math.max(58, Math.min(82, Math.round(this.viewportH * 0.21))))
               .fontWeight(FontWeight.Lighter)
-              .fontColor('#F0F7F3')
+              .fontColor('#F1F7F4')
               .fontFeature('"tnum" 1')
-              .letterSpacing(3)
+              .letterSpacing(4)
+              .maxLines(1)
+
+            Text(this.getStatusSubtitle())
+              .fontSize(12)
+              .fontColor('rgba(234, 244, 238, 0.62)')
               .maxLines(1)
 
             Progress({
@@ -275,9 +473,9 @@ struct ImmersivePage {
               total: 100,
               type: ProgressType.Linear
             })
-              .width(210)
+              .width(240)
               .height(4)
-              .color(this.currentPhase() === TimerPhase.BREAK ? '#6CCBE0' : '#6DD4A6')
+              .color(this.getAccentHex())
               .backgroundColor('rgba(234, 244, 238, 0.14)')
               .style({ strokeWidth: 4 })
           }
@@ -287,34 +485,39 @@ struct ImmersivePage {
         .translate({ x: this.burnInX, y: this.burnInY })
         .hitTestBehavior(HitTestMode.None)
       } else {
-        Column({ space: this.preferLandscape ? 12 : 18 }) {
+        // Giant Split-Flap Desk Clock (Landscape & Portrait) OR Portrait Botanical Clock
+        Column({ space: this.isLandscapeView() ? 10 : 18 }) {
           Row({ space: 8 }) {
             Column()
               .width(7)
               .height(7)
               .borderRadius(4)
-              .backgroundColor(this.currentPhase() === TimerPhase.BREAK ? '#6CCBE0' : '#6DD4A6')
+              .backgroundColor(this.getAccentHex())
             Text(this.getBadgeText())
-              .fontSize(14)
+              .fontSize(this.isLandscapeView() ? 13 : 14)
               .fontWeight(FontWeight.Medium)
-              .fontColor('rgba(234, 244, 238, 0.82)')
+              .fontColor('rgba(234, 244, 238, 0.86)')
               .maxLines(1)
           }
-          .padding({ left: 14, right: 14, top: 6, bottom: 6 })
-          .borderRadius(16)
+          .padding({ left: 14, right: 14, top: 5, bottom: 5 })
+          .borderRadius(15)
           .backgroundColor('rgba(255, 255, 255, 0.08)')
 
           if (this.isFlipClockMode) {
-            Row({ space: 12 }) {
+            Row({ space: this.isLandscapeView() ? 14 : 10 }) {
               if (splitClockParts(this.getDisplaySeconds()).length >= 3) {
                 this.flipTileCard(0, '时', 3)
+                this.flipColonSeparator()
                 this.flipTileCard(1, '分', 3)
+                this.flipColonSeparator()
                 this.flipTileCard(2, '秒', 3)
               } else {
                 this.flipTileCard(0, '分', 2)
+                this.flipColonSeparator()
                 this.flipTileCard(1, '秒', 2)
               }
             }
+            .alignItems(VerticalAlign.Center)
           } else {
             Column({ space: 16 }) {
               PlantThumbnailCanvas({
@@ -329,7 +532,7 @@ struct ImmersivePage {
               Text(formatSeconds(this.getDisplaySeconds()))
                 .fontSize(74)
                 .fontWeight(FontWeight.Lighter)
-                .fontColor('#F0F7F3')
+                .fontColor('#F1F7F4')
                 .fontFeature('"tnum" 1')
                 .letterSpacing(3)
                 .maxLines(1)
@@ -337,51 +540,65 @@ struct ImmersivePage {
             .alignItems(HorizontalAlign.Center)
           }
 
-          // Minimal progress hairline
-          Progress({
-            value: Math.round(this.getProgress() * 100),
-            total: 100,
-            type: ProgressType.Linear
-          })
-            .width(200)
-            .height(4)
-            .color(this.currentPhase() === TimerPhase.BREAK ? '#6CCBE0' : '#6DD4A6')
-            .backgroundColor('rgba(234, 244, 238, 0.14)')
-            .style({ strokeWidth: 4 })
+          Column({ space: 6 }) {
+            Progress({
+              value: Math.round(this.getProgress() * 100),
+              total: 100,
+              type: ProgressType.Linear
+            })
+              .width(this.isLandscapeView() ? 280 : 210)
+              .height(4)
+              .color(this.getAccentHex())
+              .backgroundColor('rgba(234, 244, 238, 0.14)')
+              .style({ strokeWidth: 4 })
+
+            Text(this.getStatusSubtitle())
+              .fontSize(11)
+              .fontColor('rgba(234, 244, 238, 0.58)')
+              .maxLines(1)
+          }
+          .alignItems(HorizontalAlign.Center)
         }
         .alignItems(HorizontalAlign.Center)
         .translate({ x: this.burnInX, y: this.burnInY })
         .hitTestBehavior(HitTestMode.None)
       }
 
-      // Floating Top Bar (tap backdrop to show/hide)
+      // Floating Top Bar (respects horizontal camera cutout in both left/right landscape)
       if (this.showControls) {
-        Row({ space: 8 }) {
-          Button({ type: ButtonType.Circle }) {
-            Image($r('app.media.ic_exit_fullscreen'))
-              .width(18)
-              .height(18)
-              .fillColor('#EEF6F1')
+        Row({ space: this.isLandscapeView() ? 8 : 6 }) {
+          Button({ type: ButtonType.Capsule }) {
+            Row({ space: 5 }) {
+              Image($r('app.media.ic_exit_fullscreen'))
+                .width(15)
+                .height(15)
+                .fillColor('#EEF6F1')
+              Text('退出')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#EEF6F1')
+            }
           }
-          .width(40)
-          .height(40)
+          .height(34)
+          .padding({ left: this.isLandscapeView() ? 12 : 10, right: this.isLandscapeView() ? 13 : 11 })
           .backgroundColor('rgba(255, 255, 255, 0.12)')
-          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
-          .accessibilityText('退出全屏禅境')
+          .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+          .accessibilityText('退出横屏专注时钟')
           .onClick(() => {
             this.exitImmersive();
           })
 
           Blank()
 
-          Button(this.isFlipClockMode ? '植物视图' : '翻页时钟')
+          Button(this.isFlipClockMode ? '植物时钟' : '翻页时钟')
             .height(34)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
             .fontColor('#EEF6F1')
             .backgroundColor('rgba(255, 255, 255, 0.12)')
             .borderRadius(17)
-            .padding({ left: 12, right: 12 })
+            .padding({ left: this.isLandscapeView() ? 12 : 10, right: this.isLandscapeView() ? 12 : 10 })
             .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
@@ -390,14 +607,14 @@ struct ImmersivePage {
               });
             })
 
-          Button(this.preferLandscape ? '竖屏' : '横屏')
+          Button(this.preferLandscape ? '切竖屏' : '切横屏')
             .height(34)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
             .fontColor('#EEF6F1')
             .backgroundColor('rgba(255, 255, 255, 0.12)')
             .borderRadius(17)
-            .padding({ left: 12, right: 12 })
+            .padding({ left: this.isLandscapeView() ? 12 : 10, right: this.isLandscapeView() ? 12 : 10 })
             .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .onClick(() => {
@@ -414,9 +631,9 @@ struct ImmersivePage {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .height(34)
-          .constraintSize({ maxWidth: 108 })
+          .constraintSize({ maxWidth: this.isLandscapeView() ? 128 : 80 })
           .backgroundColor('rgba(255, 255, 255, 0.12)')
-          .padding({ left: 12, right: 12 })
+          .padding({ left: this.isLandscapeView() ? 12 : 10, right: this.isLandscapeView() ? 12 : 10 })
           .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .accessibilityText('潮汐白噪音场景')
@@ -425,32 +642,119 @@ struct ImmersivePage {
           })
         }
         .width('100%')
-        .padding({ left: 16, right: 16, top: Math.max(16, this.topSafeVp) })
+        .padding({
+          left: this.getHorizontalLeftPad(),
+          right: this.getHorizontalRightPad(),
+          top: this.isLandscapeView() ? Math.max(12, this.topSafeVp) : Math.max(16, this.topSafeVp)
+        })
         .position({ x: 0, y: 0 })
         .hitTestBehavior(HitTestMode.Transparent)
         .transition(TransitionEffect.OPACITY.animation({ duration: 200, curve: Curve.FastOutSlowIn }))
 
-        // Floating Bottom Play/Pause Control
-        Row({ space: 14 }) {
+        // Floating Bottom Controls (complete timing workflow directly inside landscape desk clock)
+        Row({ space: this.isLandscapeView() ? 10 : 7 }) {
+          if (this.isPristineFocus()) {
+            Button('-5分')
+              .height(36)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#EEF6F1')
+              .backgroundColor('rgba(255, 255, 255, 0.12)')
+              .borderRadius(18)
+              .padding({ left: this.isLandscapeView() ? 13 : 11, right: this.isLandscapeView() ? 13 : 11 })
+              .enabled(this.focusMinutes > 5)
+              .opacity(this.focusMinutes > 5 ? 1.0 : 0.4)
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+              .onClick(() => {
+                this.controller.setDialFocusMinutes(this.focusMinutes - 5);
+              })
+          } else if (this.currentPhase() === TimerPhase.FOCUS && this.isRunning) {
+            Button('+5分')
+              .height(36)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#EEF6F1')
+              .backgroundColor('rgba(255, 255, 255, 0.12)')
+              .borderRadius(18)
+              .padding({ left: this.isLandscapeView() ? 13 : 11, right: this.isLandscapeView() ? 13 : 11 })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+              .onClick(() => {
+                this.controller.addExtraFiveMinutes();
+              })
+          }
+
           Button(this.getPrimaryControlLabel())
-            .backgroundColor(this.isRunning
-              ? 'rgba(255, 255, 255, 0.16)'
-              : (this.currentPhase() === TimerPhase.BREAK ? '#1D6478' : '#236B52'))
+            .backgroundColor(this.getPrimaryBtnFill())
             .animation({ duration: 180, curve: Curve.FastOutSlowIn })
-            .height(46)
-            .padding({ left: 28, right: 28 })
-            .fontSize(15)
+            .height(44)
+            .padding({ left: this.isLandscapeView() ? 26 : 20, right: this.isLandscapeView() ? 26 : 20 })
+            .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor('#FFFFFF')
-            .borderRadius(23)
+            .borderRadius(22)
             .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.95 })
             .onClick(() => {
               this.controller.toggleStartPause();
             })
+
+          if (this.isPristineFocus()) {
+            Button('+5分')
+              .height(36)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#EEF6F1')
+              .backgroundColor('rgba(255, 255, 255, 0.12)')
+              .borderRadius(18)
+              .padding({ left: this.isLandscapeView() ? 13 : 11, right: this.isLandscapeView() ? 13 : 11 })
+              .enabled(this.focusMinutes < 120)
+              .opacity(this.focusMinutes < 120 ? 1.0 : 0.4)
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+              .onClick(() => {
+                this.controller.setDialFocusMinutes(this.focusMinutes + 5);
+              })
+          } else {
+            if (this.getCanFinishEarly()) {
+              Button('提前收成')
+                .height(36)
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#6DD4A6')
+                .backgroundColor('rgba(109, 212, 166, 0.18)')
+                .borderRadius(18)
+                .padding({ left: this.isLandscapeView() ? 13 : 11, right: this.isLandscapeView() ? 13 : 11 })
+                .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+                .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+                .onClick(() => {
+                  this.handleEarlyFinishPress();
+                })
+            }
+
+            Button(this.currentPhase() === TimerPhase.BREAK ? '跳过休息' : '放弃')
+              .height(36)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.strictMode && this.currentPhase() === TimerPhase.FOCUS ? '#F0837B' : 'rgba(234, 244, 238, 0.85)')
+              .backgroundColor('rgba(255, 255, 255, 0.12)')
+              .borderRadius(18)
+              .padding({ left: this.isLandscapeView() ? 13 : 11, right: this.isLandscapeView() ? 13 : 11 })
+              .responseRegion({ x: 0, y: -2, width: '100%', height: 40 })
+              .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+              .onClick(() => {
+                this.handleAbandonPress();
+              })
+          }
         }
         .width('100%')
         .justifyContent(FlexAlign.Center)
-        .padding({ bottom: this.preferLandscape ? Math.max(14, this.bottomSafeVp) : Math.max(24, this.bottomSafeVp + 12) })
+        .alignItems(VerticalAlign.Center)
+        .padding({
+          left: this.getHorizontalLeftPad(),
+          right: this.getHorizontalRightPad(),
+          bottom: this.isLandscapeView() ? Math.max(12, this.bottomSafeVp) : Math.max(24, this.bottomSafeVp + 12)
+        })
         .position({ x: 0, y: '100%' })
         .markAnchor({ x: 0, y: '100%' })
         .hitTestBehavior(HitTestMode.Transparent)
@@ -459,7 +763,17 @@ struct ImmersivePage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#090D0B')
+    .backgroundColor('#080C0A')
+    .onAreaChange((_oldVal: Area, newVal: Area) => {
+      const w = Number(newVal.width);
+      const h = Number(newVal.height);
+      if (!isNaN(w) && !isNaN(h) && w > 0 && h > 0) {
+        if (Math.abs(w - this.viewportW) >= 2 || Math.abs(h - this.viewportH) >= 2) {
+          this.viewportW = w;
+          this.viewportH = h;
+        }
+      }
+    })
     .bindSheet($$this.showSoundSheet, this.soundSheetBuilder(), {
       detents: [SheetSize.MEDIUM, SheetSize.LARGE],
       dragBar: true,
