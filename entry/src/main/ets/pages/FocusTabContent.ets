@@ -344,7 +344,7 @@ export struct FocusTabContent {
 
   @Builder
   tagAndModeRow() {
-    Row({ space: 8 }) {
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
       Row({ space: 6 }) {
         Column()
           .width(8)
@@ -368,7 +368,8 @@ export struct FocusTabContent {
       }
       .height(this.isCompactPortrait() || this.isLandscapeLayout ? 34 : 36)
       .padding({ left: 13, right: 13 })
-      .constraintSize({ maxWidth: this.isLandscapeLayout ? 190 : Math.max(140, Math.round(this.viewportW * 0.52)) })
+      .margin({ left: 4, right: 4, top: 2, bottom: 2 })
+      .constraintSize({ maxWidth: this.isLandscapeLayout ? 190 : Math.max(120, Math.min(200, Math.round(this.viewportW * 0.50))) })
       .borderRadius(18)
       .backgroundColor($r('app.color.surface_card'))
       .border({ width: 0.5, color: $r('app.color.border_hairline') })
@@ -395,6 +396,7 @@ export struct FocusTabContent {
         }
         .height(this.isCompactPortrait() || this.isLandscapeLayout ? 34 : 36)
         .padding({ left: 10, right: 11 })
+        .margin({ left: 4, right: 4, top: 2, bottom: 2 })
         .borderRadius(18)
         .backgroundColor($r('app.color.accent_countup_soft'))
         .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
@@ -415,6 +417,7 @@ export struct FocusTabContent {
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
           .borderRadius(18)
           .padding({ left: 12, right: 12 })
+          .margin({ left: 4, right: 4, top: 2, bottom: 2 })
           .responseRegion({ x: 0, y: -3, width: '100%', height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => {
@@ -423,6 +426,7 @@ export struct FocusTabContent {
           })
       }
     }
+    .width('100%')
   }
 
   @Builder
@@ -460,6 +464,14 @@ export struct FocusTabContent {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .textAlign(TextAlign.Center)
           .width('100%')
+      } else if (this.currentPhase() === TimerPhase.COUNT_UP && this.elapsedSeconds === 0) {
+        Text(`不限时长自由专注 · 点击中央换植物（${getPlantSpeciesMeta(this.selectedPlant).name}）`)
+          .fontSize(this.viewportW < 370 ? 12 : 13)
+          .fontColor($r('app.color.text_tertiary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textAlign(TextAlign.Center)
+          .width('100%')
       } else {
         Text(SERENE_WHISPERS[this.whisperIndex % SERENE_WHISPERS.length])
           .fontSize(this.viewportW < 370 ? 12 : 13)
@@ -490,6 +502,19 @@ export struct FocusTabContent {
     .constraintSize({ maxWidth: this.isLandscapeLayout ? 290 : 324 })
   }
 
+  private hasContextualSecondaryActions(): boolean {
+    if (this.currentPhase() === TimerPhase.BREAK) {
+      return true;
+    }
+    if (this.isRunning) {
+      return true;
+    }
+    if (this.currentPhase() === TimerPhase.COUNT_UP) {
+      return this.elapsedSeconds > 0;
+    }
+    return !this.isPristineFocus();
+  }
+
   @Builder
   actionControlsBlock() {
     Column({ space: this.isLandscapeLayout ? 8 : 12 }) {
@@ -514,7 +539,7 @@ export struct FocusTabContent {
         })
 
       // Quiet contextual actions (Flex wrap guarantees zero clipping on 320vp screens or large fonts)
-      if (this.isRunning || !this.isPristineFocus() || this.currentPhase() === TimerPhase.BREAK) {
+      if (this.hasContextualSecondaryActions()) {
         Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
           if (this.currentPhase() === TimerPhase.BREAK) {
             Button(this.showBreathingGuide ? '收起呼吸' : '正念呼吸')
@@ -889,8 +914,8 @@ export struct FocusTabContent {
             .width('100%')
             .alignItems(HorizontalAlign.Center)
             .padding({
-              left: this.getSidePad(),
-              right: this.getSidePad(),
+              left: Math.max(this.getSidePad(), this.leftSafeVp + 8),
+              right: Math.max(this.getSidePad(), this.rightSafeVp + 8),
               top: 8,
               bottom: 8
             })
@@ -902,10 +927,10 @@ export struct FocusTabContent {
             .width('100%')
             .alignItems(HorizontalAlign.Center)
             .padding({
-              left: this.getSidePad(),
-              right: this.getSidePad(),
+              left: Math.max(this.getSidePad(), this.leftSafeVp + 8),
+              right: Math.max(this.getSidePad(), this.rightSafeVp + 8),
               top: 10,
-              bottom: 92 + this.bottomSafeVp
+              bottom: (this.viewportH > 0 && this.viewportH < 500 ? 68 : 92) + this.bottomSafeVp
             })
           }
         }

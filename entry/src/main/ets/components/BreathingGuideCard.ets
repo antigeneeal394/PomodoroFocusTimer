@@ -11,16 +11,28 @@ export struct BreathingGuideCard {
   private timerId: number = -1;
   private initTimerId: number = -1;
   private tickInCycle: number = 0;
+  private isCardVisible: boolean = true;
 
   aboutToAppear(): void {
     this.phaseLabel = '缓慢吸气';
     this.phaseTip = '用鼻深吸，放松双肩与眼周';
     this.phaseCountdown = 4;
     this.orbScale = 0.76;
-    this.initTimerId = setTimeout(() => {
-      this.initTimerId = -1;
-      this.runOrbAnimation(3800, 1.12);
-    }, 60);
+    this.startBreathingLoop(true);
+  }
+
+  aboutToDisappear(): void {
+    this.stopBreathingLoop();
+  }
+
+  private startBreathingLoop(withInitialPulse: boolean): void {
+    this.stopBreathingLoop();
+    if (withInitialPulse) {
+      this.initTimerId = setTimeout(() => {
+        this.initTimerId = -1;
+        this.runOrbAnimation(3800, 1.12);
+      }, 60);
+    }
     this.timerId = setInterval(() => {
       this.tickInCycle = (this.tickInCycle + 1) % 14;
       if (this.tickInCycle === 0) {
@@ -30,7 +42,7 @@ export struct BreathingGuideCard {
     }, 1000);
   }
 
-  aboutToDisappear(): void {
+  private stopBreathingLoop(): void {
     if (this.initTimerId !== -1) {
       clearTimeout(this.initTimerId);
       this.initTimerId = -1;
@@ -149,5 +161,17 @@ export struct BreathingGuideCard {
     .borderRadius(20)
     .backgroundColor($r('app.color.surface_card_solid'))
     .border({ width: 0.8, color: $r('app.color.accent_break') })
+    .onVisibleAreaChange([0.0, 0.01], (_isExpanding: boolean, currentRatio: number) => {
+      const visible = currentRatio > 0;
+      if (visible === this.isCardVisible) {
+        return;
+      }
+      this.isCardVisible = visible;
+      if (visible) {
+        this.startBreathingLoop(false);
+      } else {
+        this.stopBreathingLoop();
+      }
+    })
   }
 }

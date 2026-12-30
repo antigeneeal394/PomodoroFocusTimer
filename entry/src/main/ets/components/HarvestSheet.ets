@@ -13,9 +13,17 @@ export struct HarvestSheet {
   @State noteInput: string = '';
 
   private controller: PomodoroController = PomodoroController.getInstance();
+  private handledViaButton: boolean = false;
 
   aboutToAppear(): void {
     this.noteInput = '';
+    this.handledViaButton = false;
+  }
+
+  aboutToDisappear(): void {
+    if (!this.handledViaButton && this.noteInput.trim().length > 0) {
+      this.controller.saveHarvestNoteIfPresent(this.noteInput);
+    }
   }
 
   private isBreakAutoRunning(): boolean {
@@ -127,8 +135,10 @@ export struct HarvestSheet {
           .fontColor('#FFFFFF')
           .backgroundColor($r('app.color.accent_break_fill'))
           .borderRadius(24)
+          .padding({ left: 12, right: 12 })
           .clickEffect({ level: ClickEffectLevel.MIDDLE, scale: 0.96 })
           .onClick(() => {
+            this.handledViaButton = true;
             this.controller.dismissHarvest(this.noteInput, true);
           })
 
@@ -140,8 +150,10 @@ export struct HarvestSheet {
           .fontColor($r('app.color.accent_focus'))
           .backgroundColor($r('app.color.accent_focus_soft'))
           .borderRadius(22)
+          .padding({ left: 12, right: 12 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
           .onClick(() => {
+            this.handledViaButton = true;
             this.controller.dismissHarvest(this.noteInput, false);
           })
       }

@@ -104,6 +104,7 @@ export struct RecordEditorSheet {
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
           if (this.record) {
             Text(`${this.record.dateKey} · ${formatTimeHM(this.record.startedAt)}–${formatTimeHM(this.record.completedAt)} · ${getPlantSpeciesMeta(this.record.plantId).name}`)
               .fontSize(12)

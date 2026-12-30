@@ -193,12 +193,16 @@ export default class EntryAbility extends UIAbility {
     const isDark = newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
     AppStorage.setOrCreate<boolean>(StoreKeys.IS_DARK, isDark);
     if (this.mainWindow) {
-      this.applySystemBarColors(this.mainWindow, isDark);
+      const useLightIcons = isDark || PomodoroController.getInstance().isImmersiveActive();
+      this.applySystemBarColors(this.mainWindow, useLightIcons);
       this.syncSafeAreas(this.mainWindow);
     }
   }
 
   onForeground(): void {
+    if (this.mainWindow) {
+      this.syncSafeAreas(this.mainWindow);
+    }
     PomodoroController.getInstance().onAppForeground();
   }
 

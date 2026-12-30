@@ -264,6 +264,10 @@ export class PomodoroController {
   }
 
   private restoreTimerState(saved: PersistedTimerState): void {
+    this.stopTicker();
+    this.isRunning = false;
+    this.targetEndTimeMs = 0;
+    this.countUpStartTimeMs = 0;
     this.phase = saved.phase;
     this.isLongBreak = saved.isLongBreak;
     this.totalSeconds = saved.totalSeconds > 0 ? saved.totalSeconds : this.settings.focusMinutes * 60;
@@ -311,6 +315,10 @@ export class PomodoroController {
     this.applyWindowPolicies();
   }
 
+  isImmersiveActive(): boolean {
+    return this.isInImmersivePage;
+  }
+
   handleExternalAction(action: string): void {
     if (action === 'open_focus') {
       AppStorage.setOrCreate<number>(StoreKeys.REQUESTED_TAB, 0);
@@ -326,16 +334,27 @@ export class PomodoroController {
   }
 
   onAppForeground(): void {
+    const bgAt = this.backgroundedAtMs;
+    this.backgroundedAtMs = 0;
     if (this.isRunning) {
       this.reconcileRunningClock();
-      if (this.settings.strictModeEnabled && this.phase === TimerPhase.FOCUS && this.backgroundedAtMs > 0) {
-        const awaySec = Math.floor((Date.now() - this.backgroundedAtMs) / 1000);
+      if (this.phase === TimerPhase.COUNT_UP) {
+        AppStorage.setOrCreate<number>(StoreKeys.ELAPSED_SEC, this.elapsedSeconds);
+      } else {
+        AppStorage.setOrCreate<number>(StoreKeys.REMAINING_SEC, this.remainingSeconds);
+        if (this.remainingSeconds <= 0) {
+          this.refreshRingerStatus();
+          this.handlePhaseComplete(false);
+          return;
+        }
+      }
+      if (this.settings.strictModeEnabled && this.phase === TimerPhase.FOCUS && bgAt > 0) {
+        const awaySec = Math.floor((Date.now() - bgAt) / 1000);
         if (awaySec >= 25) {
           this.showToast(`刚才离开专注 ${awaySec} 秒，深呼吸回到当下吧`);
         }
       }
     }
-    this.backgroundedAtMs = 0;
     this.refreshRingerStatus();
     this.applyWindowPolicies();
   }
@@ -776,6 +795,7 @@ export class PomodoroController {
     this.records = [record].concat(this.records).slice(0, 1500);
     this.storage.saveRecords(this.records);
     this.scheduleMirrorWrite();
+    this.bumpDataVersion();
     return record;
   }
 
@@ -819,6 +839,14 @@ export class PomodoroController {
     this.pendingHarvestForIndex = false;
     if (AppStorage.get<boolean>(StoreKeys.HARVEST_OPEN) === true) {
       AppStorage.setOrCreate<boolean>(StoreKeys.HARVEST_OPEN, false);
+    }
+  }
+
+  saveHarvestNoteIfPresent(noteText: string): void {
+    const harvest = this.lastHarvest;
+    const trimmed = noteText.trim().substring(0, 120);
+    if (harvest && trimmed.length > 0) {
+      this.updateRecordNote(harvest.recordId, trimmed);
     }
   }
 
@@ -1043,7 +1071,8 @@ export class PomodoroController {
   }
 
   updateFocusRecord(recordId: string, durationMinutes: number, tagId: string, note: string): boolean {
-    const tag = this.tags.find((t: FocusTag) => t.id === tagId) ?? this.getActiveTag();
+    const matchedTag = this.tags.find((t: FocusTag) => t.id === tagId);
+    const fallbackTag = this.getActiveTag();
     const safeMins = Math.max(1, Math.min(240, Math.round(durationMinutes)));
     const safeNote = note.trim().substring(0, 120);
     let found = false;
@@ -1052,11 +1081,15 @@ export class PomodoroController {
       const r = this.records[i];
       if (r.id === recordId) {
         found = true;
+        const keepDeletedTag = !matchedTag && tagId === r.tagId && r.tagLabel.length > 0;
+        const nextTagId = matchedTag ? matchedTag.id : (keepDeletedTag ? r.tagId : fallbackTag.id);
+        const nextTagLabel = matchedTag ? matchedTag.label : (keepDeletedTag ? r.tagLabel : fallbackTag.label);
+        const nextTagColor = matchedTag ? matchedTag.color : (keepDeletedTag ? r.tagColor : fallbackTag.color);
         next.push({
           id: r.id,
-          tagId: tag.id,
-          tagLabel: tag.label,
-          tagColor: tag.color,
+          tagId: nextTagId,
+          tagLabel: nextTagLabel,
+          tagColor: nextTagColor,
           plantId: r.plantId,
           durationMinutes: safeMins,
           startedAt: Math.max(0, r.completedAt - safeMins * 60000),
@@ -1099,18 +1132,31 @@ export class PomodoroController {
   updateSettings(next: TimerSettings): void {
     const normalized = this.storage.normalizeSettings(next);
     const breakChanged = normalized.breakMinutes !== this.settings.breakMinutes;
+    const longBreakChanged = normalized.longBreakMinutes !== this.settings.longBreakMinutes;
+    const reminderTurnedOn = !this.settings.reminderEnabled && normalized.reminderEnabled;
     this.settings = normalized;
     this.haptic.setEnabled(this.settings.vibrationEnabled);
     this.storage.saveSettings(this.settings);
     this.scheduleMirrorWrite();
 
-    if (!this.isRunning && this.phase === TimerPhase.BREAK && !this.isLongBreak && breakChanged) {
-      this.totalSeconds = this.settings.breakMinutes * 60;
-      this.remainingSeconds = this.totalSeconds;
+    if (!this.isRunning && this.phase === TimerPhase.BREAK && this.remainingSeconds === this.totalSeconds) {
+      if (!this.isLongBreak && breakChanged) {
+        this.totalSeconds = this.settings.breakMinutes * 60;
+        this.remainingSeconds = this.totalSeconds;
+      } else if (this.isLongBreak && longBreakChanged) {
+        this.totalSeconds = this.settings.longBreakMinutes * 60;
+        this.remainingSeconds = this.totalSeconds;
+      }
     }
 
     if (!this.settings.reminderEnabled) {
       this.reminder.cancelActiveReminder().catch(() => {});
+    } else if (reminderTurnedOn && this.isRunning && this.phase !== TimerPhase.COUNT_UP && this.remainingSeconds > 1) {
+      this.reminder.ensureNotificationPermission(this.context, false).then((granted: boolean) => {
+        if (granted && this.isRunning && this.phase !== TimerPhase.COUNT_UP) {
+          this.reminder.scheduleTimerReminder(this.remainingSeconds, this.phase, this.getActiveTag().label).catch(() => {});
+        }
+      }).catch(() => {});
     }
     if (!this.settings.liveViewEnabled) {
       this.liveView.stop(false, this.phase).catch(() => {});
@@ -1247,6 +1293,7 @@ export class PomodoroController {
 
   private applyWindowPolicies(): void {
     const dndActive = isFocusDndActive(this.settings, this.phase, this.isRunning);
+    const isDark = AppStorage.get<boolean>(StoreKeys.IS_DARK) === true;
     AppStorage.setOrCreate<boolean>(StoreKeys.DND_ENABLED, this.settings.dndEnabled);
     AppStorage.setOrCreate<boolean>(StoreKeys.DND_ACTIVE, dndActive);
     this.haptic.setInteractiveMuted(dndActive && this.settings.dndMuteInteractiveFeedback);
@@ -1262,6 +1309,7 @@ export class PomodoroController {
         this.settings.hideStatusBarInFocus,
         this.isInImmersivePage,
         this.immersiveLandscape,
+        isDark,
         this.mainWindow
       );
     }
@@ -1314,7 +1362,7 @@ export class PomodoroController {
     };
     this.formSync.pushToAllWidgets(payload).catch(() => {});
 
-    if (this.settings.liveViewEnabled && this.isRunning) {
+    if (this.settings.liveViewEnabled && (this.isRunning || this.liveView.hasActiveLiveView())) {
       this.liveView.startOrUpdate(
         this.phase,
         displaySec,
@@ -1343,7 +1391,13 @@ export class PomodoroController {
       this.dialPersistTimerId = -1;
       this.storage.saveSettings(this.settings);
     }
+    if (!this.isRunning && this.liveView.hasActiveLiveView()) {
+      this.liveView.stop(false, this.phase).catch(() => {});
+    }
     this.persistTimerState();
+    this.isRunning = false;
+    this.targetEndTimeMs = 0;
+    this.countUpStartTimeMs = 0;
     this.dnd.release();
     this.haptic.release();
     this.audio.releaseAll().catch(() => {});

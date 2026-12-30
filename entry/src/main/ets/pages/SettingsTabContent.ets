@@ -112,6 +112,7 @@ struct CleanToggleRow {
 
       Toggle({ type: ToggleType.Switch, isOn: this.checked })
         .selectedColor($r('app.color.accent_focus_fill'))
+        .accessibilityText(this.title)
         .onChange((val: boolean) => {
           if (this.onToggle) {
             this.onToggle(val);
@@ -426,15 +427,19 @@ export struct SettingsTabContent {
 
           Divider().color($r('app.color.divider_subtle')).strokeWidth(0.5)
 
-          Row() {
+          Row({ space: 8 }) {
             Column({ space: 2 }) {
               Text('系统声音与全局免打扰')
                 .fontSize(15)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_primary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
               Text('如需屏蔽来电与三方弹窗，可一键前往系统设置')
                 .fontSize(12)
                 .fontColor($r('app.color.text_secondary'))
+                .maxLines(2)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
             .alignItems(HorizontalAlign.Start)
             .layoutWeight(1)
@@ -447,6 +452,8 @@ export struct SettingsTabContent {
           .width('100%')
           .constraintSize({ minHeight: 52 })
           .padding({ top: 10, bottom: 10 })
+          .accessibilityGroup(true)
+          .accessibilityText('系统声音与全局免打扰，前往系统设置')
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
           .onClick(() => {
             this.controller.openSystemDndSettings().catch(() => {});
@@ -475,6 +482,7 @@ export struct SettingsTabContent {
               .fontColor($r('app.color.accent_focus'))
               .backgroundColor($r('app.color.accent_focus_soft'))
               .borderRadius(16)
+              .padding({ left: 8, right: 8 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
               .onClick(() => {
                 this.controller.exportJsonBackup().catch(() => {});
@@ -488,6 +496,7 @@ export struct SettingsTabContent {
               .fontColor($r('app.color.text_primary'))
               .backgroundColor($r('app.color.surface_pill'))
               .borderRadius(16)
+              .padding({ left: 8, right: 8 })
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
               .onClick(() => {
                 this.controller.importJsonBackup().catch(() => {});
@@ -495,15 +504,19 @@ export struct SettingsTabContent {
           }
           .width('100%')
 
-          Row() {
+          Row({ space: 8 }) {
             Column({ space: 2 }) {
               Text('隐私保护与权限说明')
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_primary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
               Text(`纯本地离线 · 桌面卡片 ${this.controller.getWidgetCount()} 张 · ${this.controller.getAppVersionLabel()}`)
                 .fontSize(12)
                 .fontColor($r('app.color.text_secondary'))
+                .maxLines(2)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
             .alignItems(HorizontalAlign.Start)
             .layoutWeight(1)
@@ -516,6 +529,8 @@ export struct SettingsTabContent {
           .width('100%')
           .constraintSize({ minHeight: 48 })
           .padding({ top: 6, bottom: 4 })
+          .accessibilityGroup(true)
+          .accessibilityText('隐私保护与权限说明')
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
           .onClick(() => {
             this.showPrivacySheet = true;

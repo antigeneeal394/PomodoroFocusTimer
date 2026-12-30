@@ -216,7 +216,7 @@ export class StorageService {
       ? targetDateKey.trim()
       : '';
     return {
-      enabled: enabled === true && cleanTitle.length > 0,
+      enabled: enabled === true && cleanTitle.length > 0 && cleanDate.length > 0,
       title: cleanTitle,
       targetDateKey: cleanDate
     };

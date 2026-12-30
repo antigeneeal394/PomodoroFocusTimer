@@ -153,7 +153,6 @@ export struct GardenTabContent {
       record: this.editingRecord,
       onClose: () => {
         this.showRecordEditor = false;
-        this.editingRecord = null;
       }
     })
   }
@@ -168,7 +167,7 @@ export struct GardenTabContent {
       .fontSize(12)
       .fontWeight(this.selectedRange === range ? FontWeight.Medium : FontWeight.Regular)
       .borderRadius(16)
-      .padding({ left: 12, right: 12 })
+      .padding({ left: 10, right: 10 })
       .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
       .onClick(() => {
@@ -180,11 +179,11 @@ export struct GardenTabContent {
     Scroll() {
       Column({ space: 16 }) {
         // Header + Range Switcher
-        Row({ space: 10 }) {
+        Row({ space: 8 }) {
           Column({ space: 2 }) {
             Text('专注花园')
               .fontSize(26)
-              .minFontSize(19)
+              .minFontSize(16)
               .maxFontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
@@ -207,23 +206,29 @@ export struct GardenTabContent {
           .borderRadius(19)
           .backgroundColor($r('app.color.surface_card_solid'))
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
+          .flexShrink(0)
         }
         .width('100%')
         .padding({ top: this.topSafeVp + 10 })
 
         // 1. Visual Botanical Garden Hero Card
         Column({ space: 14 }) {
-          Row() {
+          Row({ space: 8 }) {
             Text(this.getRangeTitle())
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
+              .maxLines(1)
+              .flexShrink(0)
             Blank()
             Text(this.gardenSummary.witheredCount > 0
               ? `育成 ${this.gardenSummary.grownCount} 株 · 枯萎 ${this.gardenSummary.witheredCount} 株`
               : `育成 ${this.gardenSummary.grownCount} 株植物`)
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
           }
           .width('100%')
 
@@ -255,19 +260,23 @@ export struct GardenTabContent {
 
           // Clean Daily Goal Strip
           Column({ space: 6 }) {
-            Row() {
+            Row({ space: 8 }) {
               Text(this.goalProgress.isAchieved
                 ? `今日目标已达成 · ${this.goalProgress.completedMinutes}/${this.goalProgress.goalMinutes} 分钟`
                 : `今日目标 ${this.goalProgress.completedMinutes}/${this.goalProgress.goalMinutes} 分钟`)
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.goalProgress.isAchieved ? $r('app.color.accent_focus') : $r('app.color.text_secondary'))
-              Blank()
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .layoutWeight(1)
               Text(`${this.goalProgress.percent}%`)
                 .fontSize(12)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.accent_focus'))
                 .fontFeature('"tnum" 1')
+                .maxLines(1)
+                .flexShrink(0)
             }
             .width('100%')
 
@@ -502,6 +511,7 @@ export struct GardenTabContent {
                     .fontWeight(this.selectedDayIndex === index ? FontWeight.Bold : FontWeight.Regular)
                     .fontColor(this.selectedDayIndex === index ? $r('app.color.accent_focus') : $r('app.color.text_tertiary'))
                     .fontFeature('"tnum" 1')
+                    .maxLines(1)
                     .height(14)
 
                   Column() {
@@ -512,7 +522,7 @@ export struct GardenTabContent {
                         ? $r('app.color.accent_focus')
                         : (item.totalMinutes > 0 ? $r('app.color.accent_focus_soft') : $r('app.color.ring_track')))
                       .animation({ duration: 200, curve: Curve.FastOutSlowIn })
-                      .width(22)
+                      .width(20)
                       .borderRadius({ topLeft: 8, topRight: 8, bottomLeft: 4, bottomRight: 4 })
                   }
                   .height(100)
@@ -522,6 +532,7 @@ export struct GardenTabContent {
                     .fontSize(11)
                     .fontWeight(this.selectedDayIndex === index || item.isToday ? FontWeight.Bold : FontWeight.Regular)
                     .fontColor(this.selectedDayIndex === index ? $r('app.color.accent_focus') : $r('app.color.text_secondary'))
+                    .maxLines(1)
                 }
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Center)
@@ -544,23 +555,30 @@ export struct GardenTabContent {
               Column({ space: 12 }) {
                 ForEach(this.tagBreakdown, (item: TagBreakdownItem) => {
                   Column({ space: 5 }) {
-                    Row() {
+                    Row({ space: 8 }) {
                       Row({ space: 6 }) {
                         Column()
                           .width(8)
                           .height(8)
                           .borderRadius(4)
                           .backgroundColor(item.color)
+                          .flexShrink(0)
                         Text(item.label)
                           .fontSize(13)
                           .fontWeight(FontWeight.Medium)
                           .fontColor($r('app.color.text_primary'))
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          .flexShrink(1)
                       }
-                      Blank()
+                      .layoutWeight(1)
+
                       Text(`${formatMinutesReadable(item.minutes)} · ${item.percent}%`)
                         .fontSize(12)
                         .fontColor($r('app.color.text_secondary'))
                         .fontFeature('"tnum" 1')
+                        .maxLines(1)
+                        .flexShrink(0)
                     }
                     .width('100%')
 

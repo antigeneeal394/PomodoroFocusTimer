@@ -32,6 +32,8 @@ struct ImmersivePage {
   @StorageProp(StoreKeys.SOUND_SUMMARY) soundSummary: string = '静谧无声';
   @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) soundActiveCount: number = 0;
   @StorageProp(StoreKeys.EXIT_IMMERSIVE_TICK) @Watch('onExitImmersiveRequest') exitImmersiveTick: number = 0;
+  @StorageProp(StoreKeys.TOAST_MESSAGE) toastMessage: string = '';
+  @StorageProp(StoreKeys.TOAST_TICK) @Watch('onToastUpdate') toastTick: number = 0;
   @StorageProp(StoreKeys.TOP_SAFE_VP) topSafeVp: number = 38;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
   @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
@@ -42,6 +44,7 @@ struct ImmersivePage {
   @State isFlipClockMode: boolean = true;
   @State preferLandscape: boolean = true;
   @State showSoundSheet: boolean = false;
+  @State toastVisible: boolean = false;
   @State viewportW: number = 780;
   @State viewportH: number = 360;
   @State burnInX: number = 0;
@@ -49,8 +52,10 @@ struct ImmersivePage {
 
   private controller: PomodoroController = PomodoroController.getInstance();
   private burnInTimerId: number = -1;
+  private toastTimerId: number = -1;
   private burnInTick: number = 0;
   private lastHandledExitTick: number = 0;
+  private lastHandledToastTick: number = 0;
 
   pageTransition(): void {
     PageTransitionEnter({ type: RouteType.Push, duration: 240, curve: Curve.FastOutSlowIn })
@@ -63,6 +68,7 @@ struct ImmersivePage {
 
   aboutToAppear(): void {
     this.lastHandledExitTick = this.exitImmersiveTick;
+    this.lastHandledToastTick = this.toastTick;
     this.controller.setImmersiveActive(true, this.preferLandscape);
   }
 
@@ -78,6 +84,10 @@ struct ImmersivePage {
 
   aboutToDisappear(): void {
     this.stopBurnInShift();
+    if (this.toastTimerId !== -1) {
+      clearTimeout(this.toastTimerId);
+      this.toastTimerId = -1;
+    }
     this.controller.setImmersiveActive(false, false);
   }
 
@@ -92,6 +102,33 @@ struct ImmersivePage {
       this.showSoundSheet = false;
       this.exitImmersive();
     }
+  }
+
+  private onToastUpdate(): void {
+    if (this.toastTick <= this.lastHandledToastTick || !this.toastMessage) {
+      return;
+    }
+    this.lastHandledToastTick = this.toastTick;
+    try {
+      this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+        this.toastVisible = true;
+      });
+    } catch (err) {
+      this.toastVisible = true;
+    }
+    if (this.toastTimerId !== -1) {
+      clearTimeout(this.toastTimerId);
+    }
+    this.toastTimerId = setTimeout(() => {
+      this.toastTimerId = -1;
+      try {
+        this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+          this.toastVisible = false;
+        });
+      } catch (err) {
+        this.toastVisible = false;
+      }
+    }, 2400);
   }
 
   private startBurnInShift(): void {
@@ -127,6 +164,10 @@ struct ImmersivePage {
 
   private isPristineFocus(): boolean {
     return this.currentPhase() === TimerPhase.FOCUS && !this.isRunning && this.remainingSeconds === this.totalSeconds;
+  }
+
+  private isPristineCountUp(): boolean {
+    return this.currentPhase() === TimerPhase.COUNT_UP && !this.isRunning && this.elapsedSeconds === 0;
   }
 
   private getDisplaySeconds(): number {
@@ -200,7 +241,7 @@ struct ImmersivePage {
       }
       return `预计 ${formatEstimatedEndTime(this.remainingSeconds)} 收获「${getPlantSpeciesMeta(this.selectedPlant).name}」`;
     }
-    if (this.isPristineFocus()) {
+    if (this.isPristineFocus() || this.isPristineCountUp()) {
       return this.showControls ? '轻点空白处隐藏按钮 · 安心横放桌面计时' : '轻点屏幕唤出控制栏';
     }
     return cur === TimerPhase.BREAK ? '休息已暂停' : '专注已暂停';
@@ -244,68 +285,73 @@ struct ImmersivePage {
   }
 
   private getUsableHorizontalWidth(): number {
-    return Math.max(260, this.viewportW - this.getHorizontalLeftPad() - this.getHorizontalRightPad());
+    return Math.max(180, this.viewportW - this.getHorizontalLeftPad() - this.getHorizontalRightPad());
   }
 
   private getFlipTileWidth(partCount: number): number {
     const usableW = this.getUsableHorizontalWidth();
     if (this.isLandscapeView()) {
       if (partCount >= 3) {
-        return Math.max(82, Math.min(156, Math.round(Math.min(usableW * 0.24, this.viewportH * 0.38))));
+        const capW = Math.floor((usableW - 68) / 3);
+        return Math.max(58, Math.min(156, capW, Math.round(Math.min(usableW * 0.24, this.viewportH * 0.38))));
       }
-      return Math.max(114, Math.min(204, Math.round(Math.min(usableW * 0.34, this.viewportH * 0.48))));
+      const capW = Math.floor((usableW - 34) / 2);
+      return Math.max(82, Math.min(204, capW, Math.round(Math.min(usableW * 0.34, this.viewportH * 0.48))));
     }
     if (partCount >= 3) {
-      return Math.max(76, Math.min(116, Math.round(usableW * 0.265)));
+      const capW = Math.floor((usableW - 38) / 3);
+      return Math.max(52, Math.min(116, capW, Math.round(usableW * 0.265)));
     }
-    return Math.max(108, Math.min(168, Math.round(usableW * 0.40)));
+    const capW = Math.floor((usableW - 22) / 2);
+    return Math.max(76, Math.min(168, capW, Math.round(usableW * 0.40)));
   }
 
   private getFlipTileHeight(partCount: number): number {
     if (this.isLandscapeView()) {
       const compactLand = this.viewportH < 345;
       if (partCount >= 3) {
-        return Math.max(80, Math.min(152, Math.round(this.viewportH * (compactLand ? 0.33 : 0.37))));
+        return Math.max(76, Math.min(152, Math.round(this.viewportH * (compactLand ? 0.33 : 0.37))));
       }
       const heightRatio = compactLand ? 0.33 : (this.viewportH >= 400 ? 0.40 : 0.37);
-      return Math.max(88, Math.min(176, Math.round(this.viewportH * heightRatio)));
+      return Math.max(84, Math.min(176, Math.round(this.viewportH * heightRatio)));
     }
     const usableW = this.getUsableHorizontalWidth();
+    const maxByHeight = Math.round(this.viewportH * 0.30);
     if (partCount >= 3) {
-      return Math.max(88, Math.min(132, Math.round(usableW * 0.30)));
+      return Math.max(66, Math.min(132, maxByHeight, Math.round(usableW * 0.30)));
     }
-    return Math.max(120, Math.min(188, Math.round(usableW * 0.45)));
+    return Math.max(84, Math.min(188, maxByHeight, Math.round(usableW * 0.45)));
   }
 
   private getFlipFontSize(partCount: number): number {
     const h = this.getFlipTileHeight(partCount);
-    return Math.max(36, Math.min(96, Math.round(h * 0.55)));
+    return Math.max(30, Math.min(96, Math.round(h * 0.55)));
   }
 
   private getLandscapePlantSize(): number {
-    return Math.max(104, Math.min(176, Math.round(this.viewportH * 0.42)));
+    return Math.max(96, Math.min(176, Math.round(this.viewportH * 0.42)));
   }
 
   private getPortraitPlantSize(): number {
-    return Math.max(132, Math.min(212, Math.round(this.viewportW * 0.44)));
+    return Math.max(88, Math.min(212, Math.round(Math.min(this.viewportW * 0.44, this.viewportH * 0.28))));
   }
 
   private getPortraitClockFontSize(): number {
-    const base = Math.max(54, Math.min(88, Math.round(this.viewportW * 0.19)));
-    return this.getDisplaySeconds() >= 3600 ? Math.max(42, Math.round(base * 0.80)) : base;
+    const base = Math.max(44, Math.min(88, Math.round(Math.min(this.viewportW * 0.19, this.viewportH * 0.12))));
+    return this.getDisplaySeconds() >= 3600 ? Math.max(36, Math.round(base * 0.80)) : base;
   }
 
   private getLandscapeBotanicalClockFontSize(): number {
-    const base = Math.max(48, Math.min(82, Math.round(this.viewportH * 0.21)));
-    return this.getDisplaySeconds() >= 3600 ? Math.max(38, Math.round(base * 0.80)) : base;
+    const base = Math.max(44, Math.min(82, Math.round(this.viewportH * 0.21)));
+    return this.getDisplaySeconds() >= 3600 ? Math.max(36, Math.round(base * 0.80)) : base;
   }
 
   private getHorizontalLeftPad(): number {
-    return this.isLandscapeView() ? Math.max(20, this.leftSafeVp + 10) : 16;
+    return this.isLandscapeView() ? Math.max(20, this.leftSafeVp + 10) : Math.max(14, this.leftSafeVp + 8);
   }
 
   private getHorizontalRightPad(): number {
-    return this.isLandscapeView() ? Math.max(20, this.rightSafeVp + 10) : 16;
+    return this.isLandscapeView() ? Math.max(20, this.rightSafeVp + 10) : Math.max(14, this.rightSafeVp + 8);
   }
 
   private handleAbandonPress(): void {
@@ -480,16 +526,19 @@ struct ImmersivePage {
                 .height(7)
                 .borderRadius(4)
                 .backgroundColor(this.getAccentHex())
+                .flexShrink(0)
               Text(this.getBadgeText())
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
                 .fontColor('rgba(234, 244, 238, 0.86)')
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .flexShrink(1)
             }
             .padding({ left: 12, right: 12, top: 5, bottom: 5 })
             .borderRadius(15)
             .backgroundColor('rgba(255, 255, 255, 0.08)')
+            .constraintSize({ maxWidth: '100%' })
 
             Text(formatSeconds(this.getDisplaySeconds()))
               .fontSize(this.getLandscapeBotanicalClockFontSize())
@@ -512,14 +561,14 @@ struct ImmersivePage {
               total: 100,
               type: ProgressType.Linear
             })
-              .width(Math.max(180, Math.min(260, Math.round(this.getUsableHorizontalWidth() * 0.38))))
+              .width(Math.max(160, Math.min(260, Math.round(this.getUsableHorizontalWidth() * 0.38))))
               .height(4)
               .color(this.getAccentHex())
               .backgroundColor('rgba(234, 244, 238, 0.14)')
               .style({ strokeWidth: 4 })
           }
           .alignItems(HorizontalAlign.Start)
-          .constraintSize({ maxWidth: Math.max(220, this.getUsableHorizontalWidth() - this.getLandscapePlantSize() - 40) })
+          .constraintSize({ maxWidth: Math.max(180, this.getUsableHorizontalWidth() - this.getLandscapePlantSize() - 40) })
         }
         .alignItems(VerticalAlign.Center)
         .padding({ left: this.getHorizontalLeftPad(), right: this.getHorizontalRightPad() })
@@ -527,24 +576,26 @@ struct ImmersivePage {
         .hitTestBehavior(HitTestMode.None)
       } else {
         // Giant Split-Flap Desk Clock (Landscape & Portrait) OR Portrait Botanical Clock
-        Column({ space: this.isLandscapeView() ? (this.viewportH < 345 ? 6 : 10) : 18 }) {
+        Column({ space: this.isLandscapeView() ? (this.viewportH < 345 ? 6 : 10) : (this.viewportH < 500 ? 10 : 18) }) {
           Row({ space: 8 }) {
             Column()
               .width(7)
               .height(7)
               .borderRadius(4)
               .backgroundColor(this.getAccentHex())
+              .flexShrink(0)
             Text(this.getBadgeText())
               .fontSize(this.isLandscapeView() ? 13 : 14)
               .fontWeight(FontWeight.Medium)
               .fontColor('rgba(234, 244, 238, 0.86)')
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
           }
           .padding({ left: 14, right: 14, top: 5, bottom: 5 })
           .borderRadius(15)
           .backgroundColor('rgba(255, 255, 255, 0.08)')
-          .constraintSize({ maxWidth: Math.max(200, this.getUsableHorizontalWidth() - 24) })
+          .constraintSize({ maxWidth: Math.max(160, this.getUsableHorizontalWidth() - 24) })
 
           if (this.isFlipClockMode) {
             Row({ space: this.isLandscapeView() ? 14 : (this.isNarrowPortrait() ? 6 : 10) }) {
@@ -562,7 +613,7 @@ struct ImmersivePage {
             }
             .alignItems(VerticalAlign.Center)
           } else {
-            Column({ space: 18 }) {
+            Column({ space: this.viewportH < 500 ? 10 : 18 }) {
               PlantThumbnailCanvas({
                 plantId: this.getShowcasePlant(),
                 stage: this.getShowcaseStage(),
@@ -574,7 +625,7 @@ struct ImmersivePage {
 
               Text(formatSeconds(this.getDisplaySeconds()))
                 .fontSize(this.getPortraitClockFontSize())
-                .minFontSize(34)
+                .minFontSize(30)
                 .maxFontSize(this.getPortraitClockFontSize())
                 .fontWeight(FontWeight.Lighter)
                 .fontColor('#F1F7F4')
@@ -595,8 +646,8 @@ struct ImmersivePage {
               type: ProgressType.Linear
             })
               .width(this.isLandscapeView()
-                ? Math.max(200, Math.min(300, Math.round(this.getUsableHorizontalWidth() * 0.42)))
-                : Math.max(168, Math.min(240, Math.round(this.getUsableHorizontalWidth() * 0.62))))
+                ? Math.max(180, Math.min(300, Math.round(this.getUsableHorizontalWidth() * 0.42)))
+                : Math.max(140, Math.min(240, Math.round(this.getUsableHorizontalWidth() * 0.62))))
               .height(4)
               .color(this.getAccentHex())
               .backgroundColor('rgba(234, 244, 238, 0.14)')
@@ -608,7 +659,7 @@ struct ImmersivePage {
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .textAlign(TextAlign.Center)
-              .constraintSize({ maxWidth: Math.max(220, this.getUsableHorizontalWidth() - 16) })
+              .constraintSize({ maxWidth: Math.max(160, this.getUsableHorizontalWidth() - 16) })
           }
           .alignItems(HorizontalAlign.Center)
         }
@@ -814,7 +865,7 @@ struct ImmersivePage {
               .onClick(() => {
                 this.controller.setDialFocusMinutes(this.focusMinutes + 5);
               })
-          } else {
+          } else if (!this.isPristineCountUp()) {
             if (this.getCanFinishEarly()) {
               Button('提前收成')
                 .height(36)
@@ -858,6 +909,45 @@ struct ImmersivePage {
         .markAnchor({ x: 0, y: '100%' })
         .hitTestBehavior(HitTestMode.Transparent)
         .transition(TransitionEffect.OPACITY.animation({ duration: 200, curve: Curve.FastOutSlowIn }))
+      }
+
+      // Dark-glass Floating Toast Pill (ensures DND/+5m/strict alerts are immediately visible in desk clock)
+      if (this.toastVisible && this.toastMessage.length > 0) {
+        Row({ space: 8 }) {
+          Column()
+            .width(6)
+            .height(6)
+            .borderRadius(3)
+            .backgroundColor('#6DD4A6')
+            .flexShrink(0)
+          Text(this.toastMessage)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#F1F7F4')
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
+        }
+        .constraintSize({ maxWidth: '84%', minHeight: 36 })
+        .padding({ left: 14, right: 16, top: 8, bottom: 8 })
+        .borderRadius(18)
+        .backgroundColor('rgba(22, 33, 29, 0.92)')
+        .border({ width: 0.6, color: 'rgba(234, 244, 238, 0.16)' })
+        .position({
+          x: '50%',
+          y: this.showControls
+            ? (this.isLandscapeView() ? Math.max(54, this.topSafeVp + 44) : Math.max(60, this.topSafeVp + 46))
+            : (this.isLandscapeView() ? Math.max(14, this.topSafeVp) : Math.max(18, this.topSafeVp))
+        })
+        .markAnchor({ x: '50%', y: 0 })
+        .transition(TransitionEffect.OPACITY
+          .combine(TransitionEffect.translate({ y: -8 }))
+          .animation({ duration: 200, curve: Curve.FastOutSlowIn }))
+        .zIndex(30)
+        .accessibilityText(this.toastMessage)
+        .onClick(() => {
+          this.toastVisible = false;
+        })
       }
     }
     .width('100%')

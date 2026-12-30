@@ -108,12 +108,22 @@ export class DoNotDisturbService {
     hideStatusBar: boolean,
     isInImmersivePage: boolean,
     preferLandscape: boolean,
+    isDark: boolean,
     win: window.Window | null
   ): void {
     if (!win) {
       return;
     }
     try {
+      const barContentColor = (isInImmersivePage || isDark) ? '#E6FFFFFF' : '#E611141A';
+      const barProps: window.SystemBarProperties = {
+        statusBarColor: '#00000000',
+        navigationBarColor: '#00000000',
+        statusBarContentColor: barContentColor,
+        navigationBarContentColor: barContentColor
+      };
+      win.setWindowSystemBarProperties(barProps).catch(() => {});
+
       if (isInImmersivePage) {
         this.clearRestoreAutoRotateTimer();
         win.setWindowSystemBarEnable([]).catch(() => {});

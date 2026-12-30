@@ -201,6 +201,9 @@ export struct FocusGardenCanvas {
       .height(this.canvasHeight)
       .borderRadius(20)
       .clip(true)
+      .accessibilityText(this.records.length > 0
+        ? `专注花园景观，当前展示 ${Math.min(20, this.records.length)} 株专注植物`
+        : '专注花园景观，等待种下第一颗种子')
       .onReady(() => {
         this.ready = true;
         this.drawGarden();

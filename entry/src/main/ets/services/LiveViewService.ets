@@ -18,6 +18,10 @@ export class LiveViewService {
     return this.statusText;
   }
 
+  hasActiveLiveView(): boolean {
+    return this.isActive;
+  }
+
   async checkEnabled(): Promise<boolean> {
     if (!canIUse('SystemCapability.LiveView.LiveViewService')) {
       this.statusText = '当前设备不支持实况窗';

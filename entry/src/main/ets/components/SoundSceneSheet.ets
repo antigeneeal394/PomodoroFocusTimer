@@ -190,6 +190,7 @@ export struct SoundSceneSheet {
                     .blockColor(this.trackVolume(track.id) > 0.01 ? track.accentColor : $r('app.color.text_tertiary'))
                     .selectedColor(track.accentColor)
                     .trackColor($r('app.color.ring_track'))
+                    .accessibilityText(`${track.name}音量调节`)
                     .onChange((val: number, mode: SliderChangeMode) => {
                       if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click || mode === SliderChangeMode.Moving) {
                         const nextVol = val / 100;

@@ -46,13 +46,17 @@ export struct DndControlSheet {
   build() {
     Column() {
       // Header
-      Row() {
+      Row({ space: 10 }) {
         Column({ space: 2 }) {
           Row({ space: 8 }) {
             Text('专注免打扰')
               .fontSize(19)
+              .minFontSize(16)
+              .maxFontSize(19)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
+              .maxLines(1)
+              .flexShrink(1)
             if (this.dndActive) {
               Text('生效中')
                 .fontSize(11)
@@ -61,6 +65,8 @@ export struct DndControlSheet {
                 .padding({ left: 8, right: 8, top: 2, bottom: 2 })
                 .borderRadius(9)
                 .backgroundColor($r('app.color.accent_countup_soft'))
+                .maxLines(1)
+                .flexShrink(0)
             } else if (this.dndEnabled) {
               Text('待命')
                 .fontSize(11)
@@ -69,6 +75,8 @@ export struct DndControlSheet {
                 .padding({ left: 8, right: 8, top: 2, bottom: 2 })
                 .borderRadius(9)
                 .backgroundColor($r('app.color.accent_focus_soft'))
+                .maxLines(1)
+                .flexShrink(0)
             }
           }
 
@@ -99,8 +107,8 @@ export struct DndControlSheet {
       }
       .width('100%')
       .padding({
-        left: Math.max(20, this.leftSafeVp + 10),
-        right: Math.max(20, this.rightSafeVp + 10),
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
         top: 14,
         bottom: 12
       })
@@ -139,6 +147,7 @@ export struct DndControlSheet {
 
             Toggle({ type: ToggleType.Switch, isOn: this.dndEnabled })
               .selectedColor($r('app.color.accent_countup_fill'))
+              .accessibilityText('专注时自动启动免打扰')
               .onChange((val: boolean) => {
                 if (val !== this.controller.getSettings().dndEnabled) {
                   this.controller.setDndEnabled(val, false);
@@ -174,6 +183,7 @@ export struct DndControlSheet {
               Toggle({ type: ToggleType.Switch, isOn: this.currentSettings().hideStatusBarInFocus })
                 .selectedColor($r('app.color.accent_countup_fill'))
                 .enabled(this.dndEnabled)
+                .accessibilityText('隐藏顶部状态栏')
                 .onChange((val: boolean) => {
                   if (val !== this.controller.getSettings().hideStatusBarInFocus) {
                     this.patchSettings((d: TimerSettings) => {
@@ -206,6 +216,7 @@ export struct DndControlSheet {
               Toggle({ type: ToggleType.Switch, isOn: this.currentSettings().dndMuteInteractiveFeedback })
                 .selectedColor($r('app.color.accent_countup_fill'))
                 .enabled(this.dndEnabled)
+                .accessibilityText('静默非必要交互震动')
                 .onChange((val: boolean) => {
                   if (val !== this.controller.getSettings().dndMuteInteractiveFeedback) {
                     this.patchSettings((d: TimerSettings) => {
@@ -286,8 +297,8 @@ export struct DndControlSheet {
         }
         .width('100%')
         .padding({
-          left: Math.max(20, this.leftSafeVp + 10),
-          right: Math.max(20, this.rightSafeVp + 10),
+          left: Math.max(18, this.leftSafeVp + 10),
+          right: Math.max(18, this.rightSafeVp + 10),
           top: 4,
           bottom: Math.max(24, this.bottomSafeVp + 14)
         })

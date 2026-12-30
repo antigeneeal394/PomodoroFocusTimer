@@ -51,9 +51,11 @@ struct PomodoroWidgetCard {
       Column({ space: 2 }) {
         Text(this.timeText)
           .fontSize(timeFontSize)
-          .minFontSize(12)
+          .minFontSize(11)
           .maxFontSize(timeFontSize)
           .maxLines(1)
+          .width(Math.max(44, ringSize - 16))
+          .textAlign(TextAlign.Center)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
           .fontFeature('"tnum" 1')
@@ -61,6 +63,8 @@ struct PomodoroWidgetCard {
           .fontSize(10)
           .fontColor($r('app.color.text_secondary'))
           .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ maxWidth: Math.max(44, ringSize - 16) })
       }
       .alignItems(HorizontalAlign.Center)
     }
@@ -77,6 +81,8 @@ struct PomodoroWidgetCard {
         }
         .justifyContent(FlexAlign.Center)
         .height('100%')
+        .accessibilityGroup(true)
+        .accessibilityText(`${this.phaseLabel}，${this.timeText}，点击进入专注页`)
         .onClick(() => {
           this.openAppWithAction('open_focus');
         })
@@ -89,16 +95,20 @@ struct PomodoroWidgetCard {
                 .height(7)
                 .borderRadius(4)
                 .backgroundColor(this.accentHex)
+                .flexShrink(0)
               Text('拾光专注')
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_secondary'))
                 .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .flexShrink(1)
               Blank()
               Text(`育成 ${this.todayGrownCount} 株`)
                 .fontSize(11)
                 .fontColor($r('app.color.text_tertiary'))
                 .maxLines(1)
+                .flexShrink(0)
             }
             .width('100%')
 
@@ -133,6 +143,7 @@ struct PomodoroWidgetCard {
               .fontColor('#FFFFFF')
               .backgroundColor(this.accentHex)
               .borderRadius(15)
+              .padding({ left: 8, right: 8 })
               .responseRegion({ x: 0, y: -5, width: '100%', height: 40 })
               .onClick(() => {
                 this.openAppWithAction(this.isRunning ? 'open_focus' : 'start_focus');
@@ -168,24 +179,29 @@ struct PomodoroWidgetCard {
     } else {
       // 2x2 Compact Botanical Card (fits even dense 5x6 / 6x7 HarmonyOS home grids)
       Column({ space: 4 }) {
-        Row() {
+        Row({ space: 4 }) {
           Row({ space: 4 }) {
             Column()
               .width(6)
               .height(6)
               .borderRadius(3)
               .backgroundColor(this.accentHex)
+              .flexShrink(0)
             Text('拾光专注')
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
               .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
           }
-          Blank()
+          .layoutWeight(1)
+
           Text(`${this.todayGrownCount}株`)
             .fontSize(10)
             .fontColor($r('app.color.text_tertiary'))
             .maxLines(1)
+            .flexShrink(0)
         }
         .width('100%')
 
@@ -207,6 +223,8 @@ struct PomodoroWidgetCard {
       .height('100%')
       .padding(10)
       .alignItems(HorizontalAlign.Center)
+      .accessibilityGroup(true)
+      .accessibilityText(`拾光专注卡片，${this.activeTagLabel}，${this.timeText}，今日育成 ${this.todayGrownCount} 株`)
       .linearGradient({
         angle: 145,
         colors: [

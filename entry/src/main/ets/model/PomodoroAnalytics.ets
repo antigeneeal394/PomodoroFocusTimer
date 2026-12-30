@@ -528,9 +528,10 @@ export function sanitizeRecordsList(raw: LegacyFocusRecord[], tags: FocusTag[]):
       : (typeof r.category === 'string' && r.category.trim().length > 0 ? r.category.trim() : fallbackTag.id);
     const resolvedTag = resolveTagMeta(tags, rawTagId);
     const matchedExact = tags.some((t: FocusTag) => t.id === rawTagId);
-    const tagId = matchedExact ? resolvedTag.id : fallbackTag.id;
-    const tagLabel = typeof r.tagLabel === 'string' && r.tagLabel.trim().length > 0
-      ? r.tagLabel.trim().substring(0, 12)
+    const rawSnapshotLabel = typeof r.tagLabel === 'string' ? r.tagLabel.trim() : '';
+    const tagId = matchedExact ? resolvedTag.id : (rawSnapshotLabel.length > 0 ? rawTagId : fallbackTag.id);
+    const tagLabel = rawSnapshotLabel.length > 0
+      ? rawSnapshotLabel.substring(0, 12)
       : resolvedTag.label;
     const tagColor = typeof r.tagColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(r.tagColor.trim())
       ? r.tagColor.trim().toUpperCase()

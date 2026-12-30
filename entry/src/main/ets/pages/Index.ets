@@ -160,7 +160,7 @@ struct Index {
       }
       .width(this.isCompactLandscape ? '56%' : '88%')
       .constraintSize({
-        minWidth: this.isCompactLandscape ? 240 : 260,
+        minWidth: 200,
         maxWidth: this.isCompactLandscape ? 300 : 380
       })
       .height(this.isCompactLandscape ? 46 : 58)
@@ -186,12 +186,14 @@ struct Index {
             .height(6)
             .borderRadius(3)
             .backgroundColor('#6DD4A6')
+            .flexShrink(0)
           Text(this.toastMessage)
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
             .fontColor('#FFFFFF')
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
         }
         .constraintSize({ maxWidth: '86%', minHeight: 42 })
         .padding({ left: 16, right: 18, top: 10, bottom: 10 })
@@ -209,6 +211,7 @@ struct Index {
           .combine(TransitionEffect.translate({ y: -12 }))
           .animation({ duration: 220, curve: Curve.FastOutSlowIn }))
         .zIndex(30)
+        .accessibilityText(this.toastMessage)
         .onClick(() => {
           this.toastVisible = false;
         })
@@ -221,7 +224,7 @@ struct Index {
       const w = Number(newVal.width);
       const h = Number(newVal.height);
       if (!isNaN(w) && !isNaN(h) && w > 0 && h > 0) {
-        const compact = w > h && h < 500;
+        const compact = h < 500;
         if (compact !== this.isCompactLandscape) {
           this.isCompactLandscape = compact;
         }

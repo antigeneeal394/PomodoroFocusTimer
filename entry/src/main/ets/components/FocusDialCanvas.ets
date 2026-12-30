@@ -157,7 +157,7 @@ export struct FocusDialCanvas {
       const wasTap = !this.movedBeyondTap;
       this.dragMode = '';
       this.setRingDragActive(false);
-      if (event.type === TouchType.Up && prevMode === 'center' && wasTap && !this.isRunning && this.currentPhase() === TimerPhase.FOCUS) {
+      if (event.type === TouchType.Up && prevMode === 'center' && wasTap && !this.isRunning && this.currentPhase() !== TimerPhase.BREAK) {
         if (this.onTapPlant) {
           this.onTapPlant();
         }
