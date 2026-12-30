@@ -22,6 +22,11 @@ export class ReminderService {
 
   // Silent status check on cold start — never pops a system permission dialog unprompted (AppGallery compliance)
   async checkNotificationStatus(): Promise<boolean> {
+    if (!canIUse('SystemCapability.Notification.Notification')) {
+      this.notificationGranted = false;
+      this.statusText = '当前设备不支持通知能力';
+      return false;
+    }
     try {
       const enabled = await notificationManager.isNotificationEnabled();
       this.notificationGranted = enabled;
@@ -41,6 +46,11 @@ export class ReminderService {
     if (!context) {
       return false;
     }
+    if (!canIUse('SystemCapability.Notification.Notification')) {
+      this.notificationGranted = false;
+      this.statusText = '当前设备不支持通知能力';
+      return false;
+    }
     try {
       const enabled = await notificationManager.isNotificationEnabled();
       if (enabled) {
@@ -54,15 +64,7 @@ export class ReminderService {
         return false;
       }
       this.hasRequestedOnce = true;
-      await new Promise<void>((resolve, reject) => {
-        notificationManager.requestEnableNotification(context, (err: BusinessError) => {
-          if (err) {
-            reject(err);
-          } else {
-            resolve();
-          }
-        });
-      });
+      await notificationManager.requestEnableNotification(context);
       this.notificationGranted = true;
       this.statusText = '已就绪（通知已授权）';
       return true;
@@ -78,6 +80,14 @@ export class ReminderService {
   async scheduleTimerReminder(seconds: number, phase: TimerPhase, taskTitle: string): Promise<void> {
     await this.cancelActiveReminder();
     if (seconds <= 1) {
+      return;
+    }
+    if (!canIUse('SystemCapability.Notification.ReminderAgent')) {
+      this.statusText = '当前设备不支持后台代理提醒';
+      return;
+    }
+    if (!canIUse('SystemCapability.Notification.Notification')) {
+      this.statusText = '当前设备不支持通知能力';
       return;
     }
 
@@ -120,6 +130,10 @@ export class ReminderService {
   }
 
   async cancelActiveReminder(): Promise<void> {
+    if (!canIUse('SystemCapability.Notification.ReminderAgent')) {
+      this.activeReminderId = -1;
+      return;
+    }
     if (this.activeReminderId >= 0) {
       const id = this.activeReminderId;
       this.activeReminderId = -1;

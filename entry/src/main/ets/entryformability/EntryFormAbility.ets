@@ -68,6 +68,9 @@ export default class EntryFormAbility extends FormExtensionAbility {
   }
 
   onUpdateForm(formId: string): void {
+    if (!canIUse('SystemCapability.Ability.Form')) {
+      return;
+    }
     const storage = new StorageService();
     storage.reloadFromDisk(this.context);
     const payload = storage.loadWidgetPayload();

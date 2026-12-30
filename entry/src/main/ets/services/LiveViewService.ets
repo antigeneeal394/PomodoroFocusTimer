@@ -167,6 +167,9 @@ export class LiveViewService {
       return;
     }
     this.isActive = false;
+    if (!canIUse('SystemCapability.LiveView.LiveViewService')) {
+      return;
+    }
     this.sequence += 1;
     try {
       const accentArgb = this.buildArgbColor(getPhaseFillHex(phase));

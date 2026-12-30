@@ -20,6 +20,9 @@ export class FormSyncService {
     if (formIds.length === 0) {
       return 0;
     }
+    if (!canIUse('SystemCapability.Ability.Form')) {
+      return 0;
+    }
 
     const binding = formBindingData.createFormBindingData(payload);
     let updatedCount = 0;

@@ -85,11 +85,13 @@ export class DoNotDisturbService {
 
   refreshRingerStatus(): RingerStatusInfo {
     if (this.volumeGroupManager) {
-      try {
-        const mode = this.volumeGroupManager.getRingerModeSync();
-        this.updateRingerMode(mode);
-      } catch (err) {
-        hilog.debug(DOMAIN, TAG, `refreshRingerStatus skipped: ${JSON.stringify(err)}`);
+      if (canIUse('SystemCapability.Multimedia.Audio.Volume')) {
+        try {
+          const mode = this.volumeGroupManager.getRingerModeSync();
+          this.updateRingerMode(mode);
+        } catch (err) {
+          hilog.debug(DOMAIN, TAG, `refreshRingerStatus skipped: ${JSON.stringify(err)}`);
+        }
       }
     }
     return {
@@ -202,10 +204,12 @@ export class DoNotDisturbService {
   release(): void {
     this.clearRestoreAutoRotateTimer();
     if (this.volumeGroupManager) {
-      try {
-        this.volumeGroupManager.off('ringerModeChange');
-      } catch (err) {
-        // Ignore
+      if (canIUse('SystemCapability.Multimedia.Audio.Volume')) {
+        try {
+          this.volumeGroupManager.off('ringerModeChange');
+        } catch (err) {
+          // Ignore
+        }
       }
       this.volumeGroupManager = null;
     }

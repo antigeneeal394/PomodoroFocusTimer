@@ -1,4 +1,5 @@
 import { BackupExtensionAbility, BundleVersion, fileIo } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   CURRENT_DATA_SCHEMA_VERSION,
@@ -15,6 +16,7 @@ import { StorageService } from '../services/StorageService';
 import {
   ensureDirectorySafe,
   readFileUtf8Safe,
+  unlinkFileSafe,
   writeFileAtomically
 } from '../utils/SafeFileUtils';
 
@@ -22,43 +24,36 @@ const DOMAIN = 0x0001;
 const TAG = 'PomodoroBackupAbility';
 const SNAPSHOT_DIR_NAME = 'backup_snapshot';
 const SNAPSHOT_FILE_NAME = 'pomodoro_cloud_snapshot.json';
+const MIRROR_FILE_NAME = 'pomodoro_primary_mirror.json';
 
-interface BackupResultItem {
+interface BackupErrorInfo {
   type: string;
-  errorCode: string;
+  errorCode: number;
   errorInfo: string;
 }
 
-interface BackupResultPayload {
-  resultInfo: BackupResultItem[];
-}
-
-interface BackupProgressItem {
-  name: string;
-  processed: number;
-  total: number;
-  isPercentage: boolean;
-}
-
-interface BackupProgressPayload {
-  progressInfo: BackupProgressItem[];
-}
-
 export default class PomodoroBackupAbility extends BackupExtensionAbility {
-  private progressPercent: number = 0;
-  private stageName: string = 'PomodoroBackup';
-
-  private buildResultJson(errorCode: string, errorInfo: string): string {
-    const payload: BackupResultPayload = {
-      resultInfo: [
-        {
-          type: 'ErrorInfo',
-          errorCode: errorCode,
-          errorInfo: errorInfo
-        }
-      ]
+  private buildResultJson(errorCode: number, errorInfo: string): string {
+    const payload: BackupErrorInfo = {
+      type: 'ErrorInfo',
+      errorCode: errorCode,
+      errorInfo: errorInfo
     };
     return JSON.stringify(payload);
+  }
+
+  private resolveErrorCode(bizErr: BusinessError): number {
+    if (bizErr && typeof bizErr.code === 'number' && bizErr.code !== 0) {
+      return bizErr.code;
+    }
+    return 13500099;
+  }
+
+  private resolveErrorMessage(bizErr: BusinessError, fallback: string): string {
+    if (bizErr && typeof bizErr.message === 'string' && bizErr.message.length > 0) {
+      return bizErr.message;
+    }
+    return fallback;
   }
 
   private formatNowLabel(): string {
@@ -74,20 +69,24 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     return `${this.getPrimarySnapshotDir()}/${SNAPSHOT_FILE_NAME}`;
   }
 
+  private cleanupTempFiles(): void {
+    unlinkFileSafe(`${this.getPrimarySnapshotPath()}.tmp`);
+    unlinkFileSafe(`${this.getPrimarySnapshotDir()}/${MIRROR_FILE_NAME}.tmp`);
+  }
+
   private resolveRestoredSnapshotPath(): string {
-    const mirrorFile = 'pomodoro_primary_mirror.json';
     const candidates: string[] = [
       this.getPrimarySnapshotPath(),
-      `${this.getPrimarySnapshotDir()}/${mirrorFile}`
+      `${this.getPrimarySnapshotDir()}/${MIRROR_FILE_NAME}`
     ];
     const backupDir = this.context.backupDir;
     if (backupDir && backupDir.length > 0) {
       candidates.push(`${backupDir}/restore/data/storage/el2/base/haps/entry/files/${SNAPSHOT_DIR_NAME}/${SNAPSHOT_FILE_NAME}`);
-      candidates.push(`${backupDir}/restore/data/storage/el2/base/haps/entry/files/${SNAPSHOT_DIR_NAME}/${mirrorFile}`);
+      candidates.push(`${backupDir}/restore/data/storage/el2/base/haps/entry/files/${SNAPSHOT_DIR_NAME}/${MIRROR_FILE_NAME}`);
       candidates.push(`${backupDir}/restore/${SNAPSHOT_DIR_NAME}/${SNAPSHOT_FILE_NAME}`);
-      candidates.push(`${backupDir}/restore/${SNAPSHOT_DIR_NAME}/${mirrorFile}`);
+      candidates.push(`${backupDir}/restore/${SNAPSHOT_DIR_NAME}/${MIRROR_FILE_NAME}`);
       candidates.push(`${backupDir}/${SNAPSHOT_FILE_NAME}`);
-      candidates.push(`${backupDir}/${mirrorFile}`);
+      candidates.push(`${backupDir}/${MIRROR_FILE_NAME}`);
     }
     for (let i = 0; i < candidates.length; i++) {
       try {
@@ -102,21 +101,16 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
   }
 
   private performBackupSync(): StorageService {
-    this.stageName = 'PomodoroBackup';
-    this.progressPercent = 10;
-
     const storage = new StorageService();
     storage.reloadFromDisk(this.context);
 
     const settings = storage.loadSettings();
     const tags = storage.loadTags();
     const records = storage.loadRecords();
-    this.progressPercent = 50;
 
     const archive = buildCleanBackupArchive(settings, tags, records, storage.getCurrentAppVersion());
     ensureDirectorySafe(this.getPrimarySnapshotDir());
     writeFileAtomically(this.getPrimarySnapshotPath(), JSON.stringify(archive));
-    this.progressPercent = 85;
 
     storage.saveCloudBackupAt(this.formatNowLabel());
     hilog.info(DOMAIN, TAG, `Backup snapshot written: ${archive.tags.length} tags, ${archive.records.length} records`);
@@ -124,14 +118,15 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
   }
 
   private async performBackup(): Promise<void> {
-    const storage = this.performBackupSync();
-    await storage.flushNow();
-    this.progressPercent = 100;
+    try {
+      const storage = this.performBackupSync();
+      await storage.flushNow();
+    } finally {
+      this.cleanupTempFiles();
+    }
   }
 
   private performRestoreSync(bundleVersion: BundleVersion): StorageService {
-    this.stageName = 'PomodoroRestore';
-    this.progressPercent = 10;
     hilog.info(DOMAIN, TAG, `onRestore from version ${bundleVersion.name} (${bundleVersion.code})`);
 
     const storage = new StorageService();
@@ -140,7 +135,6 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
     const localSettings = storage.loadSettings();
     const localTags = storage.loadTags();
     const localRecords = storage.loadRecords();
-    this.progressPercent = 40;
 
     const snapshotPath = this.resolveRestoredSnapshotPath();
     if (snapshotPath.length > 0) {
@@ -165,7 +159,6 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
       storage.saveTags(localTags);
       storage.saveRecords(localRecords);
     }
-    this.progressPercent = 80;
 
     const finalSettings = storage.loadSettings();
     const finalTags = storage.loadTags();
@@ -182,60 +175,59 @@ export default class PomodoroBackupAbility extends BackupExtensionAbility {
   }
 
   private async performRestore(bundleVersion: BundleVersion): Promise<void> {
-    const storage = this.performRestoreSync(bundleVersion);
-    await storage.flushNow();
-    this.progressPercent = 100;
+    try {
+      const storage = this.performRestoreSync(bundleVersion);
+      await storage.flushNow();
+    } finally {
+      this.cleanupTempFiles();
+    }
   }
 
   onBackup(): void {
     try {
       const storage = this.performBackupSync();
-      this.progressPercent = 100;
       storage.flushNow().catch(() => {});
     } catch (err) {
       hilog.error(DOMAIN, TAG, `onBackup failed: ${JSON.stringify(err)}`);
+    } finally {
+      this.cleanupTempFiles();
     }
   }
 
   async onBackupEx(_backupInfo: string): Promise<string> {
     try {
       await this.performBackup();
-      return this.buildResultJson('0', '');
+      return this.buildResultJson(0, '');
     } catch (err) {
-      return this.buildResultJson('13500099', err instanceof Error ? err.message : 'backup error');
+      const bizErr = err as BusinessError;
+      const code = this.resolveErrorCode(bizErr);
+      const message = this.resolveErrorMessage(bizErr, 'backup error');
+      hilog.error(DOMAIN, TAG, `onBackupEx failed: ${code} ${message}`);
+      return this.buildResultJson(code, message);
     }
   }
 
   onRestore(bundleVersion: BundleVersion): void {
     try {
       const storage = this.performRestoreSync(bundleVersion);
-      this.progressPercent = 100;
       storage.flushNow().catch(() => {});
     } catch (err) {
       hilog.error(DOMAIN, TAG, `onRestore failed: ${JSON.stringify(err)}`);
+    } finally {
+      this.cleanupTempFiles();
     }
   }
 
   async onRestoreEx(bundleVersion: BundleVersion, _restoreInfo: string): Promise<string> {
     try {
       await this.performRestore(bundleVersion);
-      return this.buildResultJson('0', '');
+      return this.buildResultJson(0, '');
     } catch (err) {
-      return this.buildResultJson('13500099', err instanceof Error ? err.message : 'restore error');
+      const bizErr = err as BusinessError;
+      const code = this.resolveErrorCode(bizErr);
+      const message = this.resolveErrorMessage(bizErr, 'restore error');
+      hilog.error(DOMAIN, TAG, `onRestoreEx failed: ${code} ${message}`);
+      return this.buildResultJson(code, message);
     }
-  }
-
-  onProcess(): string {
-    const payload: BackupProgressPayload = {
-      progressInfo: [
-        {
-          name: this.stageName,
-          processed: this.progressPercent,
-          total: 100,
-          isPercentage: true
-        }
-      ]
-    };
-    return JSON.stringify(payload);
   }
 }

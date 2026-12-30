@@ -32,10 +32,14 @@ export class BackupService {
     if (!context) {
       return { success: false, message: '当前预览环境不支持文件选择器导出' };
     }
+    if (!canIUse('SystemCapability.FileManagement.UserFileService')) {
+      return { success: false, message: '当前设备不支持系统文件选择器' };
+    }
     try {
       const docPicker = new picker.DocumentViewPicker(context);
       const saveOptions = new picker.DocumentSaveOptions();
       saveOptions.newFileNames = [`focus_garden_backup_${getTodayDateKey()}.json`];
+      saveOptions.fileSuffixChoices = ['.json'];
       const uris: Array<string> = await docPicker.save(saveOptions);
       if (!uris || uris.length === 0) {
         return { success: false, message: '已取消导出' };
@@ -74,6 +78,9 @@ export class BackupService {
   async importJsonBackup(context: common.UIAbilityContext | null): Promise<BackupOpResult> {
     if (!context) {
       return { success: false, message: '当前预览环境不支持文件选择器导入' };
+    }
+    if (!canIUse('SystemCapability.FileManagement.UserFileService')) {
+      return { success: false, message: '当前设备不支持系统文件选择器' };
     }
     try {
       const docPicker = new picker.DocumentViewPicker(context);

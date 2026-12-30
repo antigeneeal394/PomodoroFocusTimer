@@ -928,9 +928,9 @@ struct ImmersivePage {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .flexShrink(1)
         }
-        .constraintSize({ maxWidth: '84%', minHeight: 36 })
+        .constraintSize({ maxWidth: '84%', minHeight: 40 })
         .padding({ left: 14, right: 16, top: 8, bottom: 8 })
-        .borderRadius(18)
+        .borderRadius(20)
         .backgroundColor('rgba(22, 33, 29, 0.92)')
         .border({ width: 0.6, color: 'rgba(234, 244, 238, 0.16)' })
         .position({

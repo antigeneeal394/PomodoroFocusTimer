@@ -176,7 +176,9 @@ struct Index {
       })
       .margin({ bottom: this.isCompactLandscape ? Math.max(8, this.bottomSafeVp) : Math.max(12, this.bottomSafeVp) })
       .zIndex(10)
-      .onTouch(() => {})
+      .onTouch((event: TouchEvent) => {
+        event.stopPropagation();
+      })
 
       // Floating Toast Pill
       if (this.toastVisible && this.toastMessage.length > 0) {
