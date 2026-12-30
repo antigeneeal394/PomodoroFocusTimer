@@ -11,6 +11,8 @@ export struct RecordEditorSheet {
   record: FocusRecord | null = null;
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
+  @StorageProp(StoreKeys.RIGHT_SAFE_VP) rightSafeVp: number = 0;
   onClose?: () => void;
 
   @State durationMinutes: number = 25;
@@ -129,7 +131,12 @@ export struct RecordEditorSheet {
           })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 12, bottom: 10 })
+      .padding({
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
+        top: 12,
+        bottom: 10
+      })
 
       Scroll() {
         Column({ space: 16 }) {
@@ -266,7 +273,12 @@ export struct RecordEditorSheet {
             })
         }
         .width('100%')
-        .padding({ left: 20, right: 20, top: 6, bottom: 18 })
+        .padding({
+          left: Math.max(18, this.leftSafeVp + 10),
+          right: Math.max(18, this.rightSafeVp + 10),
+          top: 6,
+          bottom: 18
+        })
       }
       .width('100%')
       .layoutWeight(1)
@@ -298,7 +310,11 @@ export struct RecordEditorSheet {
           })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, bottom: Math.max(18, this.bottomSafeVp + 8) })
+      .padding({
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
+        bottom: Math.max(18, this.bottomSafeVp + 8)
+      })
     }
     .width('100%')
     .height('100%')

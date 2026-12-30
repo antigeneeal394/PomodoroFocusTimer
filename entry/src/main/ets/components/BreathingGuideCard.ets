@@ -74,55 +74,56 @@ export struct BreathingGuideCard {
   }
 
   build() {
-    Row({ space: 14 }) {
+    Row({ space: 10 }) {
       Stack({ alignContent: Alignment.Center }) {
         Column()
-          .width(54)
-          .height(54)
-          .borderRadius(27)
+          .width(48)
+          .height(48)
+          .borderRadius(24)
           .backgroundColor($r('app.color.accent_break_soft'))
           .scale({ x: this.orbScale, y: this.orbScale })
 
         Column() {
           Text(`${this.phaseCountdown}`)
-            .fontSize(15)
+            .fontSize(14)
             .fontWeight(FontWeight.Bold)
             .fontColor('#FFFFFF')
             .fontFeature('"tnum" 1')
         }
-        .width(36)
-        .height(36)
-        .borderRadius(18)
+        .width(34)
+        .height(34)
+        .borderRadius(17)
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
         .backgroundColor($r('app.color.accent_break_fill'))
         .scale({ x: this.orbScale, y: this.orbScale })
       }
-      .width(66)
-      .height(66)
+      .width(58)
+      .height(58)
       .accessibilityGroup(true)
       .accessibilityText(`正念呼吸引导，当前${this.phaseLabel}，剩余 ${this.phaseCountdown} 秒`)
 
-      Column({ space: 4 }) {
-        Row({ space: 6 }) {
-          Text(`4-4-6 正念呼吸 · 第 ${this.cycleCount} 轮`)
-            .fontSize(11)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.accent_break'))
-          Blank()
-        }
-        .width('100%')
+      Column({ space: 3 }) {
+        Text(`4-4-6 正念呼吸 · 第 ${this.cycleCount} 轮`)
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.accent_break'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
 
         Text(this.phaseLabel)
-          .fontSize(16)
+          .fontSize(15)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
+          .maxLines(1)
 
         Text(this.phaseTip)
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -134,7 +135,7 @@ export struct BreathingGuideCard {
         .fontColor($r('app.color.text_secondary'))
         .backgroundColor($r('app.color.surface_pill'))
         .borderRadius(16)
-        .padding({ left: 11, right: 11 })
+        .padding({ left: 10, right: 10 })
         .responseRegion({ x: 0, y: -4, width: '100%', height: 40 })
         .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
         .onClick(() => {
@@ -144,7 +145,7 @@ export struct BreathingGuideCard {
         })
     }
     .width('100%')
-    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+    .padding({ left: 12, right: 12, top: 10, bottom: 10 })
     .borderRadius(20)
     .backgroundColor($r('app.color.surface_card_solid'))
     .border({ width: 0.8, color: $r('app.color.accent_break') })

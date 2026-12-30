@@ -28,17 +28,20 @@ struct GardenKpiCell {
     Column({ space: 3 }) {
       Text(this.value)
         .fontSize(20)
+        .minFontSize(13)
+        .maxFontSize(20)
         .fontWeight(FontWeight.Bold)
         .fontColor(this.accent)
         .fontFeature('"tnum" 1')
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
       Text(this.label)
         .fontSize(11)
         .fontColor($r('app.color.text_secondary'))
         .maxLines(1)
     }
     .layoutWeight(1)
-    .padding({ top: 10, bottom: 10 })
+    .padding({ left: 6, right: 6, top: 10, bottom: 10 })
     .borderRadius(14)
     .backgroundColor($r('app.color.surface_pill'))
     .alignItems(HorizontalAlign.Center)
@@ -181,6 +184,8 @@ export struct GardenTabContent {
           Column({ space: 2 }) {
             Text('专注花园')
               .fontSize(26)
+              .minFontSize(19)
+              .maxFontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
               .maxLines(1)
@@ -330,7 +335,7 @@ export struct GardenTabContent {
                 .padding({ top: 4 })
 
                 ForEach(group.items, (rec: FocusRecord) => {
-                  Row({ space: 10 }) {
+                  Row({ space: 8 }) {
                     // Time span column
                     Column({ space: 2 }) {
                       Text(formatTimeHM(rec.startedAt))
@@ -338,12 +343,14 @@ export struct GardenTabContent {
                         .fontWeight(FontWeight.Medium)
                         .fontColor($r('app.color.text_primary'))
                         .fontFeature('"tnum" 1')
+                        .maxLines(1)
                       Text(formatTimeHM(rec.completedAt))
                         .fontSize(11)
                         .fontColor($r('app.color.text_tertiary'))
                         .fontFeature('"tnum" 1')
+                        .maxLines(1)
                     }
-                    .width(42)
+                    .width(40)
                     .alignItems(HorizontalAlign.End)
 
                     // Vertical timeline accent rail
@@ -359,17 +366,19 @@ export struct GardenTabContent {
                       stage: 3,
                       withered: rec.withered,
                       isDark: this.isDark,
-                      canvasSize: 38
+                      canvasSize: 36
                     })
 
                     // Tag, Plant name & optional journal note
                     Column({ space: 3 }) {
-                      Row({ space: 6 }) {
+                      Row({ space: 5 }) {
                         Text(rec.tagLabel)
                           .fontSize(14)
                           .fontWeight(FontWeight.Medium)
                           .fontColor($r('app.color.text_primary'))
                           .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          .flexShrink(1)
                         Text(rec.withered ? '已枯萎' : getPlantSpeciesMeta(rec.plantId).name)
                           .fontSize(11)
                           .fontWeight(FontWeight.Medium)
@@ -377,7 +386,10 @@ export struct GardenTabContent {
                           .padding({ left: 6, right: 6, top: 1, bottom: 1 })
                           .borderRadius(7)
                           .backgroundColor(rec.withered ? $r('app.color.danger_soft') : $r('app.color.accent_focus_soft'))
+                          .maxLines(1)
+                          .flexShrink(0)
                       }
+                      .width('100%')
 
                       if (rec.note.length > 0) {
                         Text(rec.note)
@@ -396,6 +408,7 @@ export struct GardenTabContent {
                       .fontWeight(FontWeight.Bold)
                       .fontColor(rec.withered ? $r('app.color.text_tertiary') : $r('app.color.text_primary'))
                       .fontFeature('"tnum" 1')
+                      .maxLines(1)
                   }
                   .width('100%')
                   .constraintSize({ minHeight: 54 })

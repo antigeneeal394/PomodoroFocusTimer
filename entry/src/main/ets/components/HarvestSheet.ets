@@ -6,6 +6,8 @@ import { PlantThumbnailCanvas } from './PlantRenderer';
 export struct HarvestSheet {
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
+  @StorageProp(StoreKeys.RIGHT_SAFE_VP) rightSafeVp: number = 0;
   @StorageProp(StoreKeys.RUNNING) isRunning: boolean = false;
   @StorageProp(StoreKeys.PHASE) phase: string = TimerPhase.FOCUS;
   @State noteInput: string = '';
@@ -45,9 +47,9 @@ export struct HarvestSheet {
         Column({ space: 14 }) {
           Stack({ alignContent: Alignment.Center }) {
             Column()
-              .width(124)
-              .height(124)
-              .borderRadius(62)
+              .width(118)
+              .height(118)
+              .borderRadius(59)
               .backgroundColor($r('app.color.accent_focus_soft'))
 
             PlantThumbnailCanvas({
@@ -55,20 +57,25 @@ export struct HarvestSheet {
               stage: 3,
               withered: false,
               isDark: this.isDark,
-              canvasSize: 108
+              canvasSize: 102
             })
           }
-          .margin({ top: 10 })
+          .margin({ top: 8 })
 
           Column({ space: 6 }) {
             Text(`收获一株「${getPlantSpeciesMeta(this.payload().plantId).name}」`)
               .fontSize(22)
+              .minFontSize(17)
+              .maxFontSize(22)
+              .maxLines(1)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
 
             Text(`${this.payload().tagLabel} · 专注 ${this.payload().durationMinutes} 分钟 · 今日第 ${this.payload().todayGrownCount} 株`)
               .fontSize(13)
               .fontColor($r('app.color.text_secondary'))
+              .maxLines(2)
+              .textAlign(TextAlign.Center)
           }
           .alignItems(HorizontalAlign.Center)
 
@@ -89,7 +96,12 @@ export struct HarvestSheet {
             })
         }
         .width('100%')
-        .padding({ left: 22, right: 22, top: 8, bottom: 16 })
+        .padding({
+          left: Math.max(20, this.leftSafeVp + 10),
+          right: Math.max(20, this.rightSafeVp + 10),
+          top: 8,
+          bottom: 16
+        })
         .alignItems(HorizontalAlign.Center)
       }
       .width('100%')
@@ -134,7 +146,12 @@ export struct HarvestSheet {
           })
       }
       .width('100%')
-      .padding({ left: 22, right: 22, top: 8, bottom: Math.max(18, this.bottomSafeVp + 8) })
+      .padding({
+        left: Math.max(20, this.leftSafeVp + 10),
+        right: Math.max(20, this.rightSafeVp + 10),
+        top: 8,
+        bottom: Math.max(18, this.bottomSafeVp + 8)
+      })
     }
     .width('100%')
     .height('100%')

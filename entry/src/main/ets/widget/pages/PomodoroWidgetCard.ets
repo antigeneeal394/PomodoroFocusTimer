@@ -71,9 +71,9 @@ struct PomodoroWidgetCard {
   build() {
     if (this.dimension === 3) {
       // 2x4 Botanical Focus Card
-      Row({ space: 14 }) {
+      Row({ space: 12 }) {
         Column() {
-          this.compactRing(104, 21)
+          this.compactRing(92, 19)
         }
         .justifyContent(FlexAlign.Center)
         .height('100%')
@@ -81,8 +81,8 @@ struct PomodoroWidgetCard {
           this.openAppWithAction('open_focus');
         })
 
-        Column({ space: 6 }) {
-          Column({ space: 5 }) {
+        Column({ space: 5 }) {
+          Column({ space: 4 }) {
             Row({ space: 6 }) {
               Column()
                 .width(7)
@@ -93,15 +93,17 @@ struct PomodoroWidgetCard {
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_secondary'))
+                .maxLines(1)
               Blank()
               Text(`育成 ${this.todayGrownCount} 株`)
                 .fontSize(11)
                 .fontColor($r('app.color.text_tertiary'))
+                .maxLines(1)
             }
             .width('100%')
 
             Text(this.activeTagLabel)
-              .fontSize(16)
+              .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
               .maxLines(1)
@@ -111,6 +113,8 @@ struct PomodoroWidgetCard {
             Text(`今日已专注 ${this.todayMinutes} 分钟`)
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
               .width('100%')
           }
           .width('100%')
@@ -153,7 +157,7 @@ struct PomodoroWidgetCard {
       }
       .width('100%')
       .height('100%')
-      .padding(14)
+      .padding(12)
       .linearGradient({
         angle: 145,
         colors: [
@@ -162,10 +166,10 @@ struct PomodoroWidgetCard {
         ]
       })
     } else {
-      // 2x2 Compact Botanical Card
-      Column({ space: 6 }) {
+      // 2x2 Compact Botanical Card (fits even dense 5x6 / 6x7 HarmonyOS home grids)
+      Column({ space: 4 }) {
         Row() {
-          Row({ space: 5 }) {
+          Row({ space: 4 }) {
             Column()
               .width(6)
               .height(6)
@@ -175,17 +179,19 @@ struct PomodoroWidgetCard {
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
+              .maxLines(1)
           }
           Blank()
           Text(`${this.todayGrownCount}株`)
-            .fontSize(11)
+            .fontSize(10)
             .fontColor($r('app.color.text_tertiary'))
+            .maxLines(1)
         }
         .width('100%')
 
         Blank()
 
-        this.compactRing(86, 18)
+        this.compactRing(76, 16)
 
         Blank()
 
@@ -199,7 +205,7 @@ struct PomodoroWidgetCard {
       }
       .width('100%')
       .height('100%')
-      .padding(12)
+      .padding(10)
       .alignItems(HorizontalAlign.Center)
       .linearGradient({
         angle: 145,

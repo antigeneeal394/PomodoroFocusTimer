@@ -13,32 +13,35 @@ struct CleanStepperRow {
   onPlus?: () => void;
 
   build() {
-    Row({ space: 10 }) {
+    Row({ space: 8 }) {
       Column({ space: 2 }) {
         Text(this.title)
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(this.subtitle)
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      Row({ space: 8 }) {
+      Row({ space: 6 }) {
         Button('-')
-          .width(40)
-          .height(40)
+          .width(34)
+          .height(34)
           .padding(0)
-          .fontSize(18)
+          .fontSize(17)
           .fontColor($r('app.color.text_primary'))
           .backgroundColor($r('app.color.surface_pill'))
-          .borderRadius(20)
+          .borderRadius(17)
           .enabled(this.canMinus)
           .opacity(this.canMinus ? 1.0 : 0.35)
+          .responseRegion({ x: -3, y: -3, width: 40, height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
           .accessibilityText(`减少${this.title}`)
           .onClick(() => {
@@ -49,22 +52,26 @@ struct CleanStepperRow {
 
         Text(this.valueText)
           .fontSize(14)
+          .minFontSize(11)
+          .maxFontSize(14)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
           .fontFeature('"tnum" 1')
-          .width(56)
+          .width(50)
+          .maxLines(1)
           .textAlign(TextAlign.Center)
 
         Button('+')
-          .width(40)
-          .height(40)
+          .width(34)
+          .height(34)
           .padding(0)
-          .fontSize(18)
+          .fontSize(17)
           .fontColor($r('app.color.text_primary'))
           .backgroundColor($r('app.color.surface_pill'))
-          .borderRadius(20)
+          .borderRadius(17)
           .enabled(this.canPlus)
           .opacity(this.canPlus ? 1.0 : 0.35)
+          .responseRegion({ x: -3, y: -3, width: 40, height: 40 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.90 })
           .accessibilityText(`增加${this.title}`)
           .onClick(() => {
@@ -162,6 +169,8 @@ export struct SettingsTabContent {
     PrivacyInfoSheetBuilder({
       appVersionLabel: this.controller.getAppVersionLabel(),
       bottomSafeVp: this.bottomSafeVp,
+      leftSafeVp: this.leftSafeVp,
+      rightSafeVp: this.rightSafeVp,
       onClose: () => {
         this.showPrivacySheet = false;
       }

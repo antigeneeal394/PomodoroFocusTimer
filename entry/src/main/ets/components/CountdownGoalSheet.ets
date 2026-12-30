@@ -4,6 +4,8 @@ import { PomodoroController, StoreKeys } from '../viewmodel/PomodoroController';
 @Component
 export struct CountdownGoalSheet {
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
+  @StorageProp(StoreKeys.RIGHT_SAFE_VP) rightSafeVp: number = 0;
   @State enabledFlag: boolean = false;
   @State titleInput: string = '';
   @State dateInput: string = '';
@@ -88,9 +90,12 @@ export struct CountdownGoalSheet {
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
           Text('在专注首页顶部轻盈提醒你最重要的日子')
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -111,7 +116,12 @@ export struct CountdownGoalSheet {
           })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 12, bottom: 12 })
+      .padding({
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
+        top: 12,
+        bottom: 12
+      })
 
       Scroll() {
         Column({ space: 14 }) {
@@ -218,7 +228,12 @@ export struct CountdownGoalSheet {
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
         }
         .width('100%')
-        .padding({ left: 20, right: 20, top: 4, bottom: 16 })
+        .padding({
+          left: Math.max(18, this.leftSafeVp + 10),
+          right: Math.max(18, this.rightSafeVp + 10),
+          top: 4,
+          bottom: 16
+        })
       }
       .width('100%')
       .layoutWeight(1)
@@ -249,7 +264,11 @@ export struct CountdownGoalSheet {
           })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, bottom: Math.max(18, this.bottomSafeVp + 8) })
+      .padding({
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
+        bottom: Math.max(18, this.bottomSafeVp + 8)
+      })
     }
     .width('100%')
     .height('100%')

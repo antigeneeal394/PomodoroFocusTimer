@@ -159,7 +159,10 @@ struct Index {
         this.navTabItem(2, '设置', $r('app.media.ic_settings'))
       }
       .width(this.isCompactLandscape ? '56%' : '88%')
-      .constraintSize({ maxWidth: this.isCompactLandscape ? 300 : 380 })
+      .constraintSize({
+        minWidth: this.isCompactLandscape ? 240 : 260,
+        maxWidth: this.isCompactLandscape ? 300 : 380
+      })
       .height(this.isCompactLandscape ? 46 : 58)
       .padding({ left: 6, right: 6 })
       .borderRadius(this.isCompactLandscape ? 23 : 29)

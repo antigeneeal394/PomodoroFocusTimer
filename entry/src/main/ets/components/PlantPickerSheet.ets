@@ -11,6 +11,8 @@ export struct PlantPickerSheet {
   @StorageProp(StoreKeys.SELECTED_PLANT) selectedPlant: string = PlantSpeciesId.PINE;
   @StorageProp(StoreKeys.IS_DARK) isDark: boolean = false;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
+  @StorageProp(StoreKeys.RIGHT_SAFE_VP) rightSafeVp: number = 0;
   onClose?: () => void;
 
   private controller: PomodoroController = PomodoroController.getInstance();
@@ -23,9 +25,12 @@ export struct PlantPickerSheet {
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
           Text('种下一颗种子，陪你走完这段不被打扰的时光')
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -47,7 +52,12 @@ export struct PlantPickerSheet {
           })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 12, bottom: 12 })
+      .padding({
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
+        top: 12,
+        bottom: 12
+      })
 
       Scroll() {
         Column() {
@@ -66,6 +76,7 @@ export struct PlantPickerSheet {
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(this.selectedPlant === plant.id ? $r('app.color.accent_focus') : $r('app.color.text_primary'))
+                  .maxLines(1)
 
                 Text(plant.tagline)
                   .fontSize(11)
@@ -98,7 +109,12 @@ export struct PlantPickerSheet {
           .width('100%')
         }
         .width('100%')
-        .padding({ left: 20, right: 20, top: 4, bottom: Math.max(24, this.bottomSafeVp + 14) })
+        .padding({
+          left: Math.max(18, this.leftSafeVp + 10),
+          right: Math.max(18, this.rightSafeVp + 10),
+          top: 4,
+          bottom: Math.max(24, this.bottomSafeVp + 14)
+        })
       }
       .width('100%')
       .layoutWeight(1)

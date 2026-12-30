@@ -3,6 +3,8 @@ import { CURRENT_DATA_SCHEMA_VERSION } from '../model/PomodoroModels';
 export interface PrivacyInfoSheetParams {
   appVersionLabel: string;
   bottomSafeVp: number;
+  leftSafeVp: number;
+  rightSafeVp: number;
   onClose: () => void;
 }
 
@@ -51,11 +53,16 @@ export function PrivacyInfoSheetBuilder(params: PrivacyInfoSheetParams) {
       Column({ space: 2 }) {
         Text('隐私保护与权限说明')
           .fontSize(20)
+          .minFontSize(16)
+          .maxFontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
+          .maxLines(1)
         Text(`拾光专注 ${params.appVersionLabel} · 数据架构 v${CURRENT_DATA_SCHEMA_VERSION}`)
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -75,7 +82,12 @@ export function PrivacyInfoSheetBuilder(params: PrivacyInfoSheetParams) {
         })
     }
     .width('100%')
-    .padding({ left: 20, right: 20, top: 12, bottom: 12 })
+    .padding({
+      left: Math.max(18, params.leftSafeVp + 10),
+      right: Math.max(18, params.rightSafeVp + 10),
+      top: 12,
+      bottom: 12
+    })
 
     Scroll() {
       Column({ space: 12 }) {
@@ -98,7 +110,12 @@ export function PrivacyInfoSheetBuilder(params: PrivacyInfoSheetParams) {
         )
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 4, bottom: Math.max(24, params.bottomSafeVp + 14) })
+      .padding({
+        left: Math.max(18, params.leftSafeVp + 10),
+        right: Math.max(18, params.rightSafeVp + 10),
+        top: 4,
+        bottom: Math.max(24, params.bottomSafeVp + 14)
+      })
     }
     .width('100%')
     .layoutWeight(1)

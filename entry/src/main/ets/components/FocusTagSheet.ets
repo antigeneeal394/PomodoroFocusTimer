@@ -6,6 +6,8 @@ export struct FocusTagSheet {
   @StorageProp(StoreKeys.SELECTED_TAG_ID) selectedTagId: string = 'study';
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
+  @StorageProp(StoreKeys.RIGHT_SAFE_VP) rightSafeVp: number = 0;
   @State newTagInput: string = '';
   @State newTagColor: string = TAG_COLOR_PALETTE[0];
   @State errorTip: string = '';
@@ -43,9 +45,12 @@ export struct FocusTagSheet {
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
           Text('给这段时光贴一个轻标签，花园与时间轴将自动归类')
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -67,7 +72,12 @@ export struct FocusTagSheet {
           })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 12, bottom: 12 })
+      .padding({
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
+        top: 12,
+        bottom: 12
+      })
 
       Scroll() {
         Column({ space: 16 }) {
@@ -227,7 +237,12 @@ export struct FocusTagSheet {
           .border({ width: 0.5, color: $r('app.color.border_hairline') })
         }
         .width('100%')
-        .padding({ left: 20, right: 20, top: 4, bottom: Math.max(24, this.bottomSafeVp + 14) })
+        .padding({
+          left: Math.max(18, this.leftSafeVp + 10),
+          right: Math.max(18, this.rightSafeVp + 10),
+          top: 4,
+          bottom: Math.max(24, this.bottomSafeVp + 14)
+        })
       }
       .width('100%')
       .layoutWeight(1)

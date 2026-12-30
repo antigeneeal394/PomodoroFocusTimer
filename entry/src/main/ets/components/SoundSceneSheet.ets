@@ -13,6 +13,8 @@ export struct SoundSceneSheet {
   @StorageProp(StoreKeys.SOUND_ACTIVE_COUNT) @Watch('onActiveCountChanged') activeCount: number = 0;
   @StorageProp(StoreKeys.DATA_VERSION) dataVersion: number = 0;
   @StorageProp(StoreKeys.BOTTOM_SAFE_VP) bottomSafeVp: number = 24;
+  @StorageProp(StoreKeys.LEFT_SAFE_VP) leftSafeVp: number = 0;
+  @StorageProp(StoreKeys.RIGHT_SAFE_VP) rightSafeVp: number = 0;
   @State mixerExpanded: boolean = false;
   onClose?: () => void;
 
@@ -49,6 +51,7 @@ export struct SoundSceneSheet {
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
           Text(this.activeCount > 0 ? `正在伴奏 · ${this.soundSummary}` : '选一处自然声音，营造专属专注氛围')
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
@@ -75,7 +78,12 @@ export struct SoundSceneSheet {
           })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 12, bottom: 12 })
+      .padding({
+        left: Math.max(18, this.leftSafeVp + 10),
+        right: Math.max(18, this.rightSafeVp + 10),
+        top: 12,
+        bottom: 12
+      })
 
       Scroll() {
         Column({ space: 14 }) {
@@ -103,6 +111,8 @@ export struct SoundSceneSheet {
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(this.isSceneSelected(scene.id) ? '#FFFFFF' : $r('app.color.text_primary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .width('100%')
 
                 Text(scene.subtitle)
@@ -157,6 +167,7 @@ export struct SoundSceneSheet {
                     .fontColor(this.trackVolume(track.id) > 0.01 ? '#FFFFFF' : $r('app.color.text_secondary'))
                     .backgroundColor(this.trackVolume(track.id) > 0.01 ? track.accentColor : $r('app.color.surface_pill'))
                     .animation({ duration: 160, curve: Curve.FastOutSlowIn })
+                    .constraintSize({ minWidth: 68 })
                     .height(32)
                     .fontSize(12)
                     .fontWeight(FontWeight.Medium)
@@ -200,7 +211,12 @@ export struct SoundSceneSheet {
           }
         }
         .width('100%')
-        .padding({ left: 20, right: 20, top: 4, bottom: Math.max(24, this.bottomSafeVp + 14) })
+        .padding({
+          left: Math.max(18, this.leftSafeVp + 10),
+          right: Math.max(18, this.rightSafeVp + 10),
+          top: 4,
+          bottom: Math.max(24, this.bottomSafeVp + 14)
+        })
       }
       .width('100%')
       .layoutWeight(1)
